@@ -1972,3 +1972,12 @@ Verified on a second PostgreSQL 16 cluster: before the change, with `timezone=UT
 2. A test of an operating system refusal asserts the product's sentence for the error the system actually raised: the refusal test first makes the directory itself, takes the errno, and expects the plain words of decision 23 (d) for it, from a table written in the test. A second test makes each refusal deterministically (EACCES, EPERM, EROFS, ENOSPC, ENOTDIR) with a refusing `mkdir`, so every sentence is checked on every system and for root.
 3. Where the product prints the operating system's own description of an error, the test derives the expected words from the errno (`os.strerror`), not from one platform's text (the reference file that is a directory).
 4. The search for the same two classes in the rest of the suite: `make ci` passes with a `TMPDIR` of 162 characters (4,852 tests), so no other test depends on the length of the temporary path; the tests that compare an operating system's error text either build the error themselves from `os.strerror` or are the cases above. One test still matches a PostgreSQL message ("permission denied" when a role connects to another bank's database); that is the server's text, which depends on its `lc_messages`, not on the operating system, and the test servers run with `C.UTF-8`.
+
+## 139. The rules are frozen from WP4 on (Nayan, Nov 27)
+
+Review rounds 2 to 8 kept adding requirements: every reviewer probe outside a written procedure became a new decision, so the target moved each round and the loop could not close. From this decision on:
+
+1. `SPEC.md`, decisions 1 to 138 and `RUBRIC.md` are frozen. A new decision may only resolve a contradiction or an ambiguity in that frozen text, or fix a defect in a test or the tooling; it never adds a requirement.
+2. A review grades its package's owned and contributed criteria by the procedures written in `RUBRIC.md`, with the reading changes already recorded in decisions 1 to 138.
+3. A reviewer's finding outside a written procedure fails a criterion only when it violates explicit text in `BUILD_PLAN.md`, `SPEC.md` or decisions 1 to 138 (grading rule 8 is read that narrowly). Any other finding is recorded in `docs/layer1/KNOWN_LIMITATIONS.md` with a severity (high, medium, low), a reproduction and the reason it is not fixed now. A high finding there is raised with Nayan, who decides whether it becomes work.
+4. Release is still the WP5 review passing all 70 criteria on one commit from a fresh clone.
