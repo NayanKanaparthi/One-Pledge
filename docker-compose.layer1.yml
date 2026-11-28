@@ -1,0 +1,205 @@
+# OnePledge layer 1 slice of the stack (SPEC 22): PostgreSQL, a one-shot provisioning job, the TEST
+# DOUBLES of the layer 2 registry and key holders, outside records and the three bank agents.
+# Vedant's infra/ supersedes this file with the real key holders and registry. Every value comes
+# from .env (written by `make env`): compose interpolates it into each service's environment, and
+# only the provisioning job gets the whole file. Inside the network every service listens on its
+# port at the default ONEPLEDGE_PORT_BASE of 8000; each is published on 127.0.0.1 only. The bank
+# agents reach the doubles unless REGISTRY_URL and the two key holder URLs are set in the shell, which
+# is how layer 2's real services can be tried in their place.
+# Usage: make env && docker compose -f docker-compose.layer1.yml up -d
+# It was written for teammates' laptops and was not run on the build machine (no Docker daemon).
+
+name: onepledge-layer1
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:${PG_PORT}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  provision:
+    build:
+      context: .
+      dockerfile: evaluation/Dockerfile
+    env_file: .env
+    environment:
+      PG_ADMIN_URL: postgresql://postgres@postgres:5432/postgres
+      PG_HOST: postgres
+      PG_PORT: "5432"
+    volumes:
+      - ./.env:/work/.env:ro
+      - provision-data:/work/var
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        onepledge-eval db up && onepledge-eval db migrate &&
+        onepledge-datagen generate --seed ${SEED:-20261117} --profile ${PROFILE:-full}
+        --out var/data/${PROFILE:-full}-${SEED:-20261117} --force &&
+        onepledge-eval seed --data-dir var/data/${PROFILE:-full}-${SEED:-20261117}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  registry-fake:
+    build: contracts/fakes
+    environment:
+      BIND_HOST: 0.0.0.0
+      PORT: "8400"
+      FAKE_REGISTRY_SIGNING_SEED_B64: ${FAKE_REGISTRY_SIGNING_SEED_B64}
+      REGISTRY_SIGNING_KEY_ID: ${REGISTRY_SIGNING_KEY_ID}
+      FAKE_REGISTRY_MEMBERS: >-
+        [{"member_id": "${BANK_HARBOR_MEMBER_ID}", "api_key_sha256": "${BANK_HARBOR_REGISTRY_API_KEY_SHA256}"},
+        {"member_id": "${BANK_NORTHGATE_MEMBER_ID}", "api_key_sha256": "${BANK_NORTHGATE_REGISTRY_API_KEY_SHA256}"},
+        {"member_id": "${BANK_CALDER_MEMBER_ID}", "api_key_sha256": "${BANK_CALDER_REGISTRY_API_KEY_SHA256}"}]
+      FAKE_REGISTRY_AUDITOR_KEY_SHA256: ${FAKE_AUDITOR_API_KEY_SHA256}
+      FAKE_TEST_CONTROLS: "true"
+      FAKE_TEST_CONTROL_KEY: ${FAKE_TEST_CONTROL_KEY}
+      LOG_LEVEL: ${LOG_LEVEL}
+    ports:
+      - "127.0.0.1:8400:8400"
+
+  keyholder-1-fake:
+    build: contracts/fakes
+    entrypoint: ["onepledge-fake-keyholder", "serve"]
+    environment:
+      BIND_HOST: 0.0.0.0
+      PORT: "8301"
+      HOLDER_ID: kh1
+      FAKE_KH_KEYS: '{"1": "${FAKE_KH1_SCALAR_B64}"}'
+      FAKE_KH_ACTIVE_VERSION: "1"
+      FAKE_KH_MEMBERS: >-
+        [{"member_id": "${BANK_HARBOR_MEMBER_ID}", "api_key_sha256": "${BANK_HARBOR_KH1_API_KEY_SHA256}"},
+        {"member_id": "${BANK_NORTHGATE_MEMBER_ID}", "api_key_sha256": "${BANK_NORTHGATE_KH1_API_KEY_SHA256}"},
+        {"member_id": "${BANK_CALDER_MEMBER_ID}", "api_key_sha256": "${BANK_CALDER_KH1_API_KEY_SHA256}"}]
+      FAKE_TEST_CONTROLS: "true"
+      FAKE_TEST_CONTROL_KEY: ${FAKE_TEST_CONTROL_KEY}
+      LOG_LEVEL: ${LOG_LEVEL}
+    ports:
+      - "127.0.0.1:8301:8301"
+
+  keyholder-2-fake:
+    build: contracts/fakes
+    entrypoint: ["onepledge-fake-keyholder", "serve"]
+    environment:
+      BIND_HOST: 0.0.0.0
+      PORT: "8302"
+      HOLDER_ID: kh2
+      FAKE_KH_KEYS: '{"1": "${FAKE_KH2_SCALAR_B64}"}'
+      FAKE_KH_ACTIVE_VERSION: "1"
+      FAKE_KH_MEMBERS: >-
+        [{"member_id": "${BANK_HARBOR_MEMBER_ID}", "api_key_sha256": "${BANK_HARBOR_KH2_API_KEY_SHA256}"},
+        {"member_id": "${BANK_NORTHGATE_MEMBER_ID}", "api_key_sha256": "${BANK_NORTHGATE_KH2_API_KEY_SHA256}"},
+        {"member_id": "${BANK_CALDER_MEMBER_ID}", "api_key_sha256": "${BANK_CALDER_KH2_API_KEY_SHA256}"}]
+      FAKE_TEST_CONTROLS: "true"
+      FAKE_TEST_CONTROL_KEY: ${FAKE_TEST_CONTROL_KEY}
+      LOG_LEVEL: ${LOG_LEVEL}
+    ports:
+      - "127.0.0.1:8302:8302"
+
+  outside-records:
+    build: outside_records
+    environment:
+      BIND_HOST: 0.0.0.0
+      PORT: "8200"
+      DATABASE_URL: postgresql://${ONEPLEDGE_DB_PREFIX}_outside_app:${OUTSIDE_DB_APP_PASSWORD}@postgres:5432/${ONEPLEDGE_DB_PREFIX}_outside
+      LOG_LEVEL: ${LOG_LEVEL}
+    ports:
+      - "127.0.0.1:8200:8200"
+    depends_on:
+      provision:
+        condition: service_completed_successfully
+
+  bank-harbor:
+    build: bank_agent
+    environment:
+      BANK_CODE: HARBOR
+      BANK_NAME: Harbor Bank
+      BIND_HOST: 0.0.0.0
+      PORT: "8101"
+      DATABASE_URL: postgresql://${ONEPLEDGE_DB_PREFIX}_bank_harbor_app:${BANK_HARBOR_DB_APP_PASSWORD}@postgres:5432/${ONEPLEDGE_DB_PREFIX}_bank_harbor
+      JWT_SECRET: ${BANK_HARBOR_JWT_SECRET}
+      REGISTRY_URL: ${REGISTRY_URL:-http://registry-fake:8400}
+      REGISTRY_API_KEY: ${BANK_HARBOR_REGISTRY_API_KEY}
+      REGISTRY_MEMBER_ID: ${BANK_HARBOR_MEMBER_ID}
+      REGISTRY_PUBLIC_KEYS: '{"${REGISTRY_SIGNING_KEY_ID}": "${REGISTRY_SIGNING_PUBLIC_KEY_B64}"}'
+      KEY_HOLDER_1_URL: ${KEY_HOLDER_1_URL:-http://keyholder-1-fake:8301}
+      KEY_HOLDER_1_API_KEY: ${BANK_HARBOR_KH1_API_KEY}
+      KEY_HOLDER_2_URL: ${KEY_HOLDER_2_URL:-http://keyholder-2-fake:8302}
+      KEY_HOLDER_2_API_KEY: ${BANK_HARBOR_KH2_API_KEY}
+      OUTSIDE_RECORDS_URL: http://outside-records:8200
+      OUTSIDE_RECORDS_API_KEY: ${BANK_HARBOR_OUTSIDE_API_KEY}
+      LOG_LEVEL: ${LOG_LEVEL}
+    ports:
+      - "127.0.0.1:8101:8101"
+    depends_on: &bank-dependencies
+      provision:
+        condition: service_completed_successfully
+      registry-fake:
+        condition: service_healthy
+      keyholder-1-fake:
+        condition: service_healthy
+      keyholder-2-fake:
+        condition: service_healthy
+      outside-records:
+        condition: service_healthy
+
+  bank-northgate:
+    build: bank_agent
+    environment:
+      BANK_CODE: NORTHGATE
+      BANK_NAME: Northgate Bank
+      BIND_HOST: 0.0.0.0
+      PORT: "8102"
+      DATABASE_URL: postgresql://${ONEPLEDGE_DB_PREFIX}_bank_northgate_app:${BANK_NORTHGATE_DB_APP_PASSWORD}@postgres:5432/${ONEPLEDGE_DB_PREFIX}_bank_northgate
+      JWT_SECRET: ${BANK_NORTHGATE_JWT_SECRET}
+      REGISTRY_URL: ${REGISTRY_URL:-http://registry-fake:8400}
+      REGISTRY_API_KEY: ${BANK_NORTHGATE_REGISTRY_API_KEY}
+      REGISTRY_MEMBER_ID: ${BANK_NORTHGATE_MEMBER_ID}
+      REGISTRY_PUBLIC_KEYS: '{"${REGISTRY_SIGNING_KEY_ID}": "${REGISTRY_SIGNING_PUBLIC_KEY_B64}"}'
+      KEY_HOLDER_1_URL: ${KEY_HOLDER_1_URL:-http://keyholder-1-fake:8301}
+      KEY_HOLDER_1_API_KEY: ${BANK_NORTHGATE_KH1_API_KEY}
+      KEY_HOLDER_2_URL: ${KEY_HOLDER_2_URL:-http://keyholder-2-fake:8302}
+      KEY_HOLDER_2_API_KEY: ${BANK_NORTHGATE_KH2_API_KEY}
+      OUTSIDE_RECORDS_URL: http://outside-records:8200
+      OUTSIDE_RECORDS_API_KEY: ${BANK_NORTHGATE_OUTSIDE_API_KEY}
+      LOG_LEVEL: ${LOG_LEVEL}
+    ports:
+      - "127.0.0.1:8102:8102"
+    depends_on: *bank-dependencies
+
+  bank-calder:
+    build: bank_agent
+    environment:
+      BANK_CODE: CALDER
+      BANK_NAME: Calder Credit Fund
+      BIND_HOST: 0.0.0.0
+      PORT: "8103"
+      DATABASE_URL: postgresql://${ONEPLEDGE_DB_PREFIX}_bank_calder_app:${BANK_CALDER_DB_APP_PASSWORD}@postgres:5432/${ONEPLEDGE_DB_PREFIX}_bank_calder
+      JWT_SECRET: ${BANK_CALDER_JWT_SECRET}
+      REGISTRY_URL: ${REGISTRY_URL:-http://registry-fake:8400}
+      REGISTRY_API_KEY: ${BANK_CALDER_REGISTRY_API_KEY}
+      REGISTRY_MEMBER_ID: ${BANK_CALDER_MEMBER_ID}
+      REGISTRY_PUBLIC_KEYS: '{"${REGISTRY_SIGNING_KEY_ID}": "${REGISTRY_SIGNING_PUBLIC_KEY_B64}"}'
+      KEY_HOLDER_1_URL: ${KEY_HOLDER_1_URL:-http://keyholder-1-fake:8301}
+      KEY_HOLDER_1_API_KEY: ${BANK_CALDER_KH1_API_KEY}
+      KEY_HOLDER_2_URL: ${KEY_HOLDER_2_URL:-http://keyholder-2-fake:8302}
+      KEY_HOLDER_2_API_KEY: ${BANK_CALDER_KH2_API_KEY}
+      OUTSIDE_RECORDS_URL: http://outside-records:8200
+      OUTSIDE_RECORDS_API_KEY: ${BANK_CALDER_OUTSIDE_API_KEY}
+      LOG_LEVEL: ${LOG_LEVEL}
+    ports:
+      - "127.0.0.1:8103:8103"
+    depends_on: *bank-dependencies
+
+volumes:
+  pgdata:
+  provision-data:

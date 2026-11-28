@@ -2,7 +2,7 @@
 # Build context: outside_records. Runs as the read-only app role; every value
 # (DATABASE_URL, PORT, LOG_LEVEL) comes from the environment at run time and no
 # secret is in any image layer. Migrations and seeding run as one-shot commands:
-#   docker run ... onepledge-outside-records db migrate
+#   docker run ... onepledge-outside db migrate
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

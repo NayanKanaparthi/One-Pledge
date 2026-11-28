@@ -1,8 +1,9 @@
 # OnePledge bank agent: the program that runs inside one bank (SPEC 22).
-# Build context: bank_agent. One image serves any bank: BANK_CODE, BANK_NAME, DATABASE_URL (the app
-# role), DB_APP_ROLE, JWT_SECRET, the registry, key holder and outside records URLs and API keys, and
-# REGISTRY_MEMBER_ID and REGISTRY_PUBLIC_KEYS all come from the environment at run time; no secret is
-# in any image layer. Provisioning, migrations, seeding and users are one-shot commands:
+# Build context: bank_agent. One image serves any bank: its code and name, its app role database URL,
+# its token signing secret, the registry, key holder and outside records URLs and service keys, its
+# member id and the registry's public keys all come from the environment at run time (the variables
+# are listed in bank_agent/README.md); no secret is in any image layer. Provisioning, migrations,
+# seeding and users are one-shot commands:
 #   docker run ... onepledge-bank db migrate
 #   docker run ... onepledge-bank users create --email E --name N --role R --password-env VAR
 FROM python:3.12-slim
