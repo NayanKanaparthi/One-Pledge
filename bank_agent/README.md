@@ -284,7 +284,7 @@ bank_agent/
           routes/         # one router per tag of bank_agent.yaml
             auth  facilities  tapes  loans  alerts  certificates  integrity  audit  users  health
         cli/
-          main  parser  commands  registry_commands  output  startup  signals
+          main  parser  commands  registry_commands  output  reader_safe  startup  signals
           api_parsers  api_commands  serve  user_commands  read_commands  loan_commands  pages
           lineage_text    # lineage show: every field of the API's lineage document
   tests/

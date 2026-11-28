@@ -2115,8 +2115,26 @@ Each decision below fixes a defect in the tooling or resolves an ambiguity or a 
 
 ## 158. A reader that closes standard output early ends the command quietly (resolves a gap)
 
+**Superseded by decision 159**, which states the rule that applies. The exit 0 below was wrong: it replaced the command's own outcome.
+
 **Gap.** SPEC 19 and decision 23 (d) make an unexpected exception one sentence and exit 1. A command whose output is piped into a reader that stops early (`onepledge-bank lineage show ID | head`, `onepledge-eval stack status | head -1`) met the closed pipe as such an exception: exit 1, the last resort sentence and an error log record, although nothing went wrong (KNOWN_LIMITATIONS 9).
 
 **Decision.** `onepledge-bank` and `onepledge-eval` treat `BrokenPipeError` on standard output as the reader having what it wanted: they stop writing, point standard output at the null device so the interpreter's last flush cannot fail again, print nothing and exit 0. Every other exception keeps the last resort of decision 23 (d).
 
 **Affects.** `bank_agent/src/onepledge_bank_agent/interface/cli/main.py`, `evaluation/src/onepledge_evaluation/interface/output.py`; a test of each closes the reader before the command writes and requires exit 0 and an empty stderr. KNOWN_LIMITATIONS 9 is closed. No contract or rubric change.
+
+## 159. A reader that closes standard output early never changes the command's outcome (supersedes decision 158)
+
+**Defect.** Decision 158 made `onepledge-bank` and `onepledge-eval` exit 0 whenever a `BrokenPipeError` reached them, whatever the command had decided. A `score` whose gates failed exited 0 under `| head -1`; `demo ... | head -3` and `scorecard ... | head -2` dropped the prefix's databases, stopped at the first line they could not write and exited 0 after two seconds having run nothing; `integrity verify` on a BROKEN database exited 0. That breaks SPEC 19, SPEC 20.4, decision 23 (d) and step 4 of the README (release review A, E2E-02).
+
+**Decision.** A closed reader changes nothing but the output nobody reads:
+
+1. The command runs to its own decision. Its work never stops early or skips a gate because output cannot be written; if writing fails in the middle of a run, the run goes on to the end.
+2. The exit code is the command's own: 0 on success, 1 on a failure, 2 on a usage error, exactly as with an open reader.
+3. The closed pipe only suppresses the rest of the standard output and any line about the pipe itself: no last resort sentence, no error record, no `Exception ignored` message. Standard error is unaffected.
+
+Both commands write standard output through a `ReaderSafeStream` (`interface/reader_safe.py` of each package, one rule written twice because SPEC 2.1 forbids either package to import the other): the first write or flush that meets the closed pipe points the stream's file descriptor at the null device, and every later write is dropped. `main` flushes the real standard output in a `finally`, quietly when its reader has gone, so the interpreter's last flush cannot change the exit status (it would otherwise be 120). `BrokenPipeError` is no longer caught as an outcome anywhere.
+
+**Tests.** For each program, a succeeding and a failing command run as child processes whose standard output is closed before they write, and their exit codes must equal those of the same commands with an open reader: `onepledge-bank lineage show` (0) and `onepledge-bank integrity report` on a database with a guard trigger off (1); `onepledge-eval stack status` (0) and `onepledge-eval seed` against databases that do not exist (1). The two seed end to end test runs `onepledge-eval scorecard` and `onepledge-eval demo` with a closed reader and requires the reports they write, every scene and every gate.
+
+**Affects.** `bank_agent/src/onepledge_bank_agent/interface/cli/main.py`, `output.py`, `reader_safe.py`; `evaluation/src/onepledge_evaluation/interface/cli.py`, `output.py`, `reader_safe.py`. KNOWN_LIMITATIONS 9 stays closed under this rule. No contract or rubric change.

@@ -9,11 +9,14 @@ from pathlib import Path
 
 import pytest
 
+from eval_testkit.children import run_eval
 from eval_testkit.env_files import set_values
 from onepledge_evaluation.interface.cli import main
 from onepledge_evaluation.interface.output import WIDTH, Console
 from onepledge_evaluation.settings import running_environment
+from onepledge_testtools import processes
 from onepledge_testtools.command_lines import Option, malformed, usage_problems
+from onepledge_testtools.scratch_databases import admin_url, new_name
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 UNREACHABLE = "PostgreSQL is not reachable at PG_ADMIN_URL"
@@ -176,16 +179,26 @@ def test_stack_status_of_a_stopped_stack_lists_every_service_down(tmp_path: Path
     assert lines[-1] == "0 of 7 services up"
 
 
-class _ClosedReader(io.StringIO):
-    """Standard output whose reader has gone, as under `onepledge-eval stack status | head -1`."""
-
-    def write(self, text: str) -> int:
-        raise BrokenPipeError(32, "Broken pipe")
+def _data_set(tmp_path: Path) -> Path:
+    command = shutil.which("onepledge-datagen")
+    assert command is not None
+    out = tmp_path / "data"
+    generated = processes.run([command, "generate", "--seed", "5", "--profile", "small", "--out", str(out)])
+    assert generated.returncode == 0, generated.stderr
+    return out
 
 
 @pytest.mark.integration
-def test_a_reader_that_closes_early_ends_the_command_quietly_with_exit_0(tmp_path: Path) -> None:
+def test_a_reader_that_closes_early_never_changes_the_exit_code(tmp_path: Path) -> None:
+    """SPEC_DECISIONS 159: `| head -0` leaves the command's own outcome, success or failure."""
     root = working_directory(tmp_path)
-    err = io.StringIO()
-    assert main(["stack", "status"], Console(_ClosedReader(), err), root=root, environ={}) == 0
-    assert err.getvalue() == ""
+    # a prefix with no databases: `seed` writes its first line, then fails on the missing database
+    set_values(root, {"PG_ADMIN_URL": admin_url(), "ONEPLEDGE_DB_PREFIX": new_name("p")})
+    env = running_environment()
+    seed = ["seed", "--data-dir", str(_data_set(tmp_path))]
+    for arguments, expected in ((["stack", "status"], 0), (seed, 1)):
+        opened = run_eval(root, arguments, env, closed_reader=False)
+        assert opened.code == expected and opened.out, (arguments, opened.err)
+        closed = run_eval(root, arguments, env, closed_reader=True)
+        assert closed.code == expected, (arguments, closed.err)
+        assert "Unexpected error" not in closed.err and "BrokenPipe" not in closed.err

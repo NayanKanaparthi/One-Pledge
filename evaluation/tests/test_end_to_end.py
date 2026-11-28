@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 import psycopg
 import pytest
 
+from eval_testkit.children import run_eval
 from eval_testkit.env_files import set_values
 from onepledge_evaluation.interface.cli import main
 from onepledge_evaluation.interface.output import Console
@@ -116,10 +117,12 @@ def assert_every_gate(card: dict[str, object]) -> None:
     assert card["false_holds"] == {"total": 0, "by_group": {}}
 
 
-def test_the_first_seed_replays_and_passes_every_gate(stack: Stack) -> None:
-    code, out, err = stack.run("scorecard", "--seed", str(SEEDS[0]), "--profile", PROFILE)
-    assert code == 0, err
-    assert "Gates: 8 of 8 passed" in out
+def test_the_first_seed_replays_and_passes_every_gate_with_no_reader_on_stdout(stack: Stack) -> None:
+    """`onepledge-eval scorecard ... | head -0`: the whole run still happens (SPEC_DECISIONS 159)."""
+    arguments = ["scorecard", "--seed", str(SEEDS[0]), "--profile", PROFILE]
+    run = run_eval(stack.root, arguments, stack.environ, closed_reader=True)
+    assert run.code == 0, run.err
+    assert "Unexpected error" not in run.err
     card = stack.report("scorecard.json")
     data_set = card["data_set"]
     assert isinstance(data_set, dict)
@@ -134,8 +137,11 @@ def test_the_first_seed_replays_and_passes_every_gate(stack: Stack) -> None:
 
 
 def test_the_second_seed_runs_every_scene_scene_9_included_and_passes_every_gate(stack: Stack) -> None:
-    code, out, err = stack.run("demo", "--seed", str(SEEDS[1]), "--profile", PROFILE)
-    assert code == 0, err
+    """The demo with nobody reading stdout runs every scene and the scorecard (SPEC_DECISIONS 159)."""
+    arguments = ["demo", "--seed", str(SEEDS[1]), "--profile", PROFILE]
+    run = run_eval(stack.root, arguments, stack.environ, closed_reader=True)
+    assert run.code == 0, run.err
+    assert "Unexpected error" not in run.err
     demo = stack.report("demo_report.json")
     scenes = demo["scenes"]
     assert isinstance(scenes, list)
@@ -148,7 +154,8 @@ def test_the_second_seed_runs_every_scene_scene_9_included_and_passes_every_gate
     card = demo["scorecard"]
     assert isinstance(card, dict) and card["data_set"]["seed"] == SEEDS[1]
     assert_every_gate(card)
-    assert all(len(line) <= 100 for line in out.splitlines()) and out.isascii()
+    narrative = (stack.root / "var" / "reports" / "demo_report.md").read_text(encoding="utf-8")
+    assert narrative.isascii() and "Result: PASS" in narrative
     first = stack.root / "var" / "data" / f"{PROFILE}-{SEEDS[0]}" / "tapes" / "HARBOR"
     second = stack.root / "var" / "data" / f"{PROFILE}-{SEEDS[1]}" / "tapes" / "HARBOR"
     tapes = sorted(path.name for path in first.glob("S01_*.csv"))

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 import textwrap
@@ -20,6 +19,7 @@ from collections.abc import Callable, Sequence
 from types import TracebackType
 from typing import Any, NoReturn, TextIO
 
+from onepledge_evaluation.interface.reader_safe import ReaderSafeStream
 from onepledge_evaluation.text_values import is_ascii_digits
 
 UNEXPECTED_ERROR = "Unexpected error. Run with --debug for details."
@@ -102,15 +102,11 @@ class Console:
     """The only place the command line writes text."""
 
     def __init__(self, out: TextIO | None = None, err: TextIO | None = None) -> None:
-        self._out = out if out is not None else sys.stdout
+        self._out = ReaderSafeStream(out if out is not None else sys.stdout)
         self._err = err if err is not None else sys.stderr
         self.json_mode = False
         self.wide = False
         self.quiet = False
-
-    def reader_closed(self) -> int:
-        """Standard output's reader went away (`| head`): exit 0 without another word."""
-        return reader_closed(self._out)
 
     def line(self, text: str = "") -> None:
         """One line of the text result (nothing in JSON mode)."""
@@ -189,30 +185,10 @@ class Console:
         self._err.write(json.dumps(record, sort_keys=False) + "\n")
 
 
-def reader_closed(stream: TextIO) -> int:
-    """The reader of `stream` stopped early (`| head`) and has what it wanted: stop quietly, exit 0.
-
-    A stream with a file descriptor is pointed at the null device, so the interpreter's last flush
-    cannot fail again.
-    """
-    try:
-        target = stream.fileno()
-    except (AttributeError, OSError, ValueError):
-        return 0
-    null = os.open(os.devnull, os.O_WRONLY)
-    try:
-        os.dup2(null, target)
-    finally:
-        os.close(null)
-    return 0
-
-
 def run_guarded(action: Callable[[], int], console: Console, debug: bool) -> int:
     """Run a command; an unexpected exception is one sentence and exit 1, with its frames on `--debug`."""
     try:
         return action()
-    except BrokenPipeError:
-        return console.reader_closed()
     except Exception as error:  # The last resort handler of SPEC_DECISIONS 23 (d): never a bare traceback.
         if debug:
             console.traceback(error)

@@ -19,6 +19,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -269,15 +270,40 @@ def test_serve_starts_answers_and_stops_on_sigterm_with_exit_0(bank: Bank) -> No
     assert "http_request" in events and CHOSEN not in out + err
 
 
-def test_a_reader_that_closes_early_ends_the_command_quietly_with_exit_0(bank: Bank) -> None:
-    """`onepledge-bank lineage show ID | head -1`: the reader has what it wanted (KNOWN_LIMITATIONS 9)."""
+def _with_closed_reader(bank: Bank, arguments: list[str]) -> tuple[int, str]:
+    """`onepledge-bank ARGUMENTS | head -0`: the reader of stdout is gone before the command writes."""
     command = shutil.which("onepledge-bank")
     assert command is not None
     variables = {key: os.environ[key] for key in PASSED_THROUGH if key in os.environ}
-    child = processes.start([command, "lineage", "show", bank.loan_id], {**variables, **bank.environment})
+    child = processes.start([command, *arguments], {**variables, **bank.environment})
     assert child.stdout is not None and child.stderr is not None
     child.stdout.close()
     stderr = child.stderr.read()
     child.stderr.close()
-    assert child.wait(timeout=60) == 0
-    assert stderr == ""
+    return child.wait(timeout=120), stderr
+
+
+@contextmanager
+def _broken_controls(bank: Bank) -> Iterator[None]:
+    """A guard trigger switched off, so the live integrity report is BROKEN and the command exits 1."""
+    with bank.database.connect("admin") as connection:
+        connection.execute("ALTER TABLE loans_raw DISABLE TRIGGER USER")
+    try:
+        yield
+    finally:
+        with bank.database.connect("admin") as connection:
+            connection.execute("ALTER TABLE loans_raw ENABLE TRIGGER USER")
+
+
+def test_a_reader_that_closes_early_never_changes_the_exit_code(bank: Bank) -> None:
+    """SPEC_DECISIONS 159: the command runs to its own decision, with or without a reader."""
+    succeeding = ["lineage", "show", bank.loan_id]
+    assert bank.run(*succeeding).returncode == 0
+    assert _with_closed_reader(bank, succeeding) == (0, "")
+    with _broken_controls(bank):
+        failing = ["integrity", "report"]
+        opened = bank.run(*failing)
+        assert opened.returncode == 1 and "Overall status BROKEN" in opened.stdout
+        code, stderr = _with_closed_reader(bank, failing)
+    assert code == 1
+    assert "Unexpected error" not in stderr and "BrokenPipe" not in stderr

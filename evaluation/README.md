@@ -87,7 +87,7 @@ evaluation/
         context  narrative  scene  scenes_onboarding  scenes_detection  scenes_release
         scene_history  tamper  runner  setup
       interface/
-        cli  output  composition  stack_commands  run_commands  runs  scoring  demo_run
+        cli  output  reader_safe  composition  stack_commands  run_commands  runs  scoring  demo_run
   tests/
 ```
 

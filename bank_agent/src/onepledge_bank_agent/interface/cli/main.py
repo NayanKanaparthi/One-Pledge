@@ -11,7 +11,6 @@ the exception type and its frames before its sentence, for every command.
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 import traceback
 from collections.abc import Sequence
@@ -26,6 +25,7 @@ from onepledge_bank_agent.interface.cli.api_parsers import add_api_parsers
 from onepledge_bank_agent.interface.cli.commands import run_command
 from onepledge_bank_agent.interface.cli.output import USAGE_STATUS, Output
 from onepledge_bank_agent.interface.cli.parser import ProductParser
+from onepledge_bank_agent.interface.cli.reader_safe import flush_standard_output
 from onepledge_bank_agent.interface.composition import Collaborators
 
 UNEXPECTED = "Unexpected error. Run with --debug for details."
@@ -168,23 +168,6 @@ def _sentence(error: DomainError) -> tuple[str, str]:
     return error.code, error.message
 
 
-def reader_closed() -> int:
-    """The reader of stdout stopped early (`| head`) and has what it wanted: stop quietly, exit 0.
-
-    Standard output is pointed at the null device so the interpreter's last flush cannot fail again.
-    """
-    try:
-        target = sys.stdout.fileno()
-    except (AttributeError, OSError, ValueError):
-        return 0
-    null = os.open(os.devnull, os.O_WRONLY)
-    try:
-        os.dup2(null, target)
-    finally:
-        os.close(null)
-    return 0
-
-
 def main(
     argv: Sequence[str] | None = None,
     output: Output | None = None,
@@ -194,28 +177,29 @@ def main(
     out = output if output is not None else Output()
     given = list(sys.argv[1:] if argv is None else argv)
     try:
-        arguments = parse(given)
-    except SystemExit as exit_:
-        if exit_.code == USAGE_STATUS and wants_json(given):
-            out.usage_failure()
-        raise
-    out.as_json, out.wide = arguments.json, arguments.wide
-    configure_logging(None, "ERROR", sys.stderr)  # until the command routes its logs with its bank code
-    try:
-        return run_command(arguments, out, collaborators)
-    except OperatorError as error:
-        return out.failure(error.code, error.sentence)
-    except DomainError as error:
-        return out.failure(*_sentence(error))
-    except BrokenPipeError:
-        return reader_closed()
-    except Exception as error:  # the last resort of SPEC_DECISIONS 23 (d): one record, one sentence
-        if arguments.debug:
-            out.detail(frames_only(error))
-        StructlogOperationalLog(__name__).failure(
-            LogEvent.UNHANDLED_EXCEPTION, error, error_code=UNEXPECTED_CODE
-        )
-        return out.failure(UNEXPECTED_CODE, UNEXPECTED)
+        try:
+            arguments = parse(given)
+        except SystemExit as exit_:
+            if exit_.code == USAGE_STATUS and wants_json(given):
+                out.usage_failure()
+            raise
+        out.as_json, out.wide = arguments.json, arguments.wide
+        configure_logging(None, "ERROR", sys.stderr)  # until the command routes its logs with its bank code
+        try:
+            return run_command(arguments, out, collaborators)
+        except OperatorError as error:
+            return out.failure(error.code, error.sentence)
+        except DomainError as error:
+            return out.failure(*_sentence(error))
+        except Exception as error:  # the last resort of SPEC_DECISIONS 23 (d): one record, one sentence
+            if arguments.debug:
+                out.detail(frames_only(error))
+            StructlogOperationalLog(__name__).failure(
+                LogEvent.UNHANDLED_EXCEPTION, error, error_code=UNEXPECTED_CODE
+            )
+            return out.failure(UNEXPECTED_CODE, UNEXPECTED)
+    finally:
+        flush_standard_output()  # a reader that stopped early never changes the exit code
 
 
 def frames_only(error: BaseException) -> str:

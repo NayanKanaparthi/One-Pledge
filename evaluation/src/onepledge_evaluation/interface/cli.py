@@ -23,6 +23,7 @@ from onepledge_evaluation.interface.output import (
     parse_arguments,
     run_guarded,
 )
+from onepledge_evaluation.interface.reader_safe import flush_standard_output
 from onepledge_evaluation.runtime.topology import SERVICE_ORDER
 from onepledge_evaluation.settings import process_environment
 from onepledge_evaluation.text_values import MAX_INTEGER, IntegerIssue, parse_integer_text
@@ -215,11 +216,14 @@ def main(
     program needs to run come from.
     """
     out = console or Console()
-    arguments = parse_arguments(build_parser(), argv, out)
-    out.json_mode, out.wide, out.quiet = arguments.json, arguments.wide, arguments.quiet
-    variables = process_environment() if environ is None else dict(environ)
-    harness = Harness(root or Path.cwd(), variables, out.progress)
-    return run_guarded(lambda: _run(arguments, harness, out), out, debug=arguments.debug)
+    try:
+        arguments = parse_arguments(build_parser(), argv, out)
+        out.json_mode, out.wide, out.quiet = arguments.json, arguments.wide, arguments.quiet
+        variables = process_environment() if environ is None else dict(environ)
+        harness = Harness(root or Path.cwd(), variables, out.progress)
+        return run_guarded(lambda: _run(arguments, harness, out), out, debug=arguments.debug)
+    finally:
+        flush_standard_output()  # a reader that stopped early never changes the exit code
 
 
 def _run(arguments: argparse.Namespace, harness: Harness, console: Console) -> int:
