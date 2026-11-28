@@ -18,10 +18,8 @@ from onepledge_evaluation.replay.bank_api import Document
 CONTROL_HEADER = "X-Test-Control-Key"
 
 
-class TestControlClient:
+class DoubleControlClient:
     """The test controls of one double."""
-
-    __test__ = False  # not a pytest test class, whatever its name
 
     def __init__(self, name: str, base_url: str, key: str, http: BoundedHttp) -> None:
         self.name = name

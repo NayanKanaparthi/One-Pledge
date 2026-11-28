@@ -42,12 +42,16 @@ def parse(text: str, source: str) -> dict[str, str]:
     return values
 
 
-def read_text(path: Path) -> str:
-    """The text of a small environment file, or a ConfigurationError naming it."""
+MISSING_ENV = "run make env first"
+MISSING_EXAMPLE = "run the command from the repository root"
+
+
+def read_text(path: Path, advice: str = MISSING_ENV) -> str:
+    """The text of a small environment file, or a ConfigurationError naming it and what to do."""
     try:
         data = path.read_bytes()
     except FileNotFoundError:
-        raise ConfigurationError(f"There is no {path.name} in this directory; run make env first.") from None
+        raise ConfigurationError(f"There is no {path.name} in this directory; {advice}.") from None
     except OSError:
         raise ConfigurationError(f"{path.name} cannot be read; check its permissions.") from None
     if len(data) > MAX_FILE_BYTES:
@@ -85,7 +89,7 @@ class EnvInit:
         target = self._directory / ENV_FILE
         if target.exists() and not force:
             return InitResult(target, written=False, filled=0)
-        template = read_text(self._directory / EXAMPLE_FILE)
+        template = read_text(self._directory / EXAMPLE_FILE, MISSING_EXAMPLE)
         parse(template, EXAMPLE_FILE)
         text, filled = self._fill(template)
         self._write(target, text)

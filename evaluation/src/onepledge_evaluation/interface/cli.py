@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import argparse
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from onepledge_evaluation.errors import EvaluationError
@@ -202,12 +202,23 @@ HANDLERS: dict[str, Handler] = {
 }
 
 
-def main(argv: Sequence[str] | None = None, console: Console | None = None, root: Path | None = None) -> int:
-    """Entry point. Exit 0 on success, 1 on failure, 2 on a usage error."""
+def main(
+    argv: Sequence[str] | None = None,
+    console: Console | None = None,
+    root: Path | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> int:
+    """Entry point. Exit 0 on success, 1 on failure, 2 on a usage error.
+
+    `root` (default: the working directory) holds `.env` and `var/`; `environ` (default: this
+    process's environment) is where variables that override `.env` and the child processes'
+    `PATH` come from.
+    """
     out = console or Console()
     arguments = parse_arguments(build_parser(), argv, out)
     out.json_mode, out.wide, out.quiet = arguments.json, arguments.wide, arguments.quiet
-    harness = Harness(root or Path.cwd(), process_environment(), out.progress)
+    variables = process_environment() if environ is None else dict(environ)
+    harness = Harness(root or Path.cwd(), variables, out.progress)
     return run_guarded(lambda: _run(arguments, harness, out), out, debug=arguments.debug)
 
 

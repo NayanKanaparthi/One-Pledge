@@ -13,9 +13,9 @@ from datetime import date
 
 from onepledge_evaluation.dataset import DataSet, Manifest
 from onepledge_evaluation.replay.bank_api import BankApiClient, Document
+from onepledge_evaluation.replay.double_controls import DoubleControlClient
 from onepledge_evaluation.replay.driver import ReplayDriver, StepRecord
 from onepledge_evaluation.replay.sessions import ANALYST, OFFICER, Sessions
-from onepledge_evaluation.replay.test_controls import TestControlClient
 from onepledge_evaluation.runtime.topology import KEY_HOLDER_1, KEY_HOLDER_2, REGISTRY
 from onepledge_evaluation.scorecard.answer_key import AnswerKey, PlantedCase
 from onepledge_evaluation.scorecard.observation import ObservedRow, parse_item
@@ -39,7 +39,7 @@ class DemoContext:
     key: AnswerKey
     sessions: Sessions
     driver: ReplayDriver
-    doubles: Mapping[str, TestControlClient]
+    doubles: Mapping[str, DoubleControlClient]
     banks: Mapping[str, BankIdentity]
     today: Callable[[], date]
     records: dict[str, StepRecord] = field(default_factory=dict)

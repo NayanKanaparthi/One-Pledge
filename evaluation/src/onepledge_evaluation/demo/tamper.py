@@ -14,6 +14,8 @@ from dataclasses import dataclass
 
 import psycopg
 
+from onepledge_evaluation.errors import EvaluationError
+
 CONNECT_TIMEOUT_SECONDS = 5
 APP_ROLE_ATTEMPTS = (
     ("UPDATE loans_raw", "UPDATE loans_raw SET raw_payload = raw_payload"),
@@ -53,7 +55,7 @@ class HistoryEditor:
                 try:
                     with connection.transaction():
                         connection.execute(statement)
-                        raise _RolledBackError
+                        raise _RolledBackError()
                 except _RolledBackError:
                     refusals.append(Refusal(label, None))
                 except psycopg.Error as error:
@@ -86,5 +88,8 @@ class HistoryEditor:
         return str(row[1])
 
 
-class _RolledBackError(Exception):
+class _RolledBackError(EvaluationError):
     """Raised to roll back a statement PostgreSQL unexpectedly allowed."""
+
+    def __init__(self) -> None:
+        super().__init__("A statement the app role may not make was allowed and has been rolled back.")

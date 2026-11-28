@@ -17,9 +17,9 @@ from onepledge_evaluation.demo.scenes_detection import (
 from onepledge_evaluation.demo.scenes_onboarding import SceneOneBackBook, SceneTwoHonestPledge
 from onepledge_evaluation.demo.scenes_release import SceneEightSameInstant, SceneSevenRelease
 from onepledge_evaluation.demo.tamper import HistoryEditor
+from onepledge_evaluation.replay.double_controls import DoubleControlClient
 from onepledge_evaluation.replay.driver import ReplayDriver
 from onepledge_evaluation.replay.sessions import Sessions
-from onepledge_evaluation.replay.test_controls import TestControlClient
 from onepledge_evaluation.scorecard.answer_key import AnswerKey
 
 LOCKED = "LOCKED"
@@ -28,7 +28,7 @@ LOCKED = "LOCKED"
 def build_context(
     data: DataSet,
     sessions: Sessions,
-    doubles: Mapping[str, TestControlClient],
+    doubles: Mapping[str, DoubleControlClient],
     banks: Mapping[str, BankIdentity],
     today: Callable[[], date],
 ) -> DemoContext:

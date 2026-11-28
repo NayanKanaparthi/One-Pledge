@@ -7,8 +7,8 @@ from pathlib import Path
 from onepledge_evaluation.dataset import DataSet
 from onepledge_evaluation.interface.composition import Harness
 from onepledge_evaluation.interface.output import Console, Json
+from onepledge_evaluation.replay.double_controls import DoubleControlClient
 from onepledge_evaluation.replay.sessions import Sessions
-from onepledge_evaluation.replay.test_controls import TestControlClient
 from onepledge_evaluation.runtime.topology import BANKS, KEY_HOLDER_1, KEY_HOLDER_2, REGISTRY
 from onepledge_evaluation.scorecard.model import Scorecard
 from onepledge_evaluation.scorecard.render_documents import render_json, render_markdown, scorecard_document
@@ -19,7 +19,7 @@ SCORECARD_MD = "scorecard.md"
 SCORECARD_JSON = "scorecard.json"
 
 
-def doubles(harness: Harness) -> dict[str, TestControlClient]:
+def doubles(harness: Harness) -> dict[str, DoubleControlClient]:
     """The test controls of the registry and both key holder doubles, by service name."""
     config = harness.config
     key = config.secret("FAKE_TEST_CONTROL_KEY")
@@ -29,7 +29,7 @@ def doubles(harness: Harness) -> dict[str, TestControlClient]:
         KEY_HOLDER_2: config.key_holder_port(KEY_HOLDER_2),
     }
     return {
-        name: TestControlClient(name, config.url_of(port), key, harness.bulk_http)
+        name: DoubleControlClient(name, config.url_of(port), key, harness.bulk_http)
         for name, port in ports.items()
     }
 

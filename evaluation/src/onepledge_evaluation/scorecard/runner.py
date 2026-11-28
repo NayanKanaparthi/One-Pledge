@@ -1,6 +1,6 @@
 """`ScorecardRun`: observe a replayed data set, scan for raw values, and build the scorecard (SPEC 20.4).
 
-The inputs are the data directory (its manifest, its tapes and `answer_key/answer_key.json`) and
+The inputs are the data directory (its manifest, its tapes and its answer key, read by `AnswerKey`) and
 the running stack, seen through the bank APIs and the doubles' test controls. The reports are
 written by the caller.
 """
@@ -12,8 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from onepledge_evaluation.dataset import DataSet
+from onepledge_evaluation.replay.double_controls import DoubleControlClient
 from onepledge_evaluation.replay.sessions import Sessions
-from onepledge_evaluation.replay.test_controls import TestControlClient
 from onepledge_evaluation.scorecard.answer_key import AnswerKey
 from onepledge_evaluation.scorecard.metrics import ScorecardBuilder
 from onepledge_evaluation.scorecard.model import PrivacyResult, Scorecard
@@ -38,7 +38,7 @@ class ScorecardRun:
         self,
         data: DataSet,
         sessions: Sessions,
-        doubles: Sequence[TestControlClient],
+        doubles: Sequence[DoubleControlClient],
         log_dir: Path,
         identities: Mapping[str, Sequence[str]],
     ) -> None:
