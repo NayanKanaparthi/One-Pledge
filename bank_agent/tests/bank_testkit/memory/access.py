@@ -7,6 +7,7 @@ the same behaviour.
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -105,3 +106,26 @@ def memory_user(user_id: uuid.UUID, role: Role, at: datetime, email: str | None 
         at,
         at,
     )
+
+
+OLD_HASH = "old$"
+
+
+class FakeHasher:
+    """The `PasswordHasher` port without the cost of Argon2id: a SHA-256 behind a marker (never the
+    password itself); a hash that starts with `OLD_HASH` asks to be replaced."""
+
+    def __init__(self) -> None:
+        self.dummy_checks = 0
+
+    def hash(self, password: str) -> str:
+        return "fake$" + hashlib.sha256(password.encode()).hexdigest()
+
+    def verify(self, password_hash: str, password: str) -> bool:
+        return password_hash.split("$", 1)[1] == hashlib.sha256(password.encode()).hexdigest()
+
+    def verify_against_dummy(self, password: str) -> None:
+        self.dummy_checks += 1
+
+    def needs_rehash(self, password_hash: str) -> bool:
+        return password_hash.startswith(OLD_HASH)
