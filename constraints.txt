@@ -6,6 +6,8 @@ alembic==1.20.1
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
+argon2-cffi==25.1.0
+argon2-cffi-bindings==26.2.0
 ast_serialize==0.13.1
 attrs==26.1.0
 barriers==1.2.0
@@ -19,14 +21,14 @@ cryptography==50.0.2
 distlib==0.4.4
 fastapi==0.165.0
 fe25519==1.5.0
-filelock==4.3.1
+filelock==4.3.2
 ge25519==1.5.1
 h11==0.16.0
 httpcore==1.0.9
 httpcore2==2.16.2
 httpx==0.29.0
 httpx2==2.16.2
-hypothesis==6.170.22
+hypothesis==6.170.23
 identify==2.6.20
 idna==3.20
 iniconfig==2.3.1
@@ -49,7 +51,7 @@ packaging==26.4
 parts==1.7.0
 pathable==0.6.0
 pathspec==1.1.1
-platformdirs==4.14.8
+platformdirs==4.14.9
 pluggy==1.7.0
 pre_commit==4.7.0
 psycopg==3.3.9
@@ -59,10 +61,11 @@ pydantic==2.14.4
 pydantic-settings==2.16.3
 pydantic_core==2.50.5
 Pygments==2.21.0
+PyJWT==2.15.1
 pytest==9.2.0
 pytest-cov==7.1.0
 pytest-timeout==2.4.0
-python-discovery==1.9.7
+python-discovery==1.9.8
 python-dotenv==1.2.4
 PyYAML==6.0.4
 rbcl==1.1.2
@@ -81,4 +84,4 @@ types-PyYAML==6.0.12.20261122
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 uvicorn==0.54.0
-virtualenv==21.15.13
+virtualenv==21.15.14
