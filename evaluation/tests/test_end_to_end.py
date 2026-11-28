@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 import psycopg
 import pytest
 
+from eval_testkit.env_files import set_values
 from onepledge_evaluation.interface.cli import main
 from onepledge_evaluation.interface.output import Console
 from onepledge_evaluation.runtime.env_file import load
@@ -67,21 +68,23 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     root = tmp_path_factory.mktemp("stack")
     shutil.copy(REPOSITORY / ".env.example", root / ".env.example")
     url = urlsplit(admin_url())
-    environ = {
-        **running_environment(),
-        "PG_ADMIN_URL": admin_url(),
-        "PG_HOST": url.hostname or "localhost",
-        "PG_PORT": str(url.port or 5432),
-        "ONEPLEDGE_DB_PREFIX": new_name("e"),
-        "ONEPLEDGE_PORT_BASE": str(free_base()),
-    }
-    built = Stack(root, environ)
+    built = Stack(root, running_environment())
     assert built.run("env", "init", "--quiet")[0] == 0
+    set_values(
+        root,
+        {
+            "PG_ADMIN_URL": admin_url(),
+            "PG_HOST": url.hostname or "localhost",
+            "PG_PORT": str(url.port or 5432),
+            "ONEPLEDGE_DB_PREFIX": new_name("e"),
+            "ONEPLEDGE_PORT_BASE": str(free_base()),
+        },
+    )
     try:
         yield built
     finally:
         assert built.run("stack", "down", "--quiet")[0] == 0
-        config = StackConfig.from_values(load(root, environ))
+        config = StackConfig.from_values(load(root))
         PostgresServer(config.admin_url.reveal()).drop(config.databases())
         leftover(built, config)
 

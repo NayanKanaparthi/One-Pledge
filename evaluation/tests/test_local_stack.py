@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from eval_testkit.env_files import set_values
 from onepledge_evaluation.errors import PortInUseError
 from onepledge_evaluation.interface.cli import main
 from onepledge_evaluation.interface.composition import Harness
@@ -47,8 +48,8 @@ def harness(tmp_path: Path) -> Iterator[Harness]:
         main(["env", "init", "--quiet"], Console(io.StringIO(), io.StringIO()), root=tmp_path, environ={})
         == 0
     )
-    environ = {**running_environment(), "ONEPLEDGE_PORT_BASE": str(free_base())}
-    built = Harness(tmp_path, environ, lambda _line: None)
+    set_values(tmp_path, {"ONEPLEDGE_PORT_BASE": str(free_base())})
+    built = Harness(tmp_path, running_environment(), lambda _line: None)
     yield built
     built.close()
 

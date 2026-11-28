@@ -34,7 +34,7 @@ class Harness:
     @cached_property
     def config(self) -> StackConfig:
         """The stack configuration from `.env`, each variable overridden by the process environment."""
-        return StackConfig.from_values(load(self.paths.root, self._environ))
+        return StackConfig.from_values(load(self.paths.root))
 
     @cached_property
     def running(self) -> dict[str, str]:

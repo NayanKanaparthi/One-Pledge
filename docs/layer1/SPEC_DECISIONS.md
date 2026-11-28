@@ -2075,13 +2075,13 @@ Each decision below fixes a defect in the tooling or resolves an ambiguity or a 
 
 **Affects.** KNOWN_LIMITATIONS 11 is closed. No contract or rubric change.
 
-## 153. A variable set in the environment takes precedence over `.env` (resolves an ambiguity)
+## 153. The harness reads `.env` as the file holds it, whatever the shell holds (resolves an ambiguity)
 
-**Ambiguity.** SPEC 3.2 makes `.env` the source of every variable the harness uses, and the reviewer setup and the end to end test of SPEC 21.7 (a unique database prefix, free ports) need to vary single values without editing the file. SPEC does not say which wins when a variable is both in `.env` and in the process environment.
+**Ambiguity.** SPEC 3.2 makes `.env` the source of every variable the harness uses, and the reviewer setup exports the same file into the reviewer's shell (`set -a; . ./.env; set +a`). SPEC does not say which wins when a variable is in both. If the shell won, every value a reviewer or user changes in `.env` afterwards (a private prefix, a wrong `PG_ADMIN_URL` for DX-03, a second stack's port base, SPEC 2.4) would be silently ignored in that shell, and the expected-failure sentences, which say what to correct in `.env`, would point at the wrong place.
 
-**Decision.** `onepledge-eval` reads `.env` from its working directory and then lets a variable of the same name in its own environment take precedence, as Docker Compose does with its interpolation. `set -a; . ./.env; set +a` therefore gives the same values as the file. The rule applies only to the harness's own reading; every child process still gets exactly the variables of SPEC 3.3, built from the merged values, plus the variables any program needs to run (`PATH`, `HOME`, the locale, `TMPDIR`, `VIRTUAL_ENV`). `settings.py` of the evaluation package is the one module that reads the process environment.
+**Decision.** `onepledge-eval` reads `.env` from its working directory and uses its values as they are; a variable of the same name in its own environment changes nothing. Docker Compose keeps its own rule for `docker-compose.layer1.yml` (a shell variable wins when it interpolates), and `.env.example` says so. Every child process gets exactly the variables of SPEC 3.3, built from the file, plus the variables any program needs to run (`PATH`, `HOME`, the locale, `TMPDIR`, `VIRTUAL_ENV`). `settings.py` of the evaluation package is the one module that reads the process environment. Tests that need another prefix, port base or server write it into their own `.env`, as a person would.
 
-**Affects.** `evaluation/src/onepledge_evaluation/runtime/env_file.py`. The `.env.example` header says so. No contract or rubric change.
+**Affects.** `evaluation/src/onepledge_evaluation/runtime/env_file.py`, `.env.example`, `evaluation/README.md`. A test changes `PG_ADMIN_URL` in `.env` under a shell that holds the correct one and gets the unreachable sentence. No contract or rubric change.
 
 ## 154. `onepledge-eval db up | db migrate | db reset` behind the make targets (resolves a gap)
 

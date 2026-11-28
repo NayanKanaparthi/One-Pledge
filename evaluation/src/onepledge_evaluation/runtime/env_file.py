@@ -62,10 +62,9 @@ def read_text(path: Path, advice: str = MISSING_ENV) -> str:
         raise ConfigurationError(f"{path.name} is not UTF-8 text.") from None
 
 
-def load(directory: Path, environ: Mapping[str, str]) -> dict[str, str]:
-    """The variables of `directory/.env`, each overridden by the same name in `environ` when set there."""
-    values = parse(read_text(directory / ENV_FILE), ENV_FILE)
-    return {name: environ.get(name, value) for name, value in values.items()}
+def load(directory: Path) -> dict[str, str]:
+    """The variables of `directory/.env`, exactly as the file holds them (SPEC_DECISIONS 153)."""
+    return parse(read_text(directory / ENV_FILE), ENV_FILE)
 
 
 @dataclass(frozen=True)

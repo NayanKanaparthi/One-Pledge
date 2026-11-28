@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from eval_testkit.env_files import set_values
 from onepledge_evaluation.interface.cli import main
 from onepledge_evaluation.interface.output import WIDTH, Console
 from onepledge_evaluation.settings import running_environment
@@ -120,12 +121,24 @@ def test_env_init_twice_leaves_the_file_alone_and_says_so(tmp_path: Path) -> Non
 @pytest.mark.integration
 def test_an_unreachable_postgresql_is_one_sentence_for_every_command_that_needs_it(tmp_path: Path) -> None:
     root = working_directory(tmp_path)
-    environ = {**running_environment(), "PG_ADMIN_URL": "postgresql://postgres@127.0.0.1:1/postgres"}
+    set_values(root, {"PG_ADMIN_URL": "postgresql://postgres@127.0.0.1:1/postgres"})
+    environ = running_environment()
     for argv in (["db", "up"], ["stack", "up"], ["scorecard", "--seed", "1", "--profile", "small"]):
         err = io.StringIO()
         assert main(argv, Console(io.StringIO(), err), root=root, environ=environ) == 1
         assert err.getvalue().replace("\n  ", " ").startswith(UNREACHABLE), argv
         assert "Traceback" not in err.getvalue()
+
+
+@pytest.mark.integration
+def test_a_value_changed_in_env_wins_over_the_same_variable_in_the_shell(tmp_path: Path) -> None:
+    """The reviewer setup exports .env into the shell; a value changed in the file afterwards counts."""
+    root = working_directory(tmp_path)
+    shell = {**running_environment(), "PG_ADMIN_URL": "postgresql://postgres@localhost:55432/postgres"}
+    set_values(root, {"PG_ADMIN_URL": "postgresql://postgres@127.0.0.1:1/postgres"})
+    err = io.StringIO()
+    assert main(["db", "up"], Console(io.StringIO(), err), root=root, environ=shell) == 1
+    assert err.getvalue().replace("\n  ", " ").startswith(UNREACHABLE)
 
 
 @pytest.mark.integration
@@ -144,9 +157,9 @@ def test_stack_env_prints_export_lines_a_shell_can_evaluate_without_an_owner_url
 @pytest.mark.integration
 def test_stack_status_of_a_stopped_stack_lists_every_service_down(tmp_path: Path) -> None:
     root = working_directory(tmp_path)
-    environ = {"ONEPLEDGE_PORT_BASE": "39000"}
+    set_values(root, {"ONEPLEDGE_PORT_BASE": "39000"})
     out = io.StringIO()
-    assert main(["stack", "status"], Console(out, io.StringIO()), root=root, environ=environ) == 0
+    assert main(["stack", "status"], Console(out, io.StringIO()), root=root, environ={}) == 0
     lines = out.getvalue().splitlines()
     assert lines[0] == "OnePledge layer 1 stack, prefix onepledge, port base 39000"
     assert lines[1].split() == ["Service", "PID", "Port", "State"]

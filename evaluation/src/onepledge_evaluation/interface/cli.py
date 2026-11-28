@@ -211,8 +211,8 @@ def main(
     """Entry point. Exit 0 on success, 1 on failure, 2 on a usage error.
 
     `root` (default: the working directory) holds `.env` and `var/`; `environ` (default: this
-    process's environment) is where variables that override `.env` and the child processes'
-    `PATH` come from.
+    process's environment) is where the child processes' `PATH` and the other variables any
+    program needs to run come from.
     """
     out = console or Console()
     arguments = parse_arguments(build_parser(), argv, out)

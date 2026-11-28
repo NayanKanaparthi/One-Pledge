@@ -94,11 +94,11 @@ evaluation/
 ## Configuration
 
 The harness reads `.env` in the working directory (SPEC 3.2; every variable is documented in
-`.env.example`). A variable that is also set in the shell takes precedence over the file, as
-Docker Compose does (SPEC_DECISIONS 153); the reviewer setup's `set -a; . ./.env; set +a` gives the
-same values. `settings.py` is the one module that reads the process environment. A child process
-gets the variables any program needs to run (`PATH`, `HOME`, the locale, `TMPDIR`, `VIRTUAL_ENV`)
-and its own variables of SPEC 3.3, nothing else.
+`.env.example`) exactly as the file holds it: a variable of the same name in the shell does not
+change it, so a value edited in `.env` counts even in a shell that exported the file earlier
+(SPEC_DECISIONS 153). `settings.py` is the one module that reads the process environment. A
+child process gets the variables any program needs to run (`PATH`, `HOME`, the locale, `TMPDIR`,
+`VIRTUAL_ENV`) and its own variables of SPEC 3.3, nothing else.
 
 ## Tests
 
