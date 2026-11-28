@@ -14,7 +14,7 @@ from onepledge_bank_agent.application.requester import Requester
 from onepledge_bank_agent.domain.audit import render_audit_time
 from onepledge_bank_agent.domain.integrity import render_time
 from onepledge_bank_agent.domain.values import Money
-from onepledge_bank_agent.interface.cli.output import Output
+from onepledge_bank_agent.interface.cli.output import Output, counted
 from onepledge_bank_agent.interface.cli.read_commands import NONE, shown_hash
 from onepledge_bank_agent.interface.composition import RuntimeComposition
 from onepledge_bank_agent.interface.http import documents
@@ -71,7 +71,8 @@ def _step_pairs(step: LineageStep, arguments: argparse.Namespace) -> dict[str, s
     if request is not None:
         result = request.outcome.result.value if request.outcome.result else "no answer yet"
         pairs["registry"] = (
-            f"request {request.request_id}, {request.origin.value}, {request.attempts:,} attempts, "
+            f"request {request.request_id}, {request.origin.value}, "
+            f"{counted(request.attempts, 'attempt', 'attempts')}, "
             f"status {request.response_status or NONE}, item {result}"
         )
     certificate = step.certificate

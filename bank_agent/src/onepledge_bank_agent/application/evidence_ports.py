@@ -148,7 +148,7 @@ class OutboxLedgerRepository(Protocol):
         ...
 
     def save(self, entry: LedgerEntry) -> None:
-        """Insert or update the row; the guard keeps id, type and first sight, and the outcome set once."""
+        """Insert or change the row; the guard keeps id, type and first sight, and the outcome once given."""
         ...
 
     def applied_late(self) -> set[uuid.UUID]:
