@@ -174,3 +174,18 @@ def test_stack_status_of_a_stopped_stack_lists_every_service_down(tmp_path: Path
     ]
     assert all(line.split()[-1] == "down" for line in lines[2:9])
     assert lines[-1] == "0 of 7 services up"
+
+
+class _ClosedReader(io.StringIO):
+    """Standard output whose reader has gone, as under `onepledge-eval stack status | head -1`."""
+
+    def write(self, text: str) -> int:
+        raise BrokenPipeError(32, "Broken pipe")
+
+
+@pytest.mark.integration
+def test_a_reader_that_closes_early_ends_the_command_quietly_with_exit_0(tmp_path: Path) -> None:
+    root = working_directory(tmp_path)
+    err = io.StringIO()
+    assert main(["stack", "status"], Console(_ClosedReader(), err), root=root, environ={}) == 0
+    assert err.getvalue() == ""

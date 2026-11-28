@@ -2112,3 +2112,11 @@ Each decision below fixes a defect in the tooling or resolves an ambiguity or a 
 **Reading.** SPEC 21.7 asks for the `small` profile under two seeds, replayed and scored with enforcement with every gate passing, and then the scene 9 checks, which break the stack on purpose. The test scores the first seed with `onepledge-eval scorecard`, and runs the whole demo on the second, whose scorecard is taken with enforcement before scene 9; both scorecards must pass every gate, and the demo's scenes must all pass. Both run on free ports under one scratch prefix (decision 76) and leave no database, role or process.
 
 **Affects.** `evaluation/tests/test_end_to_end.py`. No contract or rubric change.
+
+## 158. A reader that closes standard output early ends the command quietly (resolves a gap)
+
+**Gap.** SPEC 19 and decision 23 (d) make an unexpected exception one sentence and exit 1. A command whose output is piped into a reader that stops early (`onepledge-bank lineage show ID | head`, `onepledge-eval stack status | head -1`) met the closed pipe as such an exception: exit 1, the last resort sentence and an error log record, although nothing went wrong (KNOWN_LIMITATIONS 9).
+
+**Decision.** `onepledge-bank` and `onepledge-eval` treat `BrokenPipeError` on standard output as the reader having what it wanted: they stop writing, point standard output at the null device so the interpreter's last flush cannot fail again, print nothing and exit 0. Every other exception keeps the last resort of decision 23 (d).
+
+**Affects.** `bank_agent/src/onepledge_bank_agent/interface/cli/main.py`, `evaluation/src/onepledge_evaluation/interface/output.py`; a test of each closes the reader before the command writes and requires exit 0 and an empty stderr. KNOWN_LIMITATIONS 9 is closed. No contract or rubric change.

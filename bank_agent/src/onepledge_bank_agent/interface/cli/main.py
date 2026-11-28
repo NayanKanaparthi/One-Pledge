@@ -11,6 +11,7 @@ the exception type and its frames before its sentence, for every command.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import traceback
 from collections.abc import Sequence
@@ -167,6 +168,23 @@ def _sentence(error: DomainError) -> tuple[str, str]:
     return error.code, error.message
 
 
+def reader_closed() -> int:
+    """The reader of stdout stopped early (`| head`) and has what it wanted: stop quietly, exit 0.
+
+    Standard output is pointed at the null device so the interpreter's last flush cannot fail again.
+    """
+    try:
+        target = sys.stdout.fileno()
+    except (AttributeError, OSError, ValueError):
+        return 0
+    null = os.open(os.devnull, os.O_WRONLY)
+    try:
+        os.dup2(null, target)
+    finally:
+        os.close(null)
+    return 0
+
+
 def main(
     argv: Sequence[str] | None = None,
     output: Output | None = None,
@@ -189,6 +207,8 @@ def main(
         return out.failure(error.code, error.sentence)
     except DomainError as error:
         return out.failure(*_sentence(error))
+    except BrokenPipeError:
+        return reader_closed()
     except Exception as error:  # the last resort of SPEC_DECISIONS 23 (d): one record, one sentence
         if arguments.debug:
             out.detail(frames_only(error))

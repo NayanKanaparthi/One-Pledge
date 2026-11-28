@@ -267,3 +267,17 @@ def test_serve_starts_answers_and_stops_on_sigterm_with_exit_0(bank: Bank) -> No
     events = [json.loads(line)["event"] for line in out.splitlines() if line.startswith("{")]
     assert "server_started" in events and events[-1] == "server_stopped"
     assert "http_request" in events and CHOSEN not in out + err
+
+
+def test_a_reader_that_closes_early_ends_the_command_quietly_with_exit_0(bank: Bank) -> None:
+    """`onepledge-bank lineage show ID | head -1`: the reader has what it wanted (KNOWN_LIMITATIONS 9)."""
+    command = shutil.which("onepledge-bank")
+    assert command is not None
+    variables = {key: os.environ[key] for key in PASSED_THROUGH if key in os.environ}
+    child = processes.start([command, "lineage", "show", bank.loan_id], {**variables, **bank.environment})
+    assert child.stdout is not None and child.stderr is not None
+    child.stdout.close()
+    stderr = child.stderr.read()
+    child.stderr.close()
+    assert child.wait(timeout=60) == 0
+    assert stderr == ""
