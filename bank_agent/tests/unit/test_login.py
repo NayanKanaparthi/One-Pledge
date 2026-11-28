@@ -153,6 +153,23 @@ def test_a_token_is_refused_once_its_user_changed_role_active_or_password(change
         bank.authenticate.execute(token, None)
 
 
+def test_a_token_is_refused_when_its_role_differs_from_the_stored_role_even_at_the_same_version() -> None:
+    """SPEC 16.2: the user must have the same role as the token, checked on its own, not only through
+    the token version (a role written without a version bump, by any path, still revokes)."""
+    bank = Bank()
+    user = bank.user(Role.ANALYST)
+    token = bank.sign_in(user.email)
+    stored = bank.world.store.state.users[user.user_id]
+    bank.world.store.state.users[user.user_id] = User(
+        stored.user_id, stored.email, stored.display_name, Role.CREDIT_OFFICER, stored.active,
+        stored.token_version, stored.password_hash, stored.created_at, stored.updated_at,
+    )  # fmt: skip
+    with pytest.raises(UnauthenticatedError):
+        bank.authenticate.execute(token, None)
+    bank.world.store.state.users[user.user_id] = stored
+    assert bank.authenticate.execute(token, None).user.role is Role.ANALYST
+
+
 def test_an_expired_token_is_refused_by_the_injected_clock_after_the_leeway() -> None:
     bank = Bank()
     token = bank.sign_in(bank.user().email)
