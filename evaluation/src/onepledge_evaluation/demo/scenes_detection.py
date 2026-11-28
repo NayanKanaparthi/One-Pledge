@@ -211,9 +211,9 @@ class SceneFiveInventedLoan(Scene):
         codes = sum(self._codes(context, bank, str(row.loan_id)) for row in held)
         findings.say(
             f"The registry received {items:,} items from the bank for this tape, exactly the "
-            f"{submitted:,} loans submitted; each key holder evaluated {elements[0]:,} and {elements[1]:,} "
-            f"elements, {ELEMENTS_PER_LOAN} per tokenised loan. The {len(held):,} held loans have {codes:,} "
-            "codes."
+            f"{submitted:,} loans submitted; key holder 1 evaluated {elements[0]:,} elements and key "
+            f"holder 2 {elements[1]:,}, {ELEMENTS_PER_LOAN} per tokenised loan. "
+            f"The {len(held):,} held loans have {codes:,} codes."
         )
         if held:
             self._show_lineage(context, findings, bank, held[0])

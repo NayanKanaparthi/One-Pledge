@@ -8,7 +8,9 @@ show the same numbers.
 
 from __future__ import annotations
 
+import collections
 import json
+import re
 from dataclasses import replace
 
 import pytest
@@ -266,3 +268,13 @@ def test_the_json_document_carries_the_numbers_of_the_text() -> None:
 def test_counts_use_thousands_separators() -> None:
     card = replace(build(world_rows()), baseline_rows=4374)
     assert "Baseline rows: 4,374" in render_text(card)
+
+
+def _numbers(text: str) -> collections.Counter[str]:
+    return collections.Counter(re.findall(r"(?<![\w-])\d[\d,]*", text))
+
+
+def test_every_number_of_the_text_is_in_the_markdown_too() -> None:
+    card = replace(build(changed(("S02", 1), None)), privacy=PrivacyResult(0, 0, 0, 5004, 7))
+    missing = _numbers(render_text(card)) - _numbers(render_markdown(card))
+    assert missing == collections.Counter()

@@ -147,6 +147,8 @@ def _measures_markdown(card: Scorecard) -> list[str]:
         ("Raw values in registry and key holder traffic", f"{card.privacy.traffic_hits:,}"),
         ("Raw values in service logs", f"{card.privacy.log_hits:,}"),
         ("Identity leaks in alerts", f"{card.privacy.identity_leaks:,}"),
+        ("Raw values searched", f"{card.privacy.values_searched:,}"),
+        ("Log files scanned", f"{card.privacy.files_scanned:,}"),
     ]
     gates = [(g.name, "PASS" if g.passed else "FAIL", g.detail) for g in card.gates]
     return [
