@@ -9,6 +9,8 @@ from __future__ import annotations
 import io
 import shutil
 import socket
+import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -103,3 +105,23 @@ def test_a_pid_file_that_is_not_a_pid_is_ignored(harness: Harness) -> None:
     harness.paths.run_dir.mkdir(parents=True)
     harness.paths.pid_file(REGISTRY).write_text("not a pid\n", encoding="ascii")
     assert ProcessTable(harness.paths).pid(REGISTRY) is None
+
+
+def test_stop_returns_only_after_an_exited_process_is_reaped(harness: Harness) -> None:
+    """A stopped service is gone from the process table, not left as a zombie for `pgrep` to list."""
+    child = processes.start([processes.PYTHON, "-c", "pass"])
+    while _state(child.pid) != "Z":
+        time.sleep(0.05)
+    reaper = threading.Timer(0.5, child.wait)
+    reaper.start()
+    try:
+        ProcessTable(harness.paths).stop(child.pid, "python", grace=5.0)
+        assert not Path(f"/proc/{child.pid}").exists()
+    finally:
+        reaper.join()
+        processes.stop(child)
+
+
+def _state(pid: int) -> str:
+    """The state letter of /proc/PID/stat, the field after the parenthesised command."""
+    return Path(f"/proc/{pid}/stat").read_text(encoding="ascii").rsplit(")", 1)[1].split()[0]

@@ -4,7 +4,9 @@ A pid file `var/run/<service>.pid` holds the pid of the service's own program, s
 var/run/bank-harbor.pid)` stops exactly that process. A pid is the service's only while that process
 is alive and, where the system shows command lines (`/proc`), runs the service's program; a pid
 file that names anything else is stale and is removed, never signalled. Children this process
-started are reaped through their handles, so an exited one is never mistaken for a running one.
+started are reaped through their handles, so an exited one is never mistaken for a running one;
+`stop` also waits, up to five seconds, until a stopped process another parent must reap has left
+the process table, so nothing of the stack is listed afterwards, not even as a zombie.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from onepledge_evaluation.runtime.paths import WorkPaths
 from onepledge_evaluation.text_values import IntegerIssue, parse_integer_text
 
 MAX_PID = 2**31 - 1
+REAP_WAIT_SECONDS = 5.0
 _PROC = Path("/proc")
 
 
@@ -84,6 +87,13 @@ class ProcessTable:
         child = self._children.pop(pid, None)
         if child is not None:
             child.wait()
+        self._wait_reaped(pid)
+
+    @staticmethod
+    def _wait_reaped(pid: int) -> None:
+        deadline = time.monotonic() + REAP_WAIT_SECONDS
+        while _is_zombie(pid) and time.monotonic() < deadline:
+            time.sleep(0.1)
 
     def _wait_gone(self, pid: int, program: str) -> None:
         for _ in range(50):
@@ -106,3 +116,12 @@ def _command_line(pid: int) -> str | None:
         return path.read_bytes().replace(b"\0", b" ").decode("utf-8", errors="replace")
     except OSError:
         return None
+
+
+def _is_zombie(pid: int) -> bool:
+    """Whether `pid` has exited and still waits in the process table for its parent (`/proc`)."""
+    try:
+        stat = (_PROC / str(pid) / "stat").read_text(encoding="ascii", errors="replace")
+    except OSError:
+        return False
+    return stat.rsplit(")", 1)[-1].split()[:1] == ["Z"]
