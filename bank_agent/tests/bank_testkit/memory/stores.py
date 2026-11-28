@@ -18,7 +18,9 @@ from types import TracebackType
 from typing import Self
 
 from bank_testkit.memory import guards
+from bank_testkit.memory.access import MemoryLoginAttempts, MemoryUsers
 from bank_testkit.memory.history import MemoryHistory
+from bank_testkit.memory.reads import MemoryAuditPages, MemoryReadModel
 from onepledge_bank_agent.application.evidence_ports import IntegrityRun, ItemRecord, PlannedItem
 from onepledge_bank_agent.application.ports import AcceptedItem, NewItem, StoredRawRow, Upserted
 from onepledge_bank_agent.domain.alert import Alert
@@ -42,12 +44,14 @@ from onepledge_bank_agent.domain.enums import (
 from onepledge_bank_agent.domain.errors import ConcurrentUploadError, ReferenceDataError
 from onepledge_bank_agent.domain.integrity import ControlViolation, DatabaseControl
 from onepledge_bank_agent.domain.loan import Loan
+from onepledge_bank_agent.domain.login_policy import LoginAttempt
 from onepledge_bank_agent.domain.outbox import LedgerEntry, OutboxOutcome, OutboxState
 from onepledge_bank_agent.domain.registry_records import ItemOutcome, QuarantinedMessage, RegistryAnswer
 from onepledge_bank_agent.domain.registry_results import StoredResult
 from onepledge_bank_agent.domain.store_errors import UNIQUE, StoreRefusedError
 from onepledge_bank_agent.domain.tape import UNFINISHED, TapeSubmission
 from onepledge_bank_agent.domain.tape_file import RawRow, TapeLayout
+from onepledge_bank_agent.domain.users import User
 from onepledge_bank_agent.domain.values import CheckResult, Token
 
 
@@ -76,9 +80,18 @@ class MemoryState:
     audit_log: list[AuditEntry] = field(default_factory=list)
     responded: dict[uuid.UUID, datetime] = field(default_factory=dict)
     results: dict[tuple[uuid.UUID, uuid.UUID], tuple[object, ...]] = field(default_factory=dict)
-    users: dict[uuid.UUID, tuple[str, bool]] = field(default_factory=dict)
+    users: dict[uuid.UUID, User] = field(default_factory=dict)
     outbox_ledger: dict[uuid.UUID, LedgerEntry] = field(default_factory=dict)
     outbox_state: OutboxState = field(default_factory=OutboxState)
+    login_attempts: list[LoginAttempt] = field(default_factory=list)
+    # Facts PostgreSQL keeps in columns that the pipeline's ports do not return; the read model shows them.
+    raw_received: dict[uuid.UUID, datetime] = field(default_factory=dict)
+    issue_ids: dict[tuple[uuid.UUID, str, str], uuid.UUID] = field(default_factory=dict)
+    check_facts: dict[tuple[uuid.UUID, uuid.UUID, str], tuple[uuid.UUID, datetime]] = field(
+        default_factory=dict
+    )
+    token_times: dict[tuple[uuid.UUID, str, str], datetime] = field(default_factory=dict)
+    sent_at: dict[uuid.UUID, datetime] = field(default_factory=dict)
 
 
 class MemoryStore:
@@ -163,6 +176,7 @@ class _RawRows:
             raise StoreRefusedError(UNIQUE, "23505", "uq_loans_raw_submission_row")
         stored = [StoredRawRow(uuid.uuid4(), r.row_number, r.text, r.cells, r.row_sha256) for r in rows]
         self._state.raw_rows.setdefault(submission_id, []).extend(stored)
+        self._state.raw_received.update(dict.fromkeys((r.raw_id for r in stored), received_at))
 
     def list_for(self, submission_id: uuid.UUID) -> list[StoredRawRow]:
         return sorted(self._state.raw_rows.get(submission_id, []), key=lambda r: r.row_number)
@@ -174,6 +188,9 @@ class _Items:
 
     def add_many(self, submission_id: uuid.UUID, items: Sequence[NewItem]) -> None:
         self._state.items.setdefault(submission_id, []).extend(items)
+        for item in items:
+            for issue in item.issues:
+                self._state.issue_ids[(item.raw_id, issue.field, issue.problem.value)] = uuid.uuid4()
 
     def accepted(self, submission_id: uuid.UUID) -> list[AcceptedItem]:
         accepted = (RowDisposition.ACCEPTED_NEW, RowDisposition.ACCEPTED_REPRESENTED)
@@ -256,6 +273,9 @@ class _Checks:
         if len(set(kinds)) != len(kinds):
             raise StoreRefusedError(UNIQUE, "23505", "uq_local_checks_loan_submission_type")
         self._state.checks[(submission_id, loan_id)] = [*held, *results]
+        for result in results:
+            key = (submission_id, loan_id, result.check_type.value)
+            self._state.check_facts[key] = (uuid.uuid4(), at)
 
 
 class _Tokens:
@@ -277,7 +297,10 @@ class _Tokens:
         for loan_id, loan_tokens in tokens.items():
             stored = self._state.tokens.setdefault(loan_id, [])
             keys = {(t.kind, t.key_version) for t in stored}
-            stored.extend(t for t in loan_tokens if (t.kind, t.key_version) not in keys)
+            added = [t for t in loan_tokens if (t.kind, t.key_version) not in keys]
+            stored.extend(added)
+            for token in added:
+                self._state.token_times[(loan_id, token.kind.value, str(token.key_version))] = at
 
     def loans_with_asset_token(self, asset_token: str) -> list[uuid.UUID]:
         return sorted(
@@ -328,6 +351,7 @@ class _Requests:
         if request.response_status is not None:
             raise StoreRefusedError("OP007", "OP007", "registry_requests_guard")
         self._state.requests[request_id] = replace(request, attempts=request.attempts + 1)
+        self._state.sent_at.setdefault(request_id, at)
         return request.attempts + 1
 
     def store_answer(self, request_id: uuid.UUID, answer: RegistryAnswer, at: datetime) -> None:
@@ -662,8 +686,20 @@ def _outcome[T](existing: T | None, new: T) -> Upserted:
 
 REPOSITORIES = (
     "tapes", "raw_rows", "items", "loans", "checks", "tokens", "facilities", "requests", "alerts",
-    "outbox_ledger", "outbox_state", "evidence", "history",
+    "evidence", "history",
 )  # fmt: skip
+
+
+@dataclass(frozen=True)
+class _OutboxStores:
+    ledger: _OutboxLedger
+    state: _OutboxState
+
+
+@dataclass(frozen=True)
+class _AccessStores:
+    users: MemoryUsers
+    login_attempts: MemoryLoginAttempts
 
 
 class MemoryUnitOfWork:
@@ -684,11 +720,17 @@ class MemoryUnitOfWork:
         self.facilities = _Facilities(self._state)
         self.requests = _Requests(self._state)
         self.alerts = _Alerts(self._state)
-        self.outbox_ledger = _OutboxLedger(self._state)
-        self.outbox_state = _OutboxState(self._state)
         self.evidence = _EvidenceStores(self._state)
         self.history = MemoryHistory(self._state)
         return self
+
+    @property
+    def outbox(self) -> _OutboxStores:
+        return _OutboxStores(_OutboxLedger(self._state), _OutboxState(self._state))
+
+    @property
+    def access(self) -> _AccessStores:
+        return _AccessStores(MemoryUsers(self._state), MemoryLoginAttempts(self._state))
 
     def __exit__(
         self, kind: type[BaseException] | None, error: BaseException | None, trace: TracebackType | None
@@ -721,3 +763,31 @@ class MemoryUnits:
 
     def __call__(self) -> MemoryUnitOfWork:
         return MemoryUnitOfWork(self.store)
+
+
+class MemoryReadSession:
+    """A read session over a copy of the committed state, so a view sees one snapshot."""
+
+    def __init__(self, store: MemoryStore) -> None:
+        self._store = store
+
+    def __enter__(self) -> Self:
+        state = copy.deepcopy(self._store.state)
+        self.records = MemoryReadModel(state)
+        self.audit = MemoryAuditPages(state)
+        return self
+
+    def __exit__(
+        self, kind: type[BaseException] | None, error: BaseException | None, trace: TracebackType | None
+    ) -> None:
+        return None
+
+
+class MemoryReads:
+    """The `ReadSessionFactory` over one store."""
+
+    def __init__(self, store: MemoryStore) -> None:
+        self.store = store
+
+    def __call__(self) -> MemoryReadSession:
+        return MemoryReadSession(self.store)

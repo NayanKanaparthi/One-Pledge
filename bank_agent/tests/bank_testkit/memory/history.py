@@ -152,7 +152,7 @@ class MemoryHistory:
                 key: (alert.status.value, alert.record.case_status.value)
                 for key, alert in self._state.alerts.items()
             }
-        return {key: (role, str(active).lower()) for key, (role, active) in self._state.users.items()}
+        return {key: (user.role.value, str(user.active).lower()) for key, user in self._state.users.items()}
 
     def loan_values(self) -> dict[uuid.UUID, DigestRow]:
         found = {}

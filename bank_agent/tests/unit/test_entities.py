@@ -17,7 +17,6 @@ from onepledge_bank_agent.domain.entities import (
     Facility,
     Lender,
     RegistryRequest,
-    User,
 )
 from onepledge_bank_agent.domain.enums import (
     CertificateFailure,
@@ -36,6 +35,7 @@ from onepledge_bank_agent.domain.errors import (
     TapeDuplicateError,
 )
 from onepledge_bank_agent.domain.storable import StorableTimestamp
+from onepledge_bank_agent.domain.users import User
 
 pytestmark = pytest.mark.unit
 
@@ -65,10 +65,11 @@ def test_reference_entities_validate_their_fields() -> None:
 
 
 def test_a_user_keeps_a_lower_case_email_and_a_short_repr() -> None:
-    user = User(uuid.uuid4(), "analyst@harbor.example", "Ann", Role.ANALYST, True, 0)
-    assert "analyst@" not in repr(user) and "ANALYST" in repr(user)
+    at = datetime(2026, 10, 1, tzinfo=UTC)
+    user = User(uuid.uuid4(), "analyst@harbor.example", "Ann", Role.ANALYST, True, 0, "$argon2id$h", at, at)
+    assert "analyst@" not in repr(user) and "ANALYST" in repr(user) and "argon2" not in repr(user)
     with pytest.raises(InvalidValueError):
-        User(uuid.uuid4(), "Analyst@harbor.example", "Ann", Role.ANALYST, True, 0)
+        User(uuid.uuid4(), "Analyst@harbor.example", "Ann", Role.ANALYST, True, 0, "$argon2id$h", at, at)
 
 
 def test_registry_proofs_report_whether_they_verified() -> None:

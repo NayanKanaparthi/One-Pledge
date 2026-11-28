@@ -1,7 +1,8 @@
 """Every public method of every repository port has a parity case (SPEC_DECISIONS 63, 127).
 
-The repository ports are the `*Repository` protocols of `application/ports.py` and
-`application/evidence_ports.py`, the `HistoryReader` deep verification reads through, and the
+The repository ports are the `*Repository` protocols of `application/ports.py`,
+`application/evidence_ports.py` and `application/access_ports.py`, the `HistoryReader` deep
+verification reads through, the read model and audit log of `application/read_ports.py`, and the
 `UnitOfWork`'s own methods. A parity case is a test of `tests/ports/` (run against the in-memory
 store and PostgreSQL by the `ports` fixture) that names the methods it covers with
 `@parity("Port.method")`. A method without a case, a name that is no port method, or a case that
@@ -18,18 +19,18 @@ from typing import Protocol
 
 import pytest
 
-from onepledge_bank_agent.application import evidence_ports, ports
+from onepledge_bank_agent.application import access_ports, evidence_ports, ports, read_ports
 
 pytestmark = pytest.mark.unit
 
 PORT_TESTS = Path(__file__).resolve().parents[1] / "ports"
-EXTRA_PORTS = ("HistoryReader", "UnitOfWork")
+EXTRA_PORTS = ("HistoryReader", "UnitOfWork", "ReadModel", "AuditLog")
 
 
 def repository_ports() -> dict[str, type]:
     """Every repository port protocol, by name."""
     found: dict[str, type] = {}
-    for module in (ports, evidence_ports):
+    for module in (ports, evidence_ports, access_ports, read_ports):
         for name, value in vars(module).items():
             is_port = name.endswith("Repository") or name in EXTRA_PORTS
             if inspect.isclass(value) and value.__module__ == module.__name__ and is_port:

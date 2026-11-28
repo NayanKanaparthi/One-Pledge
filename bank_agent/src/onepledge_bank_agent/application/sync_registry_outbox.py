@@ -166,7 +166,7 @@ class SyncRegistryOutbox:
     def blind(self) -> bool:
         """The bank cannot see the registry's checkpoints now (SPEC_DECISIONS 101)."""
         with self._units() as unit:
-            state = unit.outbox_state.get()
+            state = unit.outbox.state.get()
         return state.blind(self._clock.now(), self._timing.blind_after)
 
     def requested(self, requester: Requester) -> SyncResult:
@@ -241,7 +241,7 @@ class SyncRegistryOutbox:
             current.result.incomplete(UNACKNOWLEDGEABLE)
             return
         with self._units() as unit:
-            seen = unit.outbox_ledger.get(element.message_id)
+            seen = unit.outbox.ledger.get(element.message_id)
         if seen is not None and seen.handled:  # a redelivery: acknowledged, never handled twice
             self._acknowledge(element, current)
             return
@@ -316,12 +316,12 @@ class SyncRegistryOutbox:
         now = self._clock.now()
         entry = ledger_entry(unit, message, now)
         if not entry.handled:
-            unit.outbox_ledger.save(entry.handled_as(outcome, now))
+            unit.outbox.ledger.save(entry.handled_as(outcome, now))
 
     def _acknowledge(self, message: OutboxMessage, current: _Pass) -> None:
         """Acknowledge; a passing failure is tried next time, a refusal is audited once."""
         with self._units() as unit:
-            entry = unit.outbox_ledger.get(message.message_id)
+            entry = unit.outbox.ledger.get(message.message_id)
         status, reason = AckStatus.ACKED, None
         try:
             self._registry.acknowledge(message.message_id)
@@ -335,7 +335,7 @@ class SyncRegistryOutbox:
         now = self._clock.now()
         with self._units() as unit:
             if entry is not None and entry.ack_status is not status:
-                unit.outbox_ledger.save(entry.acknowledged(status, now, reason))
+                unit.outbox.ledger.save(entry.acknowledged(status, now, reason))
                 if status is AckStatus.REFUSED:
                     unit.record(ack_refused(message.message_id, message.message_type, reason or ""))
             unit.commit()
@@ -346,9 +346,9 @@ class SyncRegistryOutbox:
         """Store the completeness of this sync; audit becoming blind and recovering once each."""
         now = self._clock.now()
         with self._units() as unit:
-            state: OutboxState = unit.outbox_state.get()
+            state: OutboxState = unit.outbox.state.get()
             after, change = state.after_sync(now, result.complete, result.reason, self._timing.blind_after)
-            unit.outbox_state.save(after)
+            unit.outbox.state.save(after)
             if change is BlindChange.BECAME_BLIND:
                 since = render_time(after.blind_since) if after.blind_since is not None else None
                 unit.record(blind_changed(True, after.last_reason, since))

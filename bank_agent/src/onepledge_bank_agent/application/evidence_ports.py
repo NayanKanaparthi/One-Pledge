@@ -168,6 +168,21 @@ class OutboxStateRepository(Protocol):
         ...
 
 
+class OutboxStores(Protocol):
+    """What the bank keeps of the registry outbox (SPEC_DECISIONS 101): a row per message and the state of
+    the syncs. Operational records, not evidence."""
+
+    @property
+    def ledger(self) -> OutboxLedgerRepository:
+        """`registry_outbox_messages`."""
+        ...
+
+    @property
+    def state(self) -> OutboxStateRepository:
+        """`registry_outbox_state`."""
+        ...
+
+
 class AlertRepository(Protocol):
     """`alerts`."""
 

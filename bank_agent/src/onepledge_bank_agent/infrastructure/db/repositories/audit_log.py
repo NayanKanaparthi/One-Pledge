@@ -14,6 +14,25 @@ from onepledge_bank_agent.infrastructure.db.models import AuditLogRow
 BATCH = 1000
 
 
+def audit_entry_from_row(row: AuditLogRow) -> AuditEntry:
+    """A stored entry as the domain reads it."""
+    return AuditEntry(
+        audit_id=row.audit_id,
+        seq=row.seq,
+        at=row.at,
+        actor_type=ActorType(row.actor_type),
+        actor_user_id=row.actor_user_id,
+        action=row.action,
+        object_type=row.object_type,
+        object_id=row.object_id,
+        outcome=row.outcome,
+        request_id=row.request_id,
+        detail=row.detail,
+        prev_hash=row.prev_hash,
+        entry_hash=row.entry_hash,
+    )
+
+
 class SqlAuditLogRepository:
     """Every entry in seq order, read in batches so a long log is never loaded at once."""
 
@@ -28,22 +47,7 @@ class SqlAuditLogRepository:
                 select(AuditLogRow).where(AuditLogRow.seq > after).order_by(AuditLogRow.seq).limit(BATCH)
             )
             rows = list(self._session.execute(statement).scalars())
-            for row in rows:
-                yield AuditEntry(
-                    audit_id=row.audit_id,
-                    seq=row.seq,
-                    at=row.at,
-                    actor_type=ActorType(row.actor_type),
-                    actor_user_id=row.actor_user_id,
-                    action=row.action,
-                    object_type=row.object_type,
-                    object_id=row.object_id,
-                    outcome=row.outcome,
-                    request_id=row.request_id,
-                    detail=row.detail,
-                    prev_hash=row.prev_hash,
-                    entry_hash=row.entry_hash,
-                )
+            yield from (audit_entry_from_row(row) for row in rows)
             if len(rows) < BATCH:
                 return
             after = rows[-1].seq

@@ -21,11 +21,13 @@ from bank_testkit.database import (
     provision_and_migrate,
     provision_and_migrate_icu,
 )
+from bank_testkit.memory.access import memory_user
 from bank_testkit.memory.clocks import ManualClock
-from bank_testkit.memory.stores import MemoryStore, MemoryUnits
+from bank_testkit.memory.stores import MemoryReads, MemoryStore, MemoryUnits
 from bank_testkit.records import T0, lei, loan
 from bank_testkit.tapes import SUMMIT_LAYOUT
 from onepledge_bank_agent.application.ports import UnitOfWorkFactory
+from onepledge_bank_agent.application.read_ports import ReadSessionFactory
 from onepledge_bank_agent.domain.audit import Actor, AuditDraft
 from onepledge_bank_agent.domain.canonical_json import JsonValue
 from onepledge_bank_agent.domain.entities import Facility, Lender
@@ -42,7 +44,7 @@ from onepledge_bank_agent.domain.tape import TapeFacts, TapeSubmission
 from onepledge_bank_agent.domain.values import Lei
 from onepledge_bank_agent.infrastructure.audit import HashChainedAuditWriter
 from onepledge_bank_agent.infrastructure.db.engines import make_engine
-from onepledge_bank_agent.infrastructure.db.session import SqlUnitOfWorkFactory
+from onepledge_bank_agent.infrastructure.db.session import SqlReadSessionFactory, SqlUnitOfWorkFactory
 from onepledge_bank_agent.infrastructure.ids import RandomIds
 
 
@@ -54,6 +56,7 @@ class PortBackend:
     units: UnitOfWorkFactory
     owner_units: UnitOfWorkFactory
     new_user: Callable[[], uuid.UUID]
+    reads: ReadSessionFactory
 
 
 def memory_backend() -> PortBackend:
@@ -63,16 +66,18 @@ def memory_backend() -> PortBackend:
     units = MemoryUnits(store)
 
     def new_user() -> uuid.UUID:
-        user_id = uuid.uuid4()
+        user = memory_user(uuid.uuid4(), Role.ANALYST, T0)
         detail: dict[str, JsonValue] = {"role": Role.ANALYST.value, "active": True}
         with units() as unit:
-            unit.record(AuditDraft(AuditAction.USER_CREATED, Actor.system(), AuditObjectType.USER, user_id,
-                                   detail=detail))  # fmt: skip
+            unit.access.users.add(user)
+            created = AuditDraft(
+                AuditAction.USER_CREATED, Actor.system(), AuditObjectType.USER, user.user_id, detail=detail
+            )
+            unit.record(created)
             unit.commit()
-        store.state.users[user_id] = (Role.ANALYST.value, True)  # after the commit, which replaces the state
-        return user_id
+        return user.user_id
 
-    return PortBackend("memory", units, units, new_user)
+    return PortBackend("memory", units, units, new_user, MemoryReads(store))
 
 
 @contextmanager
@@ -89,6 +94,7 @@ def postgres_backend(*, icu: bool = False) -> Iterator[PortBackend]:
             SqlUnitOfWorkFactory(app, HashChainedAuditWriter(clock, RandomIds()), RandomIds()),
             SqlUnitOfWorkFactory(owner, HashChainedAuditWriter(clock, RandomIds()), RandomIds()),
             lambda: insert_user(database, Role.ANALYST),
+            SqlReadSessionFactory(app),
         )
     finally:
         app.dispose()
@@ -102,6 +108,7 @@ class PortWorld:
     def __init__(self, backend: PortBackend) -> None:
         self.backend = backend
         self.units = backend.units
+        self.reads = backend.reads
         self.user = backend.new_user()
         self.lender = Lender(uuid.uuid4(), "Summit Auto Finance LLC", Lei(lei("00000ONEPLEDGESUM1")))
         self.facility = self.new_facility("HARBOR-SUMMIT")

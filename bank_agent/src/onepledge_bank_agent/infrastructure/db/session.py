@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from types import TracebackType
 from typing import Self
 
@@ -9,7 +10,7 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-from onepledge_bank_agent.application.ports import IdGenerator
+from onepledge_bank_agent.application.ports import IdGenerator, OperationalLog
 from onepledge_bank_agent.domain.audit import AuditDraft
 from onepledge_bank_agent.infrastructure.audit import HashChainedAuditWriter
 from onepledge_bank_agent.infrastructure.db.refusals import store_error
@@ -25,9 +26,33 @@ from onepledge_bank_agent.infrastructure.db.repositories.outbox_ledger import (
     SqlOutboxStateRepository,
 )
 from onepledge_bank_agent.infrastructure.db.repositories.raw_rows import SqlRawRowRepository
+from onepledge_bank_agent.infrastructure.db.repositories.read_rows import RowGuard
+from onepledge_bank_agent.infrastructure.db.repositories.reads import SqlReadModel
+from onepledge_bank_agent.infrastructure.db.repositories.reads_records import SqlAuditPages
 from onepledge_bank_agent.infrastructure.db.repositories.requests import SqlRegistryRequestRepository
 from onepledge_bank_agent.infrastructure.db.repositories.tapes import SqlTapeRepository
 from onepledge_bank_agent.infrastructure.db.repositories.tokens import SqlTokenRepository
+from onepledge_bank_agent.infrastructure.db.repositories.users import (
+    SqlLoginAttemptRepository,
+    SqlUserRepository,
+)
+from onepledge_bank_agent.infrastructure.logging import StructlogOperationalLog
+
+
+@dataclass(frozen=True)
+class SqlOutboxStores:
+    """The outbox ledger and the sync state, on one session."""
+
+    ledger: SqlOutboxLedgerRepository
+    state: SqlOutboxStateRepository
+
+
+@dataclass(frozen=True)
+class SqlAccessStores:
+    """Users and login attempts, on one session."""
+
+    users: SqlUserRepository
+    login_attempts: SqlLoginAttemptRepository
 
 
 class SqlUnitOfWork:
@@ -42,15 +67,22 @@ class SqlUnitOfWork:
     facilities: SqlFacilityRepository
     requests: SqlRegistryRequestRepository
     alerts: SqlAlertRepository
-    outbox_ledger: SqlOutboxLedgerRepository
-    outbox_state: SqlOutboxStateRepository
+    outbox: SqlOutboxStores
     evidence: SqlEvidenceStores
     history: SqlHistoryReader
+    access: SqlAccessStores
 
-    def __init__(self, engine: Engine, writer: HashChainedAuditWriter, ids: IdGenerator) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        writer: HashChainedAuditWriter,
+        ids: IdGenerator,
+        log: OperationalLog | None = None,
+    ) -> None:
         self._engine = engine
         self._writer = writer
         self._ids = ids
+        self._log = log if log is not None else StructlogOperationalLog("onepledge_bank_agent")
         self._drafts: list[AuditDraft] = []
         self._session: Session | None = None
 
@@ -67,10 +99,10 @@ class SqlUnitOfWork:
         self.facilities = SqlFacilityRepository(session)
         self.requests = SqlRegistryRequestRepository(session)
         self.alerts = SqlAlertRepository(session)
-        self.outbox_ledger = SqlOutboxLedgerRepository(session)
-        self.outbox_state = SqlOutboxStateRepository(session)
+        self.outbox = SqlOutboxStores(SqlOutboxLedgerRepository(session), SqlOutboxStateRepository(session))
         self.evidence = SqlEvidenceStores(session)
         self.history = SqlHistoryReader(session)
+        self.access = SqlAccessStores(SqlUserRepository(session), SqlLoginAttemptRepository(session))
         return self
 
     def __exit__(
@@ -123,3 +155,55 @@ class SqlUnitOfWorkFactory:
     def __call__(self) -> SqlUnitOfWork:
         """A unit of work that is not open yet."""
         return SqlUnitOfWork(self._engine, self._writer, self._ids)
+
+
+class SqlReadSession:
+    """A read-only transaction at REPEATABLE READ, so every query of one view sees one snapshot."""
+
+    records: SqlReadModel
+    audit: SqlAuditPages
+
+    def __init__(self, engine: Engine, log: OperationalLog) -> None:
+        self._engine = engine
+        self._log = log
+        self._session: Session | None = None
+
+    def __enter__(self) -> Self:
+        """Open the snapshot."""
+        connection = self._engine.connect().execution_options(isolation_level="REPEATABLE READ")
+        session = Session(bind=connection, expire_on_commit=False, autoflush=False)
+        session.connection().exec_driver_sql("SET TRANSACTION READ ONLY")
+        self._session = session
+        self.records = SqlReadModel(session, self._log)
+        self.audit = SqlAuditPages(session, RowGuard(self._log))
+        return self
+
+    def __exit__(
+        self, kind: type[BaseException] | None, error: BaseException | None, trace: TracebackType | None
+    ) -> None:
+        """Roll back (nothing was written) and give the connection back."""
+        session, self._session = self._session, None
+        if session is None:
+            return
+        connection = session.connection()
+        try:
+            session.rollback()
+        finally:
+            session.close()
+            connection.close()
+        if isinstance(error, DBAPIError):
+            mapped = store_error(error)
+            if mapped is not None:
+                raise mapped from error
+
+
+class SqlReadSessionFactory:
+    """The `ReadSessionFactory` port."""
+
+    def __init__(self, engine: Engine, log: OperationalLog | None = None) -> None:
+        self._engine = engine
+        self._log = log if log is not None else StructlogOperationalLog("onepledge_bank_agent")
+
+    def __call__(self) -> SqlReadSession:
+        """A read session that is not open yet."""
+        return SqlReadSession(self._engine, self._log)

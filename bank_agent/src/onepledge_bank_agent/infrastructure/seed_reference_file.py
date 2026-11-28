@@ -17,7 +17,7 @@ from types import MappingProxyType
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from onepledge_bank_agent.application.ports import ReferenceData
+from onepledge_bank_agent.application.reference_ports import ReferenceData
 from onepledge_bank_agent.domain.canonical_json import sha256_hex
 from onepledge_bank_agent.domain.entities import Facility, Lender
 from onepledge_bank_agent.domain.enums import FacilityStatus

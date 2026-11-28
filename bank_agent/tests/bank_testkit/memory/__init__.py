@@ -12,6 +12,7 @@ Nothing under `src/` imports this package and no product code path selects it.
 from bank_testkit.memory.clocks import CountingIds, ManualClock
 from bank_testkit.memory.stores import (
     MemoryControls,
+    MemoryReads,
     MemoryState,
     MemoryStore,
     MemoryUnitOfWork,
@@ -22,6 +23,7 @@ __all__ = [
     "CountingIds",
     "ManualClock",
     "MemoryControls",
+    "MemoryReads",
     "MemoryState",
     "MemoryStore",
     "MemoryUnitOfWork",

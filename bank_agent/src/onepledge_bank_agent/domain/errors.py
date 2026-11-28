@@ -221,6 +221,46 @@ class LoanNotResubmittableError(DomainError):
     code = "LOAN_NOT_RESUBMITTABLE"
 
 
+class InvalidCredentialsError(DomainError):
+    """An unknown email, a wrong password or an inactive user: one answer for all three (SPEC 16.2)."""
+
+    code = "INVALID_CREDENTIALS"
+
+
+class LoginRateLimitedError(DomainError):
+    """Too many failed sign-ins for this email or this client address; `retry_after` is in seconds."""
+
+    code = "LOGIN_RATE_LIMITED"
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__()
+        self.retry_after = retry_after
+
+
+class UnauthenticatedError(DomainError):
+    """No token, or a token that is not valid now for an active user with that role and version."""
+
+    code = "UNAUTHENTICATED"
+
+
+class UserEmailTakenError(DomainError):
+    """Another user already has this email."""
+
+    code = "USER_EMAIL_TAKEN"
+
+
+class LastAdminError(DomainError):
+    """The change would leave the bank without an active administrator (SPEC 18.2)."""
+
+    code = "LAST_ADMIN"
+
+
+class NotReadyError(DomainError):
+    """The service cannot serve yet: its database is not reachable or not at the latest revision."""
+
+    code = "NOT_READY"
+
+
 class ConcurrentUploadError(DomainError):
     """Another transaction stored the same file at the same moment; the caller looks it up again."""
 

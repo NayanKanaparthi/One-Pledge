@@ -22,7 +22,8 @@ from onepledge_bank_agent.domain.enums import (
 from onepledge_bank_agent.infrastructure.db.models import AlertRow
 
 
-def _alert(row: AlertRow) -> Alert:
+def alert_from_row(row: AlertRow) -> Alert:
+    """A stored alert as the entity."""
     match = MatchFacts(
         AlertRole(row.role),
         MatchKind(row.match_kind),
@@ -77,7 +78,7 @@ class SqlAlertRepository:
         if for_update:
             statement = statement.with_for_update()
         row = self._session.execute(statement).scalar_one_or_none()
-        return _alert(row) if row is not None else None
+        return alert_from_row(row) if row is not None else None
 
     def find(self, registry_case_id: uuid.UUID, loan_id: uuid.UUID) -> Alert | None:
         """The alert of a case on a loan."""
@@ -85,7 +86,7 @@ class SqlAlertRepository:
             AlertRow.registry_case_id == registry_case_id, AlertRow.loan_id == loan_id
         )
         row = self._session.execute(statement).scalar_one_or_none()
-        return _alert(row) if row is not None else None
+        return alert_from_row(row) if row is not None else None
 
     def for_case(self, registry_case_id: uuid.UUID, loan_ids: Iterable[uuid.UUID]) -> list[Alert]:
         """The case's alerts on these loans, locked for update."""
@@ -98,7 +99,7 @@ class SqlAlertRepository:
             .order_by(AlertRow.alert_id)
             .with_for_update()
         )
-        return [_alert(row) for row in self._session.execute(statement).scalars()]
+        return [alert_from_row(row) for row in self._session.execute(statement).scalars()]
 
     def for_loan(self, loan_id: uuid.UUID) -> list[Alert]:
         """Every alert on a loan, oldest first."""
@@ -107,7 +108,7 @@ class SqlAlertRepository:
             .where(AlertRow.loan_id == loan_id)
             .order_by(AlertRow.received_at, AlertRow.alert_id)
         )
-        return [_alert(row) for row in self._session.execute(statement).scalars()]
+        return [alert_from_row(row) for row in self._session.execute(statement).scalars()]
 
     def add(self, alert: Alert) -> None:
         """Insert a new alert."""

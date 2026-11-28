@@ -33,12 +33,12 @@ class TestOutboxLedger:
         ]
         for step in steps:
             with ports.units() as unit:
-                unit.outbox_ledger.save(step)
+                unit.outbox.ledger.save(step)
                 unit.commit()
             with ports.units() as unit:
-                assert unit.outbox_ledger.get(seen.message_id) == step
+                assert unit.outbox.ledger.get(seen.message_id) == step
         with ports.units() as unit:
-            assert unit.outbox_ledger.get(uuid.uuid4()) is None
+            assert unit.outbox.ledger.get(uuid.uuid4()) is None
 
     @parity("OutboxLedgerRepository.save")
     def test_a_second_outcome_is_refused(self, ports: PortWorld) -> None:
@@ -46,14 +46,14 @@ class TestOutboxLedger:
             OutboxOutcome.APPLIED, at(2)
         )
         with ports.units() as unit:
-            unit.outbox_ledger.save(applied)
+            unit.outbox.ledger.save(applied)
             unit.commit()
         changed = LedgerEntry(
             applied.message_id, applied.message_type, applied.first_seen_at, applied.handled_at,
             OutboxOutcome.IGNORED, applied.ack_status, None, at(3),
         )  # fmt: skip
         with pytest.raises(StoreRefusedError) as refused, ports.units() as unit:
-            unit.outbox_ledger.save(changed)
+            unit.outbox.ledger.save(changed)
         assert refused.value.sqlstate == "OP009"
 
     @parity("OutboxLedgerRepository.applied_late")
@@ -65,15 +65,15 @@ class TestOutboxLedger:
             OutboxOutcome.QUARANTINED, at(2)
         )
         with ports.units() as unit:
-            assert unit.outbox_ledger.applied_late() == set()
-            unit.outbox_ledger.save(late)
-            unit.outbox_ledger.save(held)
+            assert unit.outbox.ledger.applied_late() == set()
+            unit.outbox.ledger.save(late)
+            unit.outbox.ledger.save(held)
             unit.commit()
         with ports.units() as unit:
-            unit.outbox_ledger.save(late.handled_as(OutboxOutcome.APPLIED_LATE, at(3)))
+            unit.outbox.ledger.save(late.handled_as(OutboxOutcome.APPLIED_LATE, at(3)))
             unit.commit()
         with ports.units() as unit:
-            assert unit.outbox_ledger.applied_late() == {late.message_id}
+            assert unit.outbox.ledger.applied_late() == {late.message_id}
 
 
 class TestOutboxState:
@@ -82,13 +82,13 @@ class TestOutboxState:
     @parity("OutboxStateRepository.get", "OutboxStateRepository.save")
     def test_the_state_starts_never_complete_and_reads_back_as_replaced(self, ports: PortWorld) -> None:
         with ports.units() as unit:
-            assert unit.outbox_state.get() == OutboxState()
+            assert unit.outbox.state.get() == OutboxState()
         limit = timedelta(minutes=5)
         complete = OutboxState().after_sync(at(1), True, None, limit)[0]
         blind = complete.after_sync(at(20), False, "NO_PROGRESS", limit)[0]
         for state in (complete, blind, OutboxState(at(30))):
             with ports.units() as unit:
-                unit.outbox_state.save(state)
+                unit.outbox.state.save(state)
                 unit.commit()
             with ports.units() as unit:
-                assert unit.outbox_state.get() == state
+                assert unit.outbox.state.get() == state

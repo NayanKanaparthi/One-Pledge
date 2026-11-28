@@ -15,7 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from onepledge_bank_agent.application.deep_evidence import reference_digests
-from onepledge_bank_agent.application.ports import ReferenceSource, UnitOfWorkFactory, Upserted
+from onepledge_bank_agent.application.ports import UnitOfWorkFactory, Upserted
+from onepledge_bank_agent.application.reference_ports import ReferenceSource
 from onepledge_bank_agent.domain.audit import Actor, AuditDraft
 from onepledge_bank_agent.domain.canonical_json import JsonValue
 from onepledge_bank_agent.domain.enums import AuditAction, AuditObjectType, AuditOutcome

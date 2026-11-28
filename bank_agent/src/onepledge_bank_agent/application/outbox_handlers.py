@@ -111,9 +111,9 @@ class AlertMessages:
         for held in waiting:
             if held.message_id is None:
                 continue
-            row = unit.outbox_ledger.get(held.message_id)
+            row = unit.outbox.ledger.get(held.message_id)
             if row is not None and row.outcome is OutboxOutcome.QUARANTINED:
-                unit.outbox_ledger.save(row.handled_as(OutboxOutcome.APPLIED_LATE, now))
+                unit.outbox.ledger.save(row.handled_as(OutboxOutcome.APPLIED_LATE, now))
 
 
 class CaseUpdateMessages:

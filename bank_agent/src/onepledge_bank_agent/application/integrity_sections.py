@@ -129,8 +129,8 @@ def messages_section(reads: SectionReads, now: datetime, blind_after: timedelta)
         ("registry_messages",),
         lambda unit: (
             unit.evidence.quarantine.all(),
-            unit.outbox_ledger.applied_late(),
-            unit.outbox_state.get(),
+            unit.outbox.ledger.applied_late(),
+            unit.outbox.state.get(),
         ),
     )
     if found is None:
