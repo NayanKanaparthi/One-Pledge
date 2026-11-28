@@ -134,13 +134,14 @@ Layer 1 today:
   stack of seven services without Docker, replays a data set through the bank APIs, grades
   every row against the answer key, and runs the demo.
 
-Last full run, on a fresh clone of commit `e0bb809` on the build machine (two CPUs): `make ci`
-passes lint, mypy strict, the contract check and 5,467 tests (0 failed, 0 skipped) in 37 minutes,
+Last full run, on a fresh clone of commit `2978549` on the build machine (two CPUs): `make ci`
+passes lint, mypy strict, the contract check and 5,467 tests (0 failed, 0 skipped) in 41 minutes,
 with coverage of 97% for the bank agent's domain and application, 96% for the doubles, 97% for
-datagen, 97% for outside records and 97% for the evaluation scorecard. `make demo` takes 3 minutes
-9 seconds and passes all eight scenes and all eight gates. `make scorecard` on the full data set
-(5,273 tape rows) finds every planted case as expected, with 0 false alarms, 0 false holds and 0
-raw values in the doubles' traffic or the service logs.
+datagen, 97% for outside records and 88% for the evaluation scorecard (its end to end runs happen
+in child processes, which coverage does not measure). `make demo` takes 3 minutes 20 seconds and
+passes all eight scenes and all eight gates. `make scorecard` on the full data set (5,273 tape
+rows, measured on `e0bb809`) finds every planted case as expected, with 0 false alarms, 0 false
+holds and 0 raw values in the doubles' traffic or the service logs.
 
 ## For Shreyas (layer 2)
 
