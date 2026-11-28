@@ -120,7 +120,7 @@ class BankAgentHarness:
         command = IngestCommand(
             self.facility_id(facility_code), kind, as_of, name, data, Actor.user(user, role)
         )
-        return self.composition.ingest_tape().execute(command)
+        return self.composition.actions().ingest.execute(command)
 
     def run_worker(self) -> WorkerReport:
         """`onepledge-bank worker --once`."""
@@ -145,12 +145,14 @@ class BankAgentHarness:
 
     def retry(self, submission: TapeSubmission) -> TapeSubmission:
         """`POST /v1/tapes/{id}/retry` as the credit officer."""
-        return self.composition.retry_tape().execute(RetryCommand(submission.submission_id, self.requester()))
+        return self.composition.actions().retry.execute(
+            RetryCommand(submission.submission_id, self.requester())
+        )
 
     def release(self, facility_id: uuid.UUID, loan_ids: Sequence[uuid.UUID], as_of: date) -> TapeSubmission:
         """`POST /v1/releases` as the credit officer."""
         command = ReleaseCommand(facility_id, as_of, tuple(loan_ids), self.requester())
-        return self.composition.create_release().execute(command)
+        return self.composition.actions().release.execute(command)
 
     def review(
         self, alert_id: uuid.UUID, action: ReviewAction, position: BankPosition | None = None
@@ -158,16 +160,16 @@ class BankAgentHarness:
         """`POST /v1/alerts/{id}/review`: START_REVIEW as the analyst, SUBMIT_POSITION as the officer."""
         role = Role.ANALYST if action is ReviewAction.START_REVIEW else Role.CREDIT_OFFICER
         command = ReviewCommand(alert_id, action, self.requester(role), position, "reviewed with the lender")
-        return self.composition.review_alert().execute(command)
+        return self.composition.actions().review.execute(command)
 
     def resubmit(self, loan_id: uuid.UUID) -> Loan:
         """`POST /v1/loans/{id}/resubmit` as the credit officer."""
-        return self.composition.resubmit_loan().execute(ResubmitCommand(loan_id, self.requester()))
+        return self.composition.actions().resubmit.execute(ResubmitCommand(loan_id, self.requester()))
 
     def verify(self) -> IntegrityReport:
         """`onepledge-bank integrity verify`."""
-        return self.composition.deep_verification().execute(Requester.command_line())
+        return self.composition.actions().verify.execute(Requester.command_line())
 
     def report(self) -> IntegrityReport:
         """`GET /v1/integrity`."""
-        return self.composition.integrity_report().execute()
+        return self.composition.actions().report.execute()

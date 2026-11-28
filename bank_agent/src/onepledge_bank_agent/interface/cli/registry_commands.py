@@ -35,13 +35,13 @@ def registry_sync(arguments: argparse.Namespace, composition: RuntimeComposition
 
 def integrity_report(arguments: argparse.Namespace, composition: RuntimeComposition, output: Output) -> int:
     """Print the live integrity report; exit 1 when it is BROKEN."""
-    return print_report(composition.integrity_report().execute(), output, "Integrity report")
+    return print_report(composition.actions().report.execute(), output, "Integrity report")
 
 
 def integrity_verify(arguments: argparse.Namespace, composition: RuntimeComposition, output: Output) -> int:
     """Run a deep verification, store it and print its report; exit 1 when it is BROKEN."""
     return print_report(
-        composition.deep_verification().execute(Requester.command_line()), output, "Deep verification"
+        composition.actions().verify.execute(Requester.command_line()), output, "Deep verification"
     )
 
 

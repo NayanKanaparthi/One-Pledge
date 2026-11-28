@@ -3,8 +3,8 @@
 Use cases receive every collaborator through their constructor; nothing else in the
 code base builds an engine, an HTTP client or a repository. There are two roots, one
 per settings scope: `AdminComposition` for the administrative commands (owner and
-superuser URLs) and `RuntimeComposition` for the processes that handle tapes, which
-never see an owner credential. Stages are registered with `AdvanceSubmission` in
+superuser URLs) and `RuntimeComposition` for the processes that handle tapes and serve the API,
+which never see an owner credential. Stages are registered with `AdvanceSubmission` in
 `RuntimeComposition.stages`, in pipeline order; the registry outbox sync is registered
 with the worker as its periodic task.
 """
@@ -18,6 +18,8 @@ from datetime import timedelta
 from types import TracebackType
 from typing import Self
 
+from onepledge_bank_agent.application import read_records
+from onepledge_bank_agent.application.access_ports import PasswordHasher
 from onepledge_bank_agent.application.advance_submission import AdvanceSubmission, Stage
 from onepledge_bank_agent.application.alert_maker import AlertMaker
 from onepledge_bank_agent.application.authorisation import Authoriser
@@ -27,8 +29,10 @@ from onepledge_bank_agent.application.create_release_instruction import CreateRe
 from onepledge_bank_agent.application.faults import FaultInjector, NoFaults
 from onepledge_bank_agent.application.get_integrity_report import GetIntegrityReport
 from onepledge_bank_agent.application.ingest_tape import IngestTape
+from onepledge_bank_agent.application.login import AuthenticateRequest, Login
 from onepledge_bank_agent.application.outbox_handlers import AlertMessages, CaseUpdateMessages
 from onepledge_bank_agent.application.ports import Clock, IdGenerator
+from onepledge_bank_agent.application.read_sensitive import GetLoanLineage, ListAuditLog
 from onepledge_bank_agent.application.record_schema_migration import RecordSchemaMigration
 from onepledge_bank_agent.application.record_startup import RecordStartupConfiguration
 from onepledge_bank_agent.application.registry_sender import RegistrySender
@@ -52,32 +56,38 @@ from onepledge_bank_agent.application.sync_registry_outbox import (
 )
 from onepledge_bank_agent.application.tape_requests import SubmitSettings, TapeRequests
 from onepledge_bank_agent.application.tokenize_loans import KeyHolders, TokenizeLoans
+from onepledge_bank_agent.application.users import CreateUser, ListUsers, UpdateUser
 from onepledge_bank_agent.application.verify_certificate import VerifyCertificate
 from onepledge_bank_agent.application.verify_checkpoint import EventHeaderReader, VerifyCheckpoint
 from onepledge_bank_agent.domain.access_policy import AccessPolicy
 from onepledge_bank_agent.domain.checks import CheckWindows, LocalCheckRules
 from onepledge_bank_agent.domain.enums import TapeKind
 from onepledge_bank_agent.domain.explanation import TemplateAlertExplainer
+from onepledge_bank_agent.domain.login_policy import LoginLimits
 from onepledge_bank_agent.domain.tape_file import TapeFileReader
 from onepledge_bank_agent.infrastructure.audit import HashChainedAuditWriter
 from onepledge_bank_agent.infrastructure.clock import SystemClock
 from onepledge_bank_agent.infrastructure.crypto.blinder import OprfBlinder
 from onepledge_bank_agent.infrastructure.crypto.signatures import Ed25519SignatureVerifier
+from onepledge_bank_agent.infrastructure.db import migrations as schema_migrations
 from onepledge_bank_agent.infrastructure.db.controls import SqlDatabaseControlInspector
 from onepledge_bank_agent.infrastructure.db.engines import DatabaseTarget, EngineSet
 from onepledge_bank_agent.infrastructure.db.locks import SqlOutboxLock, SqlSubmissionLocks
-from onepledge_bank_agent.infrastructure.db.migrations import MigrationRunner, SchemaInspector, head_revision
 from onepledge_bank_agent.infrastructure.db.probe import DatabaseProbe
 from onepledge_bank_agent.infrastructure.db.provisioning import DatabaseProvisioner
 from onepledge_bank_agent.infrastructure.db.role_guard import OwnerRoleGuard
-from onepledge_bank_agent.infrastructure.db.session import SqlUnitOfWorkFactory
+from onepledge_bank_agent.infrastructure.db.session import SqlReadSessionFactory, SqlUnitOfWorkFactory
 from onepledge_bank_agent.infrastructure.http.base import HttpClientFactory, make_http_client
 from onepledge_bank_agent.infrastructure.http.clients import ClientParts, ServiceClients
 from onepledge_bank_agent.infrastructure.ids import RandomIds
 from onepledge_bank_agent.infrastructure.logging import StructlogOperationalLog
+from onepledge_bank_agent.infrastructure.security.password_hasher import Argon2PasswordHasher
+from onepledge_bank_agent.infrastructure.security.token_issuer import JwtTokenIssuer
 from onepledge_bank_agent.infrastructure.seed_reference_file import ReferenceFileSource
+from onepledge_bank_agent.infrastructure.serve_settings import ServeSettings
 from onepledge_bank_agent.infrastructure.settings import AdminSettings, RuntimeSettings
 from onepledge_bank_agent.infrastructure.stop_signal import EventStopSignal
+from onepledge_bank_agent.interface import services
 
 VIA_CLI = "cli"
 
@@ -136,9 +146,9 @@ class AdminComposition(_Resources):
         """The mirror check of `db migrate` and `seed-reference` (SPEC_DECISIONS 72)."""
         return OwnerRoleGuard(self._engines.engine(self._settings.require_migration_url()))
 
-    def migrations(self) -> MigrationRunner:
+    def migrations(self) -> schema_migrations.MigrationRunner:
         """Alembic as the owner role."""
-        return MigrationRunner(
+        return schema_migrations.MigrationRunner(
             self._settings.require_migration_url(), self._settings.require_app_role(), self._runtime.log
         )
 
@@ -148,9 +158,9 @@ class AdminComposition(_Resources):
             self._units(self._settings.require_migration_url()), VIA_CLI, self._runtime.log
         )
 
-    def schema(self) -> SchemaInspector:
+    def schema(self) -> schema_migrations.SchemaInspector:
         """The schema revision, read as the app role."""
-        return SchemaInspector(self._engines.engine(self._settings.require_database_url()))
+        return schema_migrations.SchemaInspector(self._engines.engine(self._settings.require_database_url()))
 
     def seed_reference(self) -> SeedReferenceData:
         """Reference seeding as the owner role."""
@@ -176,15 +186,15 @@ class RuntimeComposition(_Resources):
         self._clients.close()
         super().__exit__(kind, error, trace)
 
-    def schema(self) -> SchemaInspector:
+    def schema(self) -> schema_migrations.SchemaInspector:
         """The schema revision, read as the app role."""
-        return SchemaInspector(self._engines.engine(self._settings.require_database_url()))
+        return schema_migrations.SchemaInspector(self._engines.engine(self._settings.require_database_url()))
 
     def probe(self) -> DatabaseProbe:
         """The reachability, session and role checks of startup, on the inspecting engine of DATABASE_URL."""
         return DatabaseProbe(self._engines.engine(self._settings.require_database_url(), inspecting=True))
 
-    def ingest_tape(self) -> IngestTape:
+    def _ingest_tape(self) -> IngestTape:
         """Intake as the app role."""
         return IngestTape(self._app_units(), TapeFileReader(), AccessPolicy(), self._runtime)
 
@@ -254,14 +264,14 @@ class RuntimeComposition(_Resources):
         timing = OutboxTiming(self._settings.tunables.outbox_poll_seconds, self._blind_after())
         return SyncRegistryOutbox(units, source, handlers, self._runtime, timing)
 
-    def review_alert(self) -> ReviewAlert:
+    def _review_alert(self) -> ReviewAlert:
         """Start a review or record a position."""
         parts = ReviewParts(
             self._clients.registry(), self._authoriser(), self.outbox_sync(), self._halt_rule()
         )
         return ReviewAlert(self._app_units(), parts, self._runtime)
 
-    def resubmit_loan(self) -> ResubmitLoan:
+    def _resubmit_loan(self) -> ResubmitLoan:
         """Resubmit a cleared CONFLICT loan."""
         member_id = self._settings.registry.require_member_id()
         parts = ResubmitParts(
@@ -269,24 +279,76 @@ class RuntimeComposition(_Resources):
         )
         return ResubmitLoan(self._app_units(), parts, self._runtime)
 
-    def create_release(self) -> CreateReleaseInstruction:
+    def _create_release(self) -> CreateReleaseInstruction:
         """Release locked loans by id."""
         return CreateReleaseInstruction(self._app_units(), self._authoriser(), self._runtime)
 
-    def retry_tape(self) -> RetryTape:
+    def _retry_tape(self) -> RetryTape:
         """Resume a FAILED submission."""
         return RetryTape(self._app_units(), self._authoriser(), self._runtime)
 
-    def deep_verification(self) -> RunDeepVerification:
+    def _deep_verification(self) -> RunDeepVerification:
         """Recompute every proof and store the report."""
         sources = VerificationSources(
             self._headers(), self._verifier(), self._controls(), self._blind_after()
         )
         return RunDeepVerification(self._app_units(), sources, self._runtime)
 
-    def integrity_report(self) -> GetIntegrityReport:
+    def _integrity_report(self) -> GetIntegrityReport:
         """The live integrity report."""
         return GetIntegrityReport(self._app_units(), self._controls(), self._runtime, self._blind_after())
+
+    def _reads(self) -> SqlReadSessionFactory:
+        """Read-only sessions on the app role, one snapshot each."""
+        return SqlReadSessionFactory(
+            self._engines.engine(self._settings.require_database_url()), self._runtime.log
+        )
+
+    def read_services(self) -> services.ReadServices:
+        """The read side of SPEC 8.6, for the API and the read commands alike."""
+        reads, units = self._reads(), self._app_units()
+        return services.ReadServices(
+            read_records.ListFacilities(reads), read_records.ListTapes(reads), read_records.GetTape(reads),
+            read_records.ListTapeItems(reads), read_records.ListLoans(reads), read_records.SearchLoans(reads),
+            read_records.GetLoan(reads), GetLoanLineage(reads, units), read_records.ListAlerts(reads),
+            read_records.GetAlert(reads), read_records.ListCertificates(reads),
+            read_records.GetCertificate(reads), ListAuditLog(reads, units),
+        )  # fmt: skip
+
+    def user_services(self, hasher: PasswordHasher) -> services.UserServices:
+        """User administration with this hasher."""
+        units = self._app_units()
+        return services.UserServices(
+            ListUsers(units),
+            CreateUser(units, hasher, self._runtime),
+            UpdateUser(units, hasher, self._authoriser(), self._runtime),
+        )
+
+    def actions(self) -> services.ActionServices:
+        """What a person asks the bank to do, for the API, the command line and the tests alike."""
+        return services.ActionServices(
+            self._ingest_tape(), self._retry_tape(), self._create_release(), self._resubmit_loan(),
+            self._review_alert(), self.outbox_sync(), self._integrity_report(), self._deep_verification(),
+        )  # fmt: skip
+
+    def api_services(self, serve: ServeSettings) -> services.ApiServices:
+        """Everything the HTTP API calls (SPEC 18), with this bank's token issuer and login limits."""
+        units, api, hasher = self._app_units(), serve.api, Argon2PasswordHasher()
+        issuer = JwtTokenIssuer(
+            serve.require_jwt_secret(), self._settings.bank_code, api.access_token_ttl_seconds
+        )
+        limits = LoginLimits(
+            api.login_max_failures_per_email,
+            api.login_max_failures_per_address,
+            timedelta(seconds=api.login_window_seconds),
+        )
+        actions = self.actions()
+        return services.ApiServices(
+            services.BankIdentity(self._settings.bank_code, self._settings.bank_name), AccessPolicy(),
+            self._authoriser(), Login(units, (hasher, issuer), limits, self._runtime),
+            AuthenticateRequest(units, issuer, self._runtime.clock), self.user_services(hasher),
+            self.read_services(), actions, schema_migrations.Readiness(self.schema()),
+        )  # fmt: skip
 
     def startup_record(self) -> RecordStartupConfiguration:
         """The audit of a process starting with the halt rule off."""
@@ -332,5 +394,6 @@ class RuntimeComposition(_Resources):
 
     def _controls(self) -> SqlDatabaseControlInspector:
         return SqlDatabaseControlInspector(
-            self._engines.engine(self._settings.require_database_url(), inspecting=True), head_revision()
+            self._engines.engine(self._settings.require_database_url(), inspecting=True),
+            schema_migrations.head_revision(),
         )
