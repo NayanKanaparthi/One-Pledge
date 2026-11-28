@@ -22,10 +22,12 @@ from onepledge_bank_agent.domain.dependency_errors import (
 from onepledge_bank_agent.domain.enums import LoanState
 from onepledge_bank_agent.domain.errors import (
     MESSAGES,
+    AlertTransitionInvalidError,
     DomainError,
     ErrorDetail,
     LoginRateLimitedError,
     NotFoundError,
+    PositionAlreadyRecordedError,
     UnauthenticatedError,
     ValidationFailedError,
 )
@@ -146,6 +148,8 @@ def test_request_models_report_fields_and_issue_codes_only(
         (StoreUnavailableError(), 503, "DEPENDENCY_UNAVAILABLE"),
         (RegistryRejectedError(400), 502, "DEPENDENCY_REJECTED"),
         (RegistryIntegrityBrokenError(), 409, "REGISTRY_INTEGRITY_BROKEN"),
+        (AlertTransitionInvalidError("alert", "CLEARED", "REVIEWING"), 409, "ALERT_TRANSITION_INVALID"),
+        (PositionAlreadyRecordedError(), 409, "POSITION_ALREADY_RECORDED"),
         (DomainError(), 500, "INTERNAL_ERROR"),
     ],
 )

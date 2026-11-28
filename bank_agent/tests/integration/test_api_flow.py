@@ -5,6 +5,7 @@ view, and check each answer against `contracts/bank_agent.yaml` (SPEC 18.1, 21.4
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -68,6 +69,26 @@ def flow(small_data: Path, small_outside: InProcessOutsideRecords) -> Iterator[F
         yield Flow(api, small_data)
 
 
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _assert_full_lineage(flow: Flow) -> None:
+    """A LOCKED loan's lineage holds every element SPEC 17.3 names (RUBRIC AUD-04)."""
+    params = {"state": "LOCKED", "submission_id": flow.submission_id, "limit": 1}
+    locked = flow.get("/v1/loans", params=params).json()["items"][0]
+    proof = flow.valid("getLoanLineage", flow.get(f"/v1/loans/{locked['loan_id']}/lineage"), 200)
+    step = proof["steps"][0]
+    assert HEX64.match(step["file_sha256"]) and step["as_of_date"] and step["file_name"]
+    assert step["raw_row"]["raw_payload"] and HEX64.match(step["raw_row"]["row_sha256"])
+    assert len(step["checks"]) == 4
+    assert all(check["reason_code"] and check["evidence"] for check in step["checks"])
+    request = step["registry_request"]
+    assert HEX64.match(request["idempotency_key"]) and request["outcome"]["result"] == "LOCKED"
+    assert step["certificate"]["verified"] is True and step["certificate"]["as_of_seq"] >= 1
+    assert len(proof["tokens"]) == 8 and {token["key_version"] for token in proof["tokens"]} == {"1.1"}
+    assert "LOAN_STATE_CHANGED" in {entry["action"] for entry in proof["audit"]}
+
+
 def test_the_upload_is_accepted_and_the_pipeline_completes(flow: Flow) -> None:
     body = flow.valid("uploadTape", flow.uploaded, 202)
     assert body["status"] == TapeStatus.RECEIVED.value
@@ -87,6 +108,7 @@ def test_every_read_view_of_the_completed_tape_matches_the_contract(flow: Flow) 
     flow.valid("getLoan", flow.get(f"/v1/loans/{loan_id}"), 200)
     lineage = flow.valid("getLoanLineage", flow.get(f"/v1/loans/{loan_id}/lineage"), 200)
     assert lineage["steps"][0]["submission_id"] == flow.submission_id
+    _assert_full_lineage(flow)
     search = flow.api.call("POST", "/v1/loans/search", A, json={"vin": loans["items"][0]["vin"]})
     assert flow.valid("searchLoans", search, 200)["items"][0]["loan_id"] == loan_id
     certificates = flow.valid("listCertificates", flow.get("/v1/certificates"), 200)
@@ -142,6 +164,9 @@ def test_the_actions_answer_as_the_contract_says(flow: Flow) -> None:
         if flow.get(f"/v1/tapes/{released['submission_id']}").json()["status"] == "COMPLETED":
             break
     assert flow.get(f"/v1/loans/{loan_id}").json()["state"] == "RELEASED"
+    trace = flow.valid("getLoanLineage", flow.get(f"/v1/loans/{loan_id}/lineage"), 200)
+    assert [step["kind"] for step in trace["steps"]] == ["BACK_BOOK", "RELEASE"]
+    assert all(step["certificate"]["verified"] for step in trace["steps"])
     again = api.call("POST", "/v1/releases", C, json=release)
     assert flow.valid("createRelease", again, 409)["error"]["code"] in ("TAPE_DUPLICATE", "LOAN_NOT_LOCKED")
     elsewhere = {**release, "as_of_date": "2026-01-02"}
