@@ -100,11 +100,17 @@ def test_serve_settings_read_bind_host_and_port_beside_the_runtime_settings() ->
 
 def test_defaults_are_the_spec_tunables() -> None:
     assert RuntimeSettings.from_env(IDENTITY).tunables == Tunables(
-        pipeline_worker_enabled=True, pipeline_poll_seconds=1.0, pipeline_max_attempts=8,
+        pipeline_worker_enabled=True,
+        pipeline_poll_seconds=1.0,
+        pipeline_max_attempts=8,
         check_chunk_loans=100,
-        http_connect_timeout_seconds=2.0, http_read_timeout_seconds=10.0, title_pending_window_days=30,
-        first_payment_grace_days=45, payment_window_days=90, contract_date_tolerance_days=3,
-    )  # fmt: skip
+        http_connect_timeout_seconds=2.0,
+        http_read_timeout_seconds=10.0,
+        title_pending_window_days=30,
+        first_payment_grace_days=45,
+        payment_window_days=90,
+        contract_date_tolerance_days=3,
+    )
 
 
 def test_secrets_never_appear_in_the_repr() -> None:

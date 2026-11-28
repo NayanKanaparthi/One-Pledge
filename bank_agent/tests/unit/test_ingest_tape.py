@@ -46,9 +46,14 @@ def world() -> World:
 
 def command(world: World) -> IngestCommand:
     return IngestCommand(
-        world.facility.facility_id, TapeKind.PLEDGE, date(2026, 10, 15), "../S01 tape.csv", DATA, ANALYST,
+        world.facility.facility_id,
+        TapeKind.PLEDGE,
+        date(2026, 10, 15),
+        "../S01 tape.csv",
+        DATA,
+        ANALYST,
         request_id="req-7",
-    )  # fmt: skip
+    )
 
 
 def run(world: World, request: IngestCommand) -> TapeSubmission:

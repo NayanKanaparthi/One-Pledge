@@ -198,8 +198,10 @@ def test_a_changed_item_result_is_a_digest_mismatch_of_the_submit_stage(bank: Ba
 
 
 def test_a_replaced_response_body_is_a_digest_mismatch_of_the_submit_stage(bank: Bank) -> None:
-    request, submission = bank.one("SELECT request_id::text, submission_id::text FROM registry_requests "
-                                   "WHERE origin = 'TAPE' ORDER BY responded_at LIMIT 1")  # fmt: skip
+    request, submission = bank.one(
+        "SELECT request_id::text, submission_id::text FROM registry_requests "
+        "WHERE origin = 'TAPE' ORDER BY responded_at LIMIT 1"
+    )
     update = "UPDATE registry_requests SET response_body = '{\"results\": []}' WHERE request_id = %s"
     bank.tamper(("registry_requests",), (update, (request,)))
     assert ("registry_requests", submission, DIGEST, TapeStatus.SUBMITTED) in bank.found()

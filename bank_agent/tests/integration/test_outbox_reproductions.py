@@ -132,8 +132,11 @@ def test_f2_a_message_with_an_unusable_type_is_quarantined_and_acknowledged_and_
     assert bank.audited("REGISTRY_MESSAGE_QUARANTINED") == 1
     assert bank.audited("ALERT_UNMATCHED") == 1, "the next message was applied"
     assert bank.doubles.forged_pending("HARBOR") == 0, "both acknowledged"
-    outcome = pairs(bank.database, "SELECT 'x', outcome || ' ' || ack_status FROM registry_outbox_messages "
-                    "WHERE message_id = %s", (poison["message_id"],))  # fmt: skip
+    outcome = pairs(
+        bank.database,
+        "SELECT 'x', outcome || ' ' || ack_status FROM registry_outbox_messages WHERE message_id = %s",
+        (poison["message_id"],),
+    )
     assert outcome == {"x": "QUARANTINED ACKED"}
     worker = bank.cli("worker", "--once", "--json")
     assert (worker.code, worker.json()["ok"]) == (0, True), worker.err
@@ -156,8 +159,11 @@ def test_f2_an_element_without_a_usable_id_is_recorded_once_and_the_bank_goes_bl
     runs = [bank.cli("registry", "sync", "--json") for _ in range(3)]
     assert [r.code for r in runs] == [1, 1, 1]
     assert {r.json()["error"]["code"] for r in runs} == {"OUTBOX_SYNC_INCOMPLETE"}
-    held = pairs(bank.database, "SELECT reason, count(*)::text FROM registry_messages_quarantined "
-                 "WHERE message_id IS NULL GROUP BY 1")  # fmt: skip
+    held = pairs(
+        bank.database,
+        "SELECT reason, count(*)::text FROM registry_messages_quarantined "
+        "WHERE message_id IS NULL GROUP BY 1",
+    )
     assert held == {"UNACKNOWLEDGEABLE": "1"}, "a redelivery adds nothing"
     assert bank.audited("REGISTRY_MESSAGE_QUARANTINED") == 1
     assert bank.audited("ALERT_UNMATCHED") == 1, "the message after it was applied"
@@ -202,8 +208,11 @@ def test_f2_an_acknowledgement_answered_404_is_recorded_once_and_the_message_is_
     assert {(r.code, r.json()["error"]["code"]) for r in runs} == {(1, "OUTBOX_SYNC_INCOMPLETE")}
     assert bank.audited("REGISTRY_MESSAGE_IGNORED") == 1, "never handled twice"
     assert bank.audited("REGISTRY_ACK_REFUSED") == 1, "recorded once"
-    outcome = pairs(bank.database, "SELECT 'x', outcome || ' ' || ack_status FROM registry_outbox_messages "
-                    "WHERE message_id = %s", (future["message_id"],))  # fmt: skip
+    outcome = pairs(
+        bank.database,
+        "SELECT 'x', outcome || ' ' || ack_status FROM registry_outbox_messages WHERE message_id = %s",
+        (future["message_id"],),
+    )
     assert outcome == {"x": "IGNORED REFUSED"}
 
 
@@ -236,8 +245,11 @@ def test_a_ledger_outage_of_ten_syncs_defers_the_checkpoint_blinds_the_bank_and_
     second = bank.harness.ingest(bank.data / SECOND, "HARBOR-SUMMIT", TapeKind.PLEDGE, AS_OF)
     submissions = sum(1 for r in bank.doubles.sent if r.path == "/v1/submissions")
     assert bank.harness.run_until(second, TapeStatus.COMPLETED) is TapeStatus.FAILED
-    failure = pairs(bank.database, "SELECT 'x', failure_code FROM tape_submissions WHERE submission_id = %s",
-                    (second.submission_id,))  # fmt: skip
+    failure = pairs(
+        bank.database,
+        "SELECT 'x', failure_code FROM tape_submissions WHERE submission_id = %s",
+        (second.submission_id,),
+    )
     assert failure == {"x": "REGISTRY_INTEGRITY_BROKEN"}, "it ran every stage up to submit"
     assert sum(1 for r in bank.doubles.sent if r.path == "/v1/submissions") == submissions, "nothing sent"
     result = bank.harness.sync()
@@ -256,17 +268,26 @@ def test_f3_a_case_update_before_its_alert_is_kept_and_applied_when_the_alert_ar
     assert synced.code == 0, synced.err
     held = pairs(bank.database, "SELECT reason, quarantine_id::text FROM registry_messages_quarantined")
     assert list(held) == ["UNMATCHED"]
-    audited = pairs(bank.database, "SELECT action, outcome || ' ' || object_id::text FROM audit_log "
-                    "WHERE action = 'CASE_UPDATE_UNMATCHED'")  # fmt: skip
+    audited = pairs(
+        bank.database,
+        "SELECT action, outcome || ' ' || object_id::text FROM audit_log "
+        "WHERE action = 'CASE_UPDATE_UNMATCHED'",
+    )
     assert audited == {"CASE_UPDATE_UNMATCHED": f"FAILURE {held['UNMATCHED']}"}
     assert bank.doubles.forged_pending("HARBOR") == 0
     bank.doubles.inject_message("HARBOR", "ALERT", alert(case_id, token))
     assert bank.cli("registry", "sync", "--json").code == 0
-    stored = pairs(bank.database, "SELECT 'x', status || ' ' || case_status FROM alerts "
-                   "WHERE registry_case_id = %s", (case_id,))  # fmt: skip
+    stored = pairs(
+        bank.database,
+        "SELECT 'x', status || ' ' || case_status FROM alerts WHERE registry_case_id = %s",
+        (case_id,),
+    )
     assert stored == {"x": "ESCALATED CONFIRMED"}
-    late = bank.count("SELECT count(*) FROM audit_log WHERE action = 'ALERT_CASE_UPDATED' "
-                      "AND detail->>'from_quarantine_id' = %s", held["UNMATCHED"])  # fmt: skip
+    late = bank.count(
+        "SELECT count(*) FROM audit_log WHERE action = 'ALERT_CASE_UPDATED' "
+        "AND detail->>'from_quarantine_id' = %s",
+        held["UNMATCHED"],
+    )
     assert late == 1
     assert bank.count("SELECT count(*) FROM registry_outbox_messages WHERE outcome = 'APPLIED_LATE'") == 1
     report = bank.cli("integrity", "report", "--json").json()
@@ -280,13 +301,20 @@ def test_f2_a_bank_blind_behind_an_unacknowledgeable_element_does_not_release_to
     assert not bank.harness.sync().complete
     bank.clock.advance(LIMIT_SECONDS + 1)
     bank.doubles.tamper(mode="REWRITE_HISTORY", seq=1)
-    loans = [uuid.UUID(v) for v in pairs(bank.database, "SELECT loan_id::text, loan_id::text FROM loans "
-                                          "WHERE state = 'LOCKED' LIMIT 3")]  # fmt: skip
+    loans = [
+        uuid.UUID(v)
+        for v in pairs(
+            bank.database, "SELECT loan_id::text, loan_id::text FROM loans WHERE state = 'LOCKED' LIMIT 3"
+        )
+    ]
     release = bank.harness.release(bank.harness.facility_id("HARBOR-LAKESIDE"), loans, AS_OF)
     submissions = sum(1 for r in bank.doubles.sent if r.path == "/v1/submissions")
     assert bank.harness.run_until(release, TapeStatus.COMPLETED) is TapeStatus.FAILED
-    failure = pairs(bank.database, "SELECT 'x', failure_code FROM tape_submissions WHERE submission_id = %s",
-                    (release.submission_id,))  # fmt: skip
+    failure = pairs(
+        bank.database,
+        "SELECT 'x', failure_code FROM tape_submissions WHERE submission_id = %s",
+        (release.submission_id,),
+    )
     assert failure == {"x": "REGISTRY_INTEGRITY_BROKEN"}
     assert sum(1 for r in bank.doubles.sent if r.path == "/v1/submissions") == submissions, "nothing sent"
 
@@ -319,8 +347,10 @@ def test_y15_a_handler_write_refused_by_a_trigger_is_poison_refused_by_database_
             connection.execute("DROP FUNCTION optest_refuse_alert()")
     held = pairs(bank.database, "SELECT reason, message_type FROM registry_messages_quarantined")
     assert held == {"REFUSED_BY_DATABASE": "ALERT"}
-    detail = pairs(bank.database, "SELECT 'x', detail->>'sqlstate' FROM audit_log "
-                   "WHERE action = 'REGISTRY_MESSAGE_QUARANTINED'")  # fmt: skip
+    detail = pairs(
+        bank.database,
+        "SELECT 'x', detail->>'sqlstate' FROM audit_log WHERE action = 'REGISTRY_MESSAGE_QUARANTINED'",
+    )
     assert detail == {"x": "23514"}
     assert bank.audited("ALERT_UNMATCHED") == 1, "the next message was applied"
     assert bank.doubles.forged_pending("HARBOR") == 0

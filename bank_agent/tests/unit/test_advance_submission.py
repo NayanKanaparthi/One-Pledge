@@ -41,9 +41,18 @@ def world() -> World:
 def received(world: World) -> uuid.UUID:
     submission = uuid.uuid4()
     facts = TapeFacts(
-        submission, world.facility.facility_id, TapeKind.PLEDGE, TapeSource.FILE_UPLOAD, "t.csv", "a" * 64,
-        "b" * 64, date(2026, 10, 15), 1, uuid.uuid4(), world.clock.now(),
-    )  # fmt: skip
+        submission,
+        world.facility.facility_id,
+        TapeKind.PLEDGE,
+        TapeSource.FILE_UPLOAD,
+        "t.csv",
+        "a" * 64,
+        "b" * 64,
+        date(2026, 10, 15),
+        1,
+        uuid.uuid4(),
+        world.clock.now(),
+    )
     with world.units() as unit:
         unit.tapes.add(TapeSubmission.receive(facts), SUMMIT_LAYOUT)
         unit.commit()

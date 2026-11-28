@@ -67,9 +67,13 @@ def issue_view(row: CleaningIssueRow) -> IssueView:
 def check_view(row: LocalCheckRow) -> CheckView:
     """A local check row with its evidence."""
     return CheckView(
-        row.check_id, CheckType(row.check_type), CheckOutcome(row.result), CheckReason(row.reason_code),
-        row.evidence, row.checked_at,
-    )  # fmt: skip
+        row.check_id,
+        CheckType(row.check_type),
+        CheckOutcome(row.result),
+        CheckReason(row.reason_code),
+        row.evidence,
+        row.checked_at,
+    )
 
 
 def checks_in_order(checks: Iterable[CheckView]) -> tuple[CheckView, ...]:

@@ -37,10 +37,17 @@ def outcome(
 ) -> ItemOutcome:
     conflict = result == "CONFLICT" and case
     return ItemOutcome(
-        ref, token, result, None, False,
-        MatchKind.EXACT if conflict else None, MatchBasis.ASSET if conflict else None, (),
-        uuid.uuid4() if conflict else None, reason,
-    )  # fmt: skip
+        ref,
+        token,
+        result,
+        None,
+        False,
+        MatchKind.EXACT if conflict else None,
+        MatchBasis.ASSET if conflict else None,
+        (),
+        uuid.uuid4() if conflict else None,
+        reason,
+    )
 
 
 @pytest.mark.parametrize(

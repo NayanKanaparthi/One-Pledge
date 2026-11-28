@@ -150,8 +150,13 @@ def quarantine_findings(
     """Each quarantined message as the report lists it (SPEC_DECISIONS 108)."""
     return [
         QuarantineFinding(
-            m.quarantine_id, m.message_id, m.message_type, m.quarantined.reason.value, m.received_at,
-            m.quarantined.withheld, m.message_id is None or m.message_id not in late,
+            m.quarantine_id,
+            m.message_id,
+            m.message_type,
+            m.quarantined.reason.value,
+            m.received_at,
+            m.quarantined.withheld,
+            m.message_id is None or m.message_id not in late,
         )
         for m in messages
-    ]  # fmt: skip
+    ]

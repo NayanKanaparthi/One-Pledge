@@ -49,9 +49,15 @@ class TestOutboxLedger:
             unit.outbox.ledger.save(applied)
             unit.commit()
         changed = LedgerEntry(
-            applied.message_id, applied.message_type, applied.first_seen_at, applied.handled_at,
-            OutboxOutcome.IGNORED, applied.ack_status, None, at(3),
-        )  # fmt: skip
+            applied.message_id,
+            applied.message_type,
+            applied.first_seen_at,
+            applied.handled_at,
+            OutboxOutcome.IGNORED,
+            applied.ack_status,
+            None,
+            at(3),
+        )
         with pytest.raises(StoreRefusedError) as refused, ports.units() as unit:
             unit.outbox.ledger.save(changed)
         assert refused.value.sqlstate == "OP009"

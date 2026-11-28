@@ -112,9 +112,17 @@ class ItemResultBody(Strict):
     def outcome(self) -> ItemOutcome:
         """The domain record."""
         return ItemOutcome(
-            self.item_ref, self.asset_token, self.result, self.lock_id, self.already_held, self.match_kind,
-            self.match_basis, tuple(self.kinds_matched), self.case_id, self.reason,
-        )  # fmt: skip
+            self.item_ref,
+            self.asset_token,
+            self.result,
+            self.lock_id,
+            self.already_held,
+            self.match_kind,
+            self.match_basis,
+            tuple(self.kinds_matched),
+            self.case_id,
+            self.reason,
+        )
 
 
 class SubmissionResultBody(Strict):
@@ -200,9 +208,14 @@ class SignedCheckpointBody(Strict):
         """The domain record, with the body exactly as received."""
         body = self.body
         return SignedCheckpoint(
-            json_object(document.get("body")), self.signature, self.signing_key_id, body.checkpoint_seq,
-            body.last_event_seq, body.head_hash, StorableTimestamp(body.signed_at),
-        )  # fmt: skip
+            json_object(document.get("body")),
+            self.signature,
+            self.signing_key_id,
+            body.checkpoint_seq,
+            body.last_event_seq,
+            body.head_hash,
+            StorableTimestamp(body.signed_at),
+        )
 
 
 class AlertPayloadBody(Strict):
@@ -219,9 +232,14 @@ class AlertPayloadBody(Strict):
     def notice(self) -> AlertNotice:
         """The domain record."""
         return AlertNotice(
-            self.case_id, self.role, self.asset_token, self.match_kind, self.match_basis,
-            tuple(self.kinds_matched), self.opened_seq,
-        )  # fmt: skip
+            self.case_id,
+            self.role,
+            self.asset_token,
+            self.match_kind,
+            self.match_basis,
+            tuple(self.kinds_matched),
+            self.opened_seq,
+        )
 
 
 class CasePayloadBody(Strict):
@@ -280,9 +298,14 @@ class EventHeaderBody(Strict):
     def header(self) -> EventHeader:
         """The domain record (the time stays text: the hash is over the text as sent)."""
         return EventHeader(
-            self.seq, self.event_type, self.payload_hash, self.prev_hash, self.event_hash, self.recorded_at,
+            self.seq,
+            self.event_type,
+            self.payload_hash,
+            self.prev_hash,
+            self.event_hash,
+            self.recorded_at,
             self.schema_version,
-        )  # fmt: skip
+        )
 
 
 class EventPageBody(Strict):

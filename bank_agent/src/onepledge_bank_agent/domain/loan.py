@@ -81,9 +81,16 @@ class Loan:
     def open(cls, draft: LoanDraft, at: datetime) -> tuple[Loan, StateChange]:
         """(none) to PENDING: the clean stage creates the loan from an accepted row."""
         record = LoanRecord(
-            draft.loan_id, draft.facility_id, draft.first_submission_id, draft.lender_loan_number,
-            draft.terms, draft.current_balance, LoanState.PENDING, at, at,
-        )  # fmt: skip
+            draft.loan_id,
+            draft.facility_id,
+            draft.first_submission_id,
+            draft.lender_loan_number,
+            draft.terms,
+            draft.current_balance,
+            LoanState.PENDING,
+            at,
+            at,
+        )
         return cls(record), StateChange(draft.loan_id, None, LoanState.PENDING)
 
     @property

@@ -228,9 +228,12 @@ class TestRecords:
     ) -> None:
         made = scene(ports)
         failed = certificate(
-            made.request_id, made.certificate_id, failure=CertificateFailure.BAD_SIGNATURE, received=at(40),
+            made.request_id,
+            made.certificate_id,
+            failure=CertificateFailure.BAD_SIGNATURE,
+            received=at(40),
             signature="YmFk",
-        )  # fmt: skip
+        )
         with ports.units() as unit:
             unit.evidence.certificates.add(failed)
             unit.commit()

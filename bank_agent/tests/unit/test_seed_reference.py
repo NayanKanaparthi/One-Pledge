@@ -25,9 +25,15 @@ pytestmark = pytest.mark.unit
 DATA_DIR = Path("reference-data")
 SUMMIT = Lender(uuid.uuid4(), "Summit Auto Finance LLC", Lei(lei("00000ONEPLEDGESUM1")))
 SUMMIT_LINE = Facility(
-    uuid.uuid4(), SUMMIT.lender_id, "HARBOR-SUMMIT", "HARBOR-SUMMIT line", 7_500_000_000, 8500,
-    FacilityStatus.ACTIVE, date(2025, 3, 1),
-)  # fmt: skip
+    uuid.uuid4(),
+    SUMMIT.lender_id,
+    "HARBOR-SUMMIT",
+    "HARBOR-SUMMIT line",
+    7_500_000_000,
+    8500,
+    FacilityStatus.ACTIVE,
+    date(2025, 3, 1),
+)
 
 
 class FixedReference:

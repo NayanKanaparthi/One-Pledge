@@ -136,8 +136,14 @@ def test_canary_in_every_query_parameter_path_id_and_header_is_never_echoed(api:
     for found in operations():
         role = _role(found.roles)
         for name in _query_parameters(found.operation_id):
-            _clean(api.call(found.method, _path(found.template, "00000000-0000-4000-8000-000000000000"), role,
-                            params={name: CANARY}))  # fmt: skip
+            _clean(
+                api.call(
+                    found.method,
+                    _path(found.template, "00000000-0000-4000-8000-000000000000"),
+                    role,
+                    params={name: CANARY},
+                )
+            )
         if "{" in found.template:
             _clean(api.call(found.method, _path(found.template), role))
         _clean(api.call(found.method, _path(found.template, CANARY), role, params={CANARY: CANARY}))

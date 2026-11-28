@@ -26,7 +26,7 @@ from onepledge_bank_agent.interface.cli.commands import run_command
 from onepledge_bank_agent.interface.cli.output import USAGE_STATUS, Output
 from onepledge_bank_agent.interface.cli.parser import ProductParser
 from onepledge_bank_agent.interface.cli.reader_safe import flush_standard_output
-from onepledge_bank_agent.interface.composition import Collaborators
+from onepledge_bank_agent.interface.resources import Collaborators
 
 UNEXPECTED = "Unexpected error. Run with --debug for details."
 UNEXPECTED_CODE = "INTERNAL_ERROR"

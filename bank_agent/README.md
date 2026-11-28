@@ -7,8 +7,9 @@ mechanisms, the whole pipeline (intake, clean, check, tokenise, submit, certify)
 outbox (alerts, case updates, checkpoints), review, resubmission and release, checkpoint and
 certificate verification, deep verification and the integrity report, the hash chained audit
 log, the redacting logger, the HTTP API of `contracts/bank_agent.yaml` (served by
-`onepledge-bank serve`), and the `onepledge-bank` commands for operators. It was built in work packages WP2
-(database, intake, clean, check), WP3 (the registry side) and WP4 (the API and the commands).
+`onepledge-bank serve`), and the `onepledge-bank` commands for operators. It was built in work
+packages WP2 (database, intake, clean, check), WP3 (the registry side) and WP4 (the API and the
+commands).
 
 What a reviewer can check, and where:
 
@@ -235,7 +236,8 @@ bank_agent/
         submit_pledge  release_loans  tape_requests  request_planning  requester
         registry_sender  result_application  registry_audit
         collect_certificates  verify_certificate  verify_checkpoint
-        sync_registry_outbox  outbox_handlers  outbox_outcomes  alert_maker
+        sync_registry_outbox  outbox_messages  outbox_receipts  outbox_results  # the outbox sync
+        outbox_handlers  outbox_outcomes  alert_maker
         review_alert  resubmit_loan  create_release_instruction  retry_tape
         run_deep_verification  evidence_checks  deep_evidence
         get_integrity_report  integrity_sections
@@ -274,7 +276,9 @@ bank_agent/
           answers  classification  clients
           outside_records  key_holder_client  registry_client  registry_wire
       interface/
-        composition       # the one composition root
+        composition       # the composition root: RuntimeComposition, for intake, the worker and the API
+        admin_composition # its administrative scope: db and seed-reference, the owner credentials
+        resources         # what both scopes share: Collaborators and the resources of one command
         services          # the use cases the API and the read commands call
         http/
           app             # the app factory

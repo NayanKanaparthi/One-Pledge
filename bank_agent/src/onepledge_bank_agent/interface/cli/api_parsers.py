@@ -80,10 +80,20 @@ def _users(commands: argparse._SubParsersAction[ProductParser]) -> list[argparse
         "--email", required=True, metavar="E", help="the sign in email, such as olive@bank.example"
     )
     create.add_argument("--name", required=True, metavar="N", help="the display name, 1 to 100 characters")
-    create.add_argument("--role", required=True, choices=[role.value for role in Role], metavar="R",
-                        help="ANALYST, CREDIT_OFFICER or ADMIN")  # fmt: skip
-    create.add_argument("--password-env", required=True, type=variable_name, metavar="VAR",
-                        help="the environment variable that holds the password")  # fmt: skip
+    create.add_argument(
+        "--role",
+        required=True,
+        choices=[role.value for role in Role],
+        metavar="R",
+        help="ANALYST, CREDIT_OFFICER or ADMIN",
+    )
+    create.add_argument(
+        "--password-env",
+        required=True,
+        type=variable_name,
+        metavar="VAR",
+        help="the environment variable that holds the password",
+    )
     listing = actions.add_parser(
         "list", help="list every user", description="Every user, oldest first. Never shows a password hash."
     )
@@ -139,8 +149,13 @@ def _oversight(commands: argparse._SubParsersAction[ProductParser]) -> list[argp
         "with via cli.",
     )
     show.add_argument("--after-seq", type=sequence_number, default=0, metavar="N", help="entries after seq N")
-    show.add_argument("--limit", type=page_size, default=DEFAULT_AUDIT_LIMIT, metavar="N",
-                      help="at most N entries, 1 to 200 (default 50)")  # fmt: skip
+    show.add_argument(
+        "--limit",
+        type=page_size,
+        default=DEFAULT_AUDIT_LIMIT,
+        metavar="N",
+        help="at most N entries, 1 to 200 (default 50)",
+    )
     show.add_argument("--action", type=action_code, metavar="A", help="only entries of this action")
     return [listing, show]
 

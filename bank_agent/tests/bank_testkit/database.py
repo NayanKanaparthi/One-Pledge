@@ -157,8 +157,11 @@ def insert_user(database: BankDatabase, role: Role, email: str | None = None) ->
         units = SqlUnitOfWorkFactory(engine, HashChainedAuditWriter(SystemClock(), RandomIds()), RandomIds())
         with units() as unit:
             detail: dict[str, JsonValue] = {"role": role.value, "active": True}
-            unit.record(AuditDraft(AuditAction.USER_CREATED, Actor.system(), AuditObjectType.USER, user_id,
-                                   detail=detail))  # fmt: skip
+            unit.record(
+                AuditDraft(
+                    AuditAction.USER_CREATED, Actor.system(), AuditObjectType.USER, user_id, detail=detail
+                )
+            )
             unit.commit()
     finally:
         engine.dispose()

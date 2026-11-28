@@ -87,9 +87,18 @@ def tape(
     user = insert_user(database, Role.ANALYST)
     sha = sha or uuid.uuid4().hex * 2
     facts = TapeFacts(
-        uuid.uuid4(), facility or facility_id(database), TapeKind.PLEDGE, TapeSource.FILE_UPLOAD, "t.csv",
-        sha, "b" * 64, date(2026, 10, 15), 1, user, uploaded,
-    )  # fmt: skip
+        uuid.uuid4(),
+        facility or facility_id(database),
+        TapeKind.PLEDGE,
+        TapeSource.FILE_UPLOAD,
+        "t.csv",
+        sha,
+        "b" * 64,
+        date(2026, 10, 15),
+        1,
+        user,
+        uploaded,
+    )
     return TapeSubmission.receive(facts)
 
 

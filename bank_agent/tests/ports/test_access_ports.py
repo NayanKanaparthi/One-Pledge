@@ -59,9 +59,14 @@ class TestUsers:
         made = user(Role.ANALYST, "ann@harbor.example")
         add_users(ports, made)
         changed = replace(
-            made, display_name="Ann B", role=Role.CREDIT_OFFICER, active=False, token_version=3,
-            updated_at=at(9), password_hash=SECOND_HASH,
-        )  # fmt: skip
+            made,
+            display_name="Ann B",
+            role=Role.CREDIT_OFFICER,
+            active=False,
+            token_version=3,
+            updated_at=at(9),
+            password_hash=SECOND_HASH,
+        )
         with ports.units() as unit:
             unit.access.users.save(changed)
             unit.commit()

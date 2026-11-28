@@ -191,10 +191,16 @@ def test_registry_submission_failures_are_named(handler: Handler, error: type[Ex
 def test_case_positions_map_the_registry_refusals_and_read_the_new_status() -> None:
     def resolved(request: httpx.Request) -> httpx.Response:
         assert json.loads(request.content) == {"position": "DATA_ERROR"}
-        return httpx.Response(200, json={
-            "case_id": str(uuid.uuid4()), "status": "CLEARED_DATA_ERROR", "your_position": "DATA_ERROR",
-            "awaiting_counterparty": False, "resolved_seq": 12,
-        })  # fmt: skip
+        return httpx.Response(
+            200,
+            json={
+                "case_id": str(uuid.uuid4()),
+                "status": "CLEARED_DATA_ERROR",
+                "your_position": "DATA_ERROR",
+                "awaiting_counterparty": False,
+                "resolved_seq": 12,
+            },
+        )
 
     outcome = registry(resolved).record_position(uuid.uuid4(), BankPosition.DATA_ERROR)
     assert outcome.status is CaseStatus.CLEARED_DATA_ERROR

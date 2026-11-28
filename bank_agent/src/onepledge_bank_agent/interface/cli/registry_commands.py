@@ -11,8 +11,8 @@ import argparse
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
 
+from onepledge_bank_agent.application.outbox_results import SyncResult
 from onepledge_bank_agent.application.requester import Requester
-from onepledge_bank_agent.application.sync_registry_outbox import SyncResult
 from onepledge_bank_agent.domain.canonical_json import JsonValue
 from onepledge_bank_agent.domain.enums import IntegrityRunStatus
 from onepledge_bank_agent.domain.integrity import IntegrityReport, render_time

@@ -122,9 +122,15 @@ class PortWorld:
     def new_facility(self, code: str) -> Facility:
         """An ACTIVE facility of the seeded lender, not stored."""
         return Facility(
-            uuid.uuid4(), self.lender.lender_id, code, f"{code} line", 7_500_000_000, 8500,
-            FacilityStatus.ACTIVE, date(2025, 3, 1),
-        )  # fmt: skip
+            uuid.uuid4(),
+            self.lender.lender_id,
+            code,
+            f"{code} line",
+            7_500_000_000,
+            8500,
+            FacilityStatus.ACTIVE,
+            date(2025, 3, 1),
+        )
 
     def tape_of(
         self,
@@ -136,9 +142,18 @@ class PortWorld:
     ) -> TapeSubmission:
         """A RECEIVED submission, not stored."""
         facts = TapeFacts(
-            uuid.uuid4(), facility_id or self.facility.facility_id, kind, TapeSource.FILE_UPLOAD, "t.csv",
-            file_sha256 or uuid.uuid4().hex * 2, "b" * 64, date(2026, 10, 15), 1, self.user, uploaded,
-        )  # fmt: skip
+            uuid.uuid4(),
+            facility_id or self.facility.facility_id,
+            kind,
+            TapeSource.FILE_UPLOAD,
+            "t.csv",
+            file_sha256 or uuid.uuid4().hex * 2,
+            "b" * 64,
+            date(2026, 10, 15),
+            1,
+            self.user,
+            uploaded,
+        )
         return TapeSubmission.receive(facts)
 
     def tape(

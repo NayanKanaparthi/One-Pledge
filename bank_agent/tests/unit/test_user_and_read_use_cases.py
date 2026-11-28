@@ -91,8 +91,11 @@ def test_a_created_user_is_active_audited_by_field_name_and_an_email_is_taken_in
     assert (user.email, user.active, user.token_version) == ("olive@harbor.example", True, 0)
     created = bank.world.audit(AuditAction.USER_CREATED)[-1]
     assert created.object_id == user.user_id and created.detail["changed"] == [
-        "display_name", "role", "active", "password",
-    ]  # fmt: skip
+        "display_name",
+        "role",
+        "active",
+        "password",
+    ]
     assert "olive" not in str(created.detail) and PHRASE not in str(created.detail)
     assert created.detail["via"] == "cli"
     with pytest.raises(UserEmailTakenError):
@@ -103,8 +106,11 @@ def test_a_created_user_is_active_audited_by_field_name_and_an_email_is_taken_in
                 UserProfile("x@harbor.example", "X", Role.ANALYST), "short", Requester.command_line()
             )
         )
-    assert "short" not in repr(CreateUserCommand(UserProfile("x@harbor.example", "X", Role.ANALYST), "short",
-                                                 Requester.command_line()))  # fmt: skip
+    assert "short" not in repr(
+        CreateUserCommand(
+            UserProfile("x@harbor.example", "X", Role.ANALYST), "short", Requester.command_line()
+        )
+    )
 
 
 def test_users_are_listed_by_email_in_pages() -> None:

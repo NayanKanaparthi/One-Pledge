@@ -57,8 +57,12 @@ type FailureDetail = dict[str, str | int | None]
 
 def failure_detail(stage: TapeStatus, error: PipelineStageError, attempts: int) -> FailureDetail:
     """The six facts of a stage failure, always all present (SPEC_DECISIONS 58)."""
-    return {"stage": stage.value, "failure_code": error.failure_code.value, "attempts": attempts,
-            **error.failure_facts()}  # fmt: skip
+    return {
+        "stage": stage.value,
+        "failure_code": error.failure_code.value,
+        "attempts": attempts,
+        **error.failure_facts(),
+    }
 
 
 def stage_attempt_failed(submission_id: uuid.UUID, detail: FailureDetail) -> AuditDraft:

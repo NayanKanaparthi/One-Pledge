@@ -89,7 +89,7 @@ package's `tests/.../test_architecture.py` enforces it:
 | `domain/` | the standard library | `bank_agent/src/onepledge_bank_agent/domain/checks.py`: `LocalCheckRules.evaluate` decides the four checks from the loan's terms and the outside evidence, with no I/O. |
 | `application/` | `domain`, its own ports | `application/run_local_checks.py`: `RunLocalChecks` reads loans through a repository port, asks the outside records port, applies `LocalCheckRules` and stores the results through the unit of work. |
 | `infrastructure/` | `domain`, `application` ports, SQLAlchemy, psycopg, httpx, oprf, cryptography | `infrastructure/http/outside_records.py`: the outside records client with timeouts, bounded answers and the failure classes of SPEC_DECISIONS 49. |
-| `interface/` | everything, to wire it | `interface/http/routes/tapes.py`: validates the upload form, checks the permission matrix, calls `IngestTape` and maps the result to the contract's answer. `interface/composition.py` is the one place implementations are given to the use cases. |
+| `interface/` | everything, to wire it | `interface/http/routes/tapes.py`: validates the upload form, checks the permission matrix, calls `IngestTape` and maps the result to the contract's answer. The composition root (`interface/composition.py`, with its administrative scope in `admin_composition.py` and what both scopes share in `resources.py`) is the one place implementations are given to the use cases. |
 
 SQL appears only under `infrastructure/`, FastAPI only under `interface/`, `oprf` only in
 `blinder.py`. The bank agent imports no other layer 1 package; the harness imports none of the

@@ -199,11 +199,17 @@ class ScriptedRegistry:
         certificate_id, submission_id = self.new_id(), self.new_id()
         as_of_seq = len(self._events)
         answer = RegistryAnswer(
-            status=201, replay=False, submission_id=submission_id, member_id=self.member_id,
-            kind=submission.kind, key_version=KeyVersion.parse(submission.key_version), as_of_seq=as_of_seq,
-            certificate_id=certificate_id, results=results,
+            status=201,
+            replay=False,
+            submission_id=submission_id,
+            member_id=self.member_id,
+            kind=submission.kind,
+            key_version=KeyVersion.parse(submission.key_version),
+            as_of_seq=as_of_seq,
+            certificate_id=certificate_id,
+            results=results,
             body={"submission_id": str(submission_id), "certificate_id": str(certificate_id)},
-        )  # fmt: skip
+        )
         self._certify(answer)
         return answer
 

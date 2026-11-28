@@ -294,9 +294,14 @@ class MemoryReadModel:
         raw = self._raw(tape.submission_id, item.raw_id)
         header = self._state.layouts[tape.submission_id].header_cells
         raw_view = RawRowView(
-            raw.raw_id, raw.row_number, dict(raw_payload(header, raw.cells)), tuple(raw.cells), raw.text,
-            raw.row_sha256, self._state.raw_received[raw.raw_id],
-        )  # fmt: skip
+            raw.raw_id,
+            raw.row_number,
+            dict(raw_payload(header, raw.cells)),
+            tuple(raw.cells),
+            raw.text,
+            raw.row_sha256,
+            self._state.raw_received[raw.raw_id],
+        )
         request = self._request(tape.submission_id, loan_id)
         return LineageStep(
             tape=TapeRef(

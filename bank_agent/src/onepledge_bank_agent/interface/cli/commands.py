@@ -25,6 +25,7 @@ from onepledge_bank_agent.infrastructure.settings import (
     load_admin_settings,
     load_runtime_settings,
 )
+from onepledge_bank_agent.interface.admin_composition import AdminComposition
 from onepledge_bank_agent.interface.cli.api_commands import API_COMMANDS, run_api_command
 from onepledge_bank_agent.interface.cli.output import Output, counted, short_hash
 from onepledge_bank_agent.interface.cli.registry_commands import (
@@ -35,7 +36,8 @@ from onepledge_bank_agent.interface.cli.registry_commands import (
 )
 from onepledge_bank_agent.interface.cli.signals import STOP_SIGNALS, handling
 from onepledge_bank_agent.interface.cli.startup import start_runtime
-from onepledge_bank_agent.interface.composition import AdminComposition, Collaborators, RuntimeComposition
+from onepledge_bank_agent.interface.composition import RuntimeComposition
+from onepledge_bank_agent.interface.resources import Collaborators
 
 QUIET_LEVEL = "WARNING"
 ADMIN_VARIABLES: Mapping[str, str] = MappingProxyType(

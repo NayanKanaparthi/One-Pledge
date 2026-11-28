@@ -43,9 +43,16 @@ class MemoryUsers:
         held = self._state.users.get(user.user_id)
         if held is not None:  # email and creation time never change, as the SQL update leaves them
             kept = User(
-                user.user_id, held.email, user.display_name, user.role, user.active, user.token_version,
-                user.password_hash, held.created_at, user.updated_at,
-            )  # fmt: skip
+                user.user_id,
+                held.email,
+                user.display_name,
+                user.role,
+                user.active,
+                user.token_version,
+                user.password_hash,
+                held.created_at,
+                user.updated_at,
+            )
             self._state.users[user.user_id] = kept
 
     def page(self, window: Window) -> Page[User]:

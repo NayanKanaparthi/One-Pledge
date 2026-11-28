@@ -103,9 +103,18 @@ def _audited(bank: Bank, action: str) -> list[str]:
 
 def test_users_create_and_list_in_text_and_json(bank: Bank) -> None:
     created = bank.run(
-        "users", "create", "--email", "officer@harbor.example", "--name", "Olive Officer",
-        "--role", "CREDIT_OFFICER", "--password-env", VARIABLE, **{VARIABLE: CHOSEN},
-    )  # fmt: skip
+        "users",
+        "create",
+        "--email",
+        "officer@harbor.example",
+        "--name",
+        "Olive Officer",
+        "--role",
+        "CREDIT_OFFICER",
+        "--password-env",
+        VARIABLE,
+        **{VARIABLE: CHOSEN},
+    )
     lines = _text(created)
     assert lines[0].startswith("Created CREDIT_OFFICER user Olive Officer <officer@harbor.example>")
     assert CHOSEN not in created.stdout + created.stderr
@@ -230,14 +239,32 @@ def _burst(url: str, email: str, attempts: int = 16) -> dict[int, int]:
 
 def test_serve_starts_answers_and_stops_on_sigterm_with_exit_0(bank: Bank) -> None:
     created = bank.run(
-        "users", "create", "--email", "serve@harbor.example", "--name", "Serve Check", "--role", "ANALYST",
-        "--password-env", VARIABLE, **{VARIABLE: CHOSEN},
-    )  # fmt: skip
+        "users",
+        "create",
+        "--email",
+        "serve@harbor.example",
+        "--name",
+        "Serve Check",
+        "--role",
+        "ANALYST",
+        "--password-env",
+        VARIABLE,
+        **{VARIABLE: CHOSEN},
+    )
     assert created.returncode == 0, created.stderr
     burst = bank.run(
-        "users", "create", "--email", "burst@harbor.example", "--name", "Burst Check", "--role", "ANALYST",
-        "--password-env", VARIABLE, **{VARIABLE: CHOSEN},
-    )  # fmt: skip
+        "users",
+        "create",
+        "--email",
+        "burst@harbor.example",
+        "--name",
+        "Burst Check",
+        "--role",
+        "ANALYST",
+        "--password-env",
+        VARIABLE,
+        **{VARIABLE: CHOSEN},
+    )
     assert burst.returncode == 0, burst.stderr
     port = free_port()
     variables = {

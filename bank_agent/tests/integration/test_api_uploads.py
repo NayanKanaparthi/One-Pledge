@@ -130,8 +130,10 @@ def test_upload_refusals_of_the_form_fields(tapes: Tapes) -> None:
         assert response.status_code == 422 and response.json()["error"]["code"] == "VALIDATION_ERROR"
         assert [d["field"] for d in response.json()["error"]["details"]] == list(fields)
     boundary = "onepledge-test-boundary"
-    parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
-             for name, value in tapes.fields().items()]  # fmt: skip
+    parts = [
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
+        for name, value in tapes.fields().items()
+    ]
     body = ("".join(parts) + f"--{boundary}--\r\n").encode()
     form = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
     missing = tapes.api.call("POST", "/v1/tapes", A, content=body, headers=form)

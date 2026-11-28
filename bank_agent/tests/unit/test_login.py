@@ -161,9 +161,16 @@ def test_a_token_is_refused_when_its_role_differs_from_the_stored_role_even_at_t
     token = bank.sign_in(user.email)
     stored = bank.world.store.state.users[user.user_id]
     bank.world.store.state.users[user.user_id] = User(
-        stored.user_id, stored.email, stored.display_name, Role.CREDIT_OFFICER, stored.active,
-        stored.token_version, stored.password_hash, stored.created_at, stored.updated_at,
-    )  # fmt: skip
+        stored.user_id,
+        stored.email,
+        stored.display_name,
+        Role.CREDIT_OFFICER,
+        stored.active,
+        stored.token_version,
+        stored.password_hash,
+        stored.created_at,
+        stored.updated_at,
+    )
     with pytest.raises(UnauthenticatedError):
         bank.authenticate.execute(token, None)
     bank.world.store.state.users[user.user_id] = stored

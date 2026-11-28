@@ -1,7 +1,9 @@
 """Two repository rules every package enforces in its own tests (SPEC_DECISIONS 71).
 
 1. The size limits of SPEC 2.2 on a `src/` tree: at most 400 lines per module, 60 lines per
-   function and 15 public methods per class.
+   function and 15 public methods per class, also on the code as `ruff format` writes it with
+   every `fmt: skip`, `fmt: off` and `fmt: on` marker removed, so no formatter switch keeps a
+   module or a function under a limit (release review B, B1).
 2. Markdown tables render whole: every row of a table has the header's cell count, and no
    line that is not a table row sits between a table's rows or directly below its last row.
 """
@@ -10,8 +12,11 @@ from __future__ import annotations
 
 import ast
 import re
-from collections.abc import Iterable, Iterator
+import tempfile
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
+
+from onepledge_testtools.processes import PYTHON, run
 
 MAX_MODULE_LINES = 400
 MAX_FUNCTION_LINES = 60
@@ -22,6 +27,7 @@ _FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 _UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
 # CODE-03 of the rubric, as literal as the reviewers' grep: `grep -rnE "[A-HJ-NPR-Z0-9]{17}"`.
 VIN_SHAPED = re.compile(r"[A-HJ-NPR-Z0-9]{17}")
+_FORMAT_MARKER = re.compile(r"[ \t]*# fmt: (?:skip|off|on)\b[^\n]*")
 _SKIPPED_PARTS = frozenset({".git", ".venv", "node_modules", ".pytest_cache", ".mypy_cache", ".ruff_cache"})
 
 
@@ -64,6 +70,30 @@ def source_tree_problems(tree: Path) -> list[str]:
     for module in python_modules(tree):
         problems.extend(size_problems(module.relative_to(tree.parent), module.read_text(encoding="utf-8")))
     return problems
+
+
+def formatted_tree_problems(trees: Sequence[Path], root: Path) -> list[str]:
+    """Every size limit broken by the code of `trees` (under `root`) as `ruff format` writes it.
+
+    Each module is copied with its formatter markers removed, the copy is formatted with
+    `root/pyproject.toml`, and the limits are measured on the result; paths are relative to `root`.
+    """
+    with tempfile.TemporaryDirectory(prefix="formatted_sizes_") as scratch:
+        copy = Path(scratch)
+        for tree in trees:
+            for module in python_modules(tree):
+                target = copy / module.relative_to(root)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                text = _FORMAT_MARKER.sub("", module.read_text(encoding="utf-8"))
+                target.write_text(text, encoding="utf-8")
+        config = str(root / "pyproject.toml")
+        formatted = run([PYTHON, "-m", "ruff", "format", "--quiet", "--config", config, str(copy)])
+        if formatted.returncode != 0:
+            return [f"ruff format could not format the copy: {formatted.stderr.strip()}"]
+        problems: list[str] = []
+        for module in python_modules(copy):
+            problems.extend(size_problems(module.relative_to(copy), module.read_text(encoding="utf-8")))
+        return problems
 
 
 def vin_shaped_lines(tree: Path) -> list[str]:

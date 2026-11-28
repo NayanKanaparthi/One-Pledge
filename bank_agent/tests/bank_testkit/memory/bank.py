@@ -31,6 +31,7 @@ from onepledge_bank_agent.application.create_release_instruction import (
 from onepledge_bank_agent.application.get_integrity_report import GetIntegrityReport
 from onepledge_bank_agent.application.ingest_tape import IngestCommand, IngestTape
 from onepledge_bank_agent.application.outbox_handlers import AlertMessages, CaseUpdateMessages
+from onepledge_bank_agent.application.outbox_messages import OutboxHandlers
 from onepledge_bank_agent.application.ports import PaymentsClient
 from onepledge_bank_agent.application.record_startup import RecordStartupConfiguration
 from onepledge_bank_agent.application.registry_sender import RegistrySender
@@ -51,7 +52,6 @@ from onepledge_bank_agent.application.run_pipeline_worker import RunPipelineWork
 from onepledge_bank_agent.application.submit_pledge import SubmitPledge
 from onepledge_bank_agent.application.submit_stage import HaltRule, SubmissionUseCase, SubmitStage
 from onepledge_bank_agent.application.sync_registry_outbox import (
-    OutboxHandlers,
     OutboxSource,
     OutboxTiming,
     SyncRegistryOutbox,

@@ -58,10 +58,19 @@ def test_every_storable_timestamp_and_sequence_reads_back_equal(
     engine = make_engine(bank_db.owner_url)
     stored = checkpoint(seq, failure=CheckpointFailure.BAD_SIGNATURE, signature=uuid.uuid4().hex)
     written = type(stored)(
-        stored.checkpoint_id, seq, last, stored.head_hash, StorableTimestamp(moment.replace(tzinfo=UTC)),
-        stored.signature, stored.signing_key_id, {"checkpoint_seq": seq, "last_event_seq": last},
-        stored.received_at, stored.verified_at, stored.failure, stored.first_bad_event_seq,
-    )  # fmt: skip
+        stored.checkpoint_id,
+        seq,
+        last,
+        stored.head_hash,
+        StorableTimestamp(moment.replace(tzinfo=UTC)),
+        stored.signature,
+        stored.signing_key_id,
+        {"checkpoint_seq": seq, "last_event_seq": last},
+        stored.received_at,
+        stored.verified_at,
+        stored.failure,
+        stored.first_bad_event_seq,
+    )
     try:
         with Session(engine) as session:
             SqlCheckpointRepository(session).add(written)

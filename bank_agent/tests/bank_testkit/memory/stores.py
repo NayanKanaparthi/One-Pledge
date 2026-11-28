@@ -317,10 +317,11 @@ class _Requests:
 
     def add(self, request: RegistryRequest, items: Sequence[PlannedItem]) -> None:
         same_batch = request.origin is RequestOrigin.TAPE and any(
-            r.submission_id == request.submission_id and r.origin is RequestOrigin.TAPE
+            r.submission_id == request.submission_id
+            and r.origin is RequestOrigin.TAPE
             and r.batch_index == request.batch_index
             for r in self._state.requests.values()
-        )  # fmt: skip
+        )
         if self.by_key(request.idempotency_key.value) is not None or same_batch:
             raise StoreRefusedError(UNIQUE, "23505", "uq_registry_requests")
         self._state.requests[request.request_id] = request
@@ -550,8 +551,9 @@ class _Alerts:
             return
         guards.check_alert_save(held, alert)
         kept = held.record
-        saved = replace(kept, status=alert.record.status, case_status=alert.record.case_status,
-                        review=alert.record.review)  # fmt: skip
+        saved = replace(
+            kept, status=alert.record.status, case_status=alert.record.case_status, review=alert.record.review
+        )
         self._state.alerts[alert.record.alert_id] = Alert(saved)
 
 

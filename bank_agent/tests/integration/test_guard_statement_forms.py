@@ -111,8 +111,14 @@ def upsert(table: str, key: str, row: Mapping[str, object], change: str) -> Acti
 def test_an_upsert_passes_the_update_guards(bank: BankDatabase, role: str) -> None:
     tape = new_tape(bank)
     stored_tape = [values_insert("tape_submissions", [tape])]
-    assert attempt(bank, role, [*stored_tape, upsert("tape_submissions", "submission_id", tape,
-                                                     "status = 'CLEANED'")]) is None  # fmt: skip
+    assert (
+        attempt(
+            bank,
+            role,
+            [*stored_tape, upsert("tape_submissions", "submission_id", tape, "status = 'CLEANED'")],
+        )
+        is None
+    )
     for illegal in (
         "status = 'COMPLETED'",
         "file_sha256 = repeat('0', 64)",
@@ -138,8 +144,12 @@ def test_an_upsert_passes_the_update_guards(bank: BankDatabase, role: str) -> No
         action = upsert("alerts", "alert_id", alert, illegal)
         assert attempt(bank, role, [*stored_alert, closed, action]) == "OP006", illegal
     reopened = upsert("alerts", "alert_id", alert, "status = 'NEW'")
-    assert attempt(bank, role, [*stored_alert, upsert("alerts", "alert_id", alert, "status = 'REVIEWING'"),
-                                reopened]) == "OP006"  # fmt: skip
+    assert (
+        attempt(
+            bank, role, [*stored_alert, upsert("alerts", "alert_id", alert, "status = 'REVIEWING'"), reopened]
+        )
+        == "OP006"
+    )
 
 
 def alert_update(alert: uuid.UUID, change: str) -> Action:

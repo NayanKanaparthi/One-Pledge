@@ -21,7 +21,8 @@ from onepledge_bank_agent.interface.cli.read_commands import alerts_list, audit_
 from onepledge_bank_agent.interface.cli.serve import serve
 from onepledge_bank_agent.interface.cli.startup import start_runtime
 from onepledge_bank_agent.interface.cli.user_commands import users_create, users_list
-from onepledge_bank_agent.interface.composition import Collaborators, RuntimeComposition
+from onepledge_bank_agent.interface.composition import RuntimeComposition
+from onepledge_bank_agent.interface.resources import Collaborators
 
 QUIET_LEVEL = "WARNING"
 type ReadHandler = Callable[[argparse.Namespace, RuntimeComposition, Output], int]

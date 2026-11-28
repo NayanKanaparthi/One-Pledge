@@ -63,9 +63,14 @@ def _audit(action: AuditAction, user: User, changed: tuple[str, ...], requester:
         **requester.detail(),
     }
     return AuditDraft(
-        action, requester.actor, AuditObjectType.USER, user.user_id, AuditOutcome.SUCCESS, detail,
+        action,
+        requester.actor,
+        AuditObjectType.USER,
+        user.user_id,
+        AuditOutcome.SUCCESS,
+        detail,
         requester.request_id,
-    )  # fmt: skip
+    )
 
 
 class CreateUser:

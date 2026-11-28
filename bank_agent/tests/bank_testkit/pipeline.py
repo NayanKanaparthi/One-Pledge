@@ -18,13 +18,13 @@ from onepledge_bank_agent.application.advance_submission import StageOutcome
 from onepledge_bank_agent.application.create_release_instruction import ReleaseCommand
 from onepledge_bank_agent.application.faults import FaultInjector, NoFaults
 from onepledge_bank_agent.application.ingest_tape import IngestCommand
+from onepledge_bank_agent.application.outbox_results import SyncResult
 from onepledge_bank_agent.application.ports import Clock
 from onepledge_bank_agent.application.requester import Requester
 from onepledge_bank_agent.application.resubmit_loan import ResubmitCommand
 from onepledge_bank_agent.application.retry_tape import RetryCommand
 from onepledge_bank_agent.application.review_alert import ReviewAction, ReviewCommand
 from onepledge_bank_agent.application.run_pipeline_worker import WorkerReport
-from onepledge_bank_agent.application.sync_registry_outbox import SyncResult
 from onepledge_bank_agent.domain.alert import Alert
 from onepledge_bank_agent.domain.audit import Actor
 from onepledge_bank_agent.domain.enums import BankPosition, Role, TapeKind, TapeStatus
@@ -33,7 +33,8 @@ from onepledge_bank_agent.domain.loan import Loan
 from onepledge_bank_agent.domain.tape import TapeSubmission
 from onepledge_bank_agent.infrastructure.clock import SystemClock
 from onepledge_bank_agent.infrastructure.stop_signal import EventStopSignal
-from onepledge_bank_agent.interface.composition import Collaborators, RuntimeComposition
+from onepledge_bank_agent.interface.composition import RuntimeComposition
+from onepledge_bank_agent.interface.resources import Collaborators
 
 
 def _no_sleep(seconds: float) -> None:

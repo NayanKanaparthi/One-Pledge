@@ -27,8 +27,9 @@ from onepledge_bank_agent.infrastructure.serve_settings import ServeSettings, lo
 from onepledge_bank_agent.infrastructure.stop_signal import EventStopSignal
 from onepledge_bank_agent.interface.cli.signals import STOP_SIGNALS, handling
 from onepledge_bank_agent.interface.cli.startup import start_runtime
-from onepledge_bank_agent.interface.composition import Collaborators, RuntimeComposition
+from onepledge_bank_agent.interface.composition import RuntimeComposition
 from onepledge_bank_agent.interface.http.app import create_app
+from onepledge_bank_agent.interface.resources import Collaborators
 
 SERVE_PROCESS = "serve"
 WORKER_JOIN_SECONDS = 60.0

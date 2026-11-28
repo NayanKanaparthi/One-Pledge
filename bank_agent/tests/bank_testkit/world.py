@@ -76,9 +76,15 @@ class World:
         self.runtime = Runtime(self.clock, self.ids, self.faults, self.log)
         self.lender = Lender(uuid.uuid4(), "Summit Auto Finance LLC", Lei(SUMMIT_LEI))
         self.facility = Facility(
-            uuid.uuid4(), self.lender.lender_id, "HARBOR-SUMMIT", "Summit line", 7_500_000_000, 8500,
-            FacilityStatus.ACTIVE, date(2025, 3, 1),
-        )  # fmt: skip
+            uuid.uuid4(),
+            self.lender.lender_id,
+            "HARBOR-SUMMIT",
+            "Summit line",
+            7_500_000_000,
+            8500,
+            FacilityStatus.ACTIVE,
+            date(2025, 3, 1),
+        )
         self.other_facility = Facility(
             uuid.uuid4(),
             self.lender.lender_id,

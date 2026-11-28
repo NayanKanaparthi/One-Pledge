@@ -136,8 +136,13 @@ def test_a_changed_request_answer_is_a_digest_mismatch_of_the_submit_stage(bank:
 def test_changed_reference_data_is_a_digest_mismatch_of_its_table(bank: MemoryBank) -> None:
     with bank.world.units() as unit:
         detail = {"via": "test", **reference_digests(unit.history)}
-        seeded = AuditDraft(AuditAction.REFERENCE_DATA_SEEDED, Actor.system(), AuditObjectType.REFERENCE_DATA,
-                            None, detail=detail)  # fmt: skip
+        seeded = AuditDraft(
+            AuditAction.REFERENCE_DATA_SEEDED,
+            Actor.system(),
+            AuditObjectType.REFERENCE_DATA,
+            None,
+            detail=detail,
+        )
         unit.record(seeded)
         unit.commit()
     assert found(bank) == set(), "the digests of the tables as seeded"
@@ -157,9 +162,20 @@ def test_a_resubmitted_request_carries_its_digest(bank: MemoryBank) -> None:
 
 def entry(action: AuditAction, seq: int, **detail: object) -> AuditEntry:
     return AuditEntry(
-        uuid.uuid4(), seq, datetime(2026, 11, 1, tzinfo=UTC), Actor.system().actor_type, None, action.value,
-        "LOAN", uuid.uuid4(), "SUCCESS", None, {k: cell(v) for k, v in detail.items()}, "0" * 64, "1" * 64,
-    )  # fmt: skip
+        uuid.uuid4(),
+        seq,
+        datetime(2026, 11, 1, tzinfo=UTC),
+        Actor.system().actor_type,
+        None,
+        action.value,
+        "LOAN",
+        uuid.uuid4(),
+        "SUCCESS",
+        None,
+        {k: cell(v) for k, v in detail.items()},
+        "0" * 64,
+        "1" * 64,
+    )
 
 
 @pytest.mark.parametrize(

@@ -242,10 +242,20 @@ def test_a_case_update_that_matches_no_alert_is_kept_and_applied_when_its_alert_
     assert unmatched.outcome.value == "FAILURE" and unmatched.object_id == held.quarantine_id
     assert bank.registry.pending() == [] and bank.report().registry_messages.status is SectionStatus.BROKEN
     bank.registry.deliver_wire(
-        {"type": "ALERT", "created_at": AT, "payload": {
-            "case_id": str(case_id), "role": "HOLDER", "asset_token": token, "match_kind": "EXACT",
-            "match_basis": "ASSET", "kinds_matched": ["ASSET"], "opened_seq": 4}}
-    )  # fmt: skip
+        {
+            "type": "ALERT",
+            "created_at": AT,
+            "payload": {
+                "case_id": str(case_id),
+                "role": "HOLDER",
+                "asset_token": token,
+                "match_kind": "EXACT",
+                "match_basis": "ASSET",
+                "kinds_matched": ["ASSET"],
+                "opened_seq": 4,
+            },
+        }
+    )
     assert bank.outbox_sync().sync().complete
     (alert,) = [a for a in bank.alerts() if a.record.registry_case_id == case_id]
     assert (alert.status, alert.record.case_status) == (AlertStatus.ESCALATED, CaseStatus.CONFIRMED)

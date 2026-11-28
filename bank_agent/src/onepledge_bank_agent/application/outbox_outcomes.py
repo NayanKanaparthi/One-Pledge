@@ -117,9 +117,13 @@ class PoisonRecorder:
         evidence = message.evidence
         held = QuarantinedPayload(poison.reason, evidence.payload, evidence.payload_sha256, evidence.withheld)
         row = QuarantinedMessage(
-            self._ids.new_id(), message.message_id, message.position, message.message_type, held,
+            self._ids.new_id(),
+            message.message_id,
+            message.position,
+            message.message_type,
+            held,
             self._clock.now(),
-        )  # fmt: skip
+        )
         with self._units() as unit:
             stored = unit.evidence.quarantine.add(row)
             if stored:

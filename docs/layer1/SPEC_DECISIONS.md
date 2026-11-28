@@ -2138,3 +2138,19 @@ Both commands write standard output through a `ReaderSafeStream` (`interface/rea
 **Tests.** For each program, a succeeding and a failing command run as child processes whose standard output is closed before they write, and their exit codes must equal those of the same commands with an open reader: `onepledge-bank lineage show` (0) and `onepledge-bank integrity report` on a database with a guard trigger off (1); `onepledge-eval stack status` (0) and `onepledge-eval seed` against databases that do not exist (1). The two seed end to end test runs `onepledge-eval scorecard` and `onepledge-eval demo` with a closed reader and requires the reports they write, every scene and every gate.
 
 **Affects.** `bank_agent/src/onepledge_bank_agent/interface/cli/main.py`, `output.py`, `reader_safe.py`; `evaluation/src/onepledge_evaluation/interface/cli.py`, `output.py`, `reader_safe.py`. KNOWN_LIMITATIONS 9 stays closed under this rule. No contract or rubric change.
+
+## 160. Every fixed API message is one sentence (resolves a contradiction)
+
+**Contradiction.** SPEC 18.3 gives `VALIDATION_ERROR` "The request is not valid. See details." and `DEPENDENCY_UNAVAILABLE` "A service this action depends on is not reachable. Nothing was changed. Try again." as examples of the fixed messages, and RUBRIC PRES-04 requires each message to be "one plain sentence ending with a full stop". Seven messages of the bank agent followed the examples' pattern and were two or three sentences (release review B, B7).
+
+**Decision.** The rubric's rule holds and the examples keep their words joined into one sentence: "The request is not valid; see details.", "A service this action depends on is not reachable, so nothing was changed; try again.", and likewise `LOGIN_RATE_LIMITED`, `REGISTRY_INTEGRITY_BROKEN`, `DEPENDENCY_REJECTED`, `NOT_READY` and `INTERNAL_ERROR`. Outside records uses the same two texts for its `VALIDATION_ERROR` and `INTERNAL_ERROR`. A unit test requires every message of the bank agent's table to be one sentence. The test doubles under `contracts/fakes/` keep their texts, since `contracts/` changes only for a contract defect.
+
+**Affects.** `bank_agent/src/onepledge_bank_agent/domain/errors.py`, `outside_records/src/onepledge_outside_records/domain/errors.py`. No contract or rubric change.
+
+## 161. "At most about 150 lines" for a use case reads as 170 (resolves an ambiguity)
+
+**Ambiguity.** SPEC 8.6 says "a use case does one thing and is at most about 150 lines" without a number a test can apply. `SyncRegistryOutbox` had grown to 226 lines (release review B, CODE-02) and nothing measured it.
+
+**Decision.** A class in the bank agent's `application/` package may have at most 170 lines. That keeps `IngestTape` (165 lines: refusing, parsing, storing and auditing one upload), which review B accepted, and refuses anything clearly longer. `SyncRegistryOutbox` now reads the pages under the lock and decides element by element (119 lines); `OutboxMessageHandler` settles one message (`outbox_messages.py`), `OutboxAcknowledger` and `OutboxStateKeeper` acknowledge and keep `registry_outbox_state` (`outbox_receipts.py`), and `SyncResult` with the running state of one sync is in `outbox_results.py`. Behaviour is unchanged and every outbox test is unchanged. An architecture test enforces the limit.
+
+**Affects.** `bank_agent/src/onepledge_bank_agent/application/`, `bank_agent/tests/unit/test_architecture.py`. No contract or rubric change.

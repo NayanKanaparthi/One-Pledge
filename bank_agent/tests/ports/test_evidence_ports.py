@@ -77,13 +77,19 @@ class TestCertificates:
         (made,) = requests(ports, 1)
         genuine = certificate(made.request_id, received=at(3))
         tampered = certificate(
-            made.request_id, genuine.certificate_id, failure=CertificateFailure.BODY_HASH_MISMATCH,
-            body={"certificate": "altered"}, received=at(2),
-        )  # fmt: skip
+            made.request_id,
+            genuine.certificate_id,
+            failure=CertificateFailure.BODY_HASH_MISMATCH,
+            body={"certificate": "altered"},
+            received=at(2),
+        )
         resigned = certificate(
-            made.request_id, genuine.certificate_id, failure=CertificateFailure.BAD_SIGNATURE,
-            signature="b3RoZXI=", received=at(4),
-        )  # fmt: skip
+            made.request_id,
+            genuine.certificate_id,
+            failure=CertificateFailure.BAD_SIGNATURE,
+            signature="b3RoZXI=",
+            received=at(4),
+        )
         with ports.units() as unit:
             assert unit.evidence.certificates.add(tampered)
             again = replace(tampered, certificate_row_id=uuid.uuid4(), received_at=at(5))
@@ -102,8 +108,9 @@ class TestCertificates:
         proven = certificate(first.request_id)
         with ports.units() as unit:
             assert unit.evidence.certificates.add(proven)
-            assert not unit.evidence.certificates.add(certificate(second.request_id, proven.certificate_id,
-                                                                  signature="b3RoZXI="))  # fmt: skip
+            assert not unit.evidence.certificates.add(
+                certificate(second.request_id, proven.certificate_id, signature="b3RoZXI=")
+            )
             assert not unit.evidence.certificates.add(certificate(first.request_id, signature="dGhpcmQ="))
             unit.commit()
         with ports.units() as unit:
@@ -165,10 +172,13 @@ class TestCertificates:
             unit.evidence.certificates.add(
                 certificate(proven.request_id, answers[proven.request_id].certificate_id)
             )
-            unit.evidence.certificates.add(certificate(
-                failed.request_id, answers[failed.request_id].certificate_id,
-                failure=CertificateFailure.BAD_SIGNATURE,
-            ))  # fmt: skip
+            unit.evidence.certificates.add(
+                certificate(
+                    failed.request_id,
+                    answers[failed.request_id].certificate_id,
+                    failure=CertificateFailure.BAD_SIGNATURE,
+                )
+            )
             unit.commit()
         with ports.units() as unit:
             assert unit.evidence.certificates.missing_for_completed() == [], "the tape is not COMPLETED"
@@ -379,10 +389,14 @@ class TestContractBoundedCertificate:
         delivered = delivered_sha256(read.body)
         assert delivered is not None
         kept = replace(
-            certificate(made.request_id), body=read.body, issued_at=read.issued_at,
-            signature=read.signature, signing_key_id=read.signing_key_id,
-            failure=CertificateFailure.BAD_SIGNATURE, delivered_body_sha256=Sha256Hex(delivered),
-        )  # fmt: skip
+            certificate(made.request_id),
+            body=read.body,
+            issued_at=read.issued_at,
+            signature=read.signature,
+            signing_key_id=read.signing_key_id,
+            failure=CertificateFailure.BAD_SIGNATURE,
+            delivered_body_sha256=Sha256Hex(delivered),
+        )
         with ports.units() as unit:
             assert unit.evidence.certificates.add(kept)
             unit.commit()

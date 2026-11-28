@@ -20,9 +20,16 @@ _MUTABLE = ("display_name", "role", "active", "token_version", "password_hash", 
 def user_from_row(row: UserRow) -> User:
     """A stored user."""
     return User(
-        row.user_id, row.email, row.display_name, Role(row.role), row.active, row.token_version,
-        row.password_hash, row.created_at, row.updated_at,
-    )  # fmt: skip
+        row.user_id,
+        row.email,
+        row.display_name,
+        Role(row.role),
+        row.active,
+        row.token_version,
+        row.password_hash,
+        row.created_at,
+        row.updated_at,
+    )
 
 
 def _values(user: User) -> dict[str, object]:

@@ -261,9 +261,13 @@ class RegistryHttpClient:
         """`POST /v1/submissions` with the idempotency key; `before_each` runs before every attempt."""
         headers = {"Idempotency-Key": idempotency_key}
         outbound = OutboundRequest(
-            "POST", SUBMISSIONS, SUBMISSIONS, body=submission_json(submission), headers=headers,
+            "POST",
+            SUBMISSIONS,
+            SUBMISSIONS,
+            body=submission_json(submission),
+            headers=headers,
             before_each=before_each,
-        )  # fmt: skip
+        )
         response = self._caller.send(outbound)
         conflict = response.status_code == CONFLICT
         if conflict and error_code(response) == "KEY_VERSION_MISMATCH":

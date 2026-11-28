@@ -10,6 +10,7 @@ from collections.abc import Callable
 from datetime import datetime
 
 from onepledge_bank_agent.application.login import LoginResult
+from onepledge_bank_agent.application.outbox_results import SyncResult
 from onepledge_bank_agent.application.read_models import (
     CertificateView,
     CheckView,
@@ -26,7 +27,6 @@ from onepledge_bank_agent.application.read_models import (
     TapeView,
     TokenView,
 )
-from onepledge_bank_agent.application.sync_registry_outbox import SyncResult
 from onepledge_bank_agent.domain.alert import Alert
 from onepledge_bank_agent.domain.audit import AuditEntry, render_audit_time
 from onepledge_bank_agent.domain.canonical_json import JsonValue
