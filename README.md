@@ -114,7 +114,7 @@ plan is [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 
 | Layer | State |
 |---|---|
-| 1: bank side and data | Core built and tested; HTTP API and stack tooling in progress |
+| 1: bank side and data | Core and the bank agent's HTTP API built and tested; stack tooling in progress |
 | 2: key holders, registry, ledger verifier | Starting |
 | 3: console, infra, end to end | Starting |
 | Shared contracts | Draft, awaiting Shreyas and Vedant's approval |
@@ -126,14 +126,14 @@ Layer 1 today:
 - `bank_agent/` runs the whole pipeline from the command line: intake, clean, check,
   tokenise, submit, certificate and checkpoint verification, alerts and case updates,
   release, and the integrity report.
+- `bank_agent/` serves the HTTP API of `contracts/bank_agent.yaml` (`onepledge-bank serve`):
+  login and tokens, users, the permission matrix, uploads, the read side with lineage and
+  the audit log, and the actions; the console can be built against it.
 - `contracts/fakes/` runs test doubles of the key holder and registry, so the bank side
   can be exercised end to end before layer 2 exists.
 
 In progress in layer 1:
 
-- The bank agent's HTTP API from `contracts/bank_agent.yaml`, with login, users and the
-  permission matrix. Until it lands, the console can be built against the contract and
-  its examples.
 - The evaluation scorecard, demo runner, stack launcher, Docker Compose for the whole
   stack, and the layer 1 threat model.
 

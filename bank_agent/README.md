@@ -193,7 +193,7 @@ checks this table against that list and against the codes the migrations raise.
 
 ```
 bank_agent/
-  pyproject.toml  README.md  alembic.ini
+  pyproject.toml  README.md  alembic.ini  Dockerfile
   migrations/
     env.py
     versions/
@@ -213,6 +213,7 @@ bank_agent/
       0014_no_delete.py        # no row is deleted; answered requests are frozen
       0015_function_privileges.py  # no function executable by PUBLIC
       0016_collate_c.py         # COLLATE "C" on every text-typed column
+      0017_login_outcome.py     # login_attempts.rate_limited (SPEC_DECISIONS 140)
   src/
     onepledge_bank_agent/
       domain/
@@ -228,8 +229,12 @@ bank_agent/
         raw_evidence  evidence_reconciliation
         stage_digests  replay  # deep verification of every decision (SPEC_DECISIONS 107)
         integrity  integrity_document  # the report and its one JSON and text source
+        users  login_policy  tokens  # users, the login rate limit, what a token carries
+        tape_views        # the counts and stage history of a submission
       application/
-        ports  evidence_ports  registry_ports  runtime  faults  events  error_records
+        ports  evidence_ports  registry_ports  reference_ports  runtime  faults  events  error_records
+        access_ports      # UserRepository, LoginAttemptRepository, PasswordHasher, TokenIssuer
+        read_ports  read_models  # ReadModel, AuditLog and the views the read side returns
         audit_entries  authorisation  section_reads
         ingest_tape  clean_tape  run_local_checks  tokenize_loans
         submit_stage      # the halt rule and the stage of SubmitPledge and ReleaseLoans
@@ -243,13 +248,18 @@ bank_agent/
         record_startup  record_schema_migration  seed_reference
         advance_submission  # the stages, registered in order
         run_pipeline_worker
+        login  users      # Login, AuthenticateRequest, ListUsers, CreateUser, UpdateUser
+        read_records  read_sensitive  # the read use cases; lineage and audit log reads are audited
       infrastructure/
-        settings  setting_reader  logging  request_context  operator_errors
+        settings  serve_settings  setting_reader  logging  request_context  operator_errors
         audit             # the hash chained writer
         clock  ids  stop_signal  encodings  binding  bounded_json  seed_reference_file
         crypto/
           blinder         # the only oprf importer
           signatures      # Ed25519
+        security/
+          password_hasher # Argon2id
+          token_issuer    # PyJWT, HS256
         db/
           engines  session  connection_settings  provisioning  migrations  locks
           errors  failures  refusals  readable  probe
@@ -262,19 +272,29 @@ bank_agent/
           repositories/   # one repository per port
             tapes  raw_rows  items  checks  loans  tokens  requests  alerts  facilities
             certificates  checkpoints  quarantine  integrity_runs  evidence_stores
-            audit_log  outbox_ledger  history  stage_rows  mapping
+            audit_log  outbox_ledger  history  stage_rows  mapping  users
+            reads  reads_tapes  reads_loans  reads_records  read_rows  # the read model
         http/
           base            # timeouts and retries
           answers  classification  clients
           outside_records  key_holder_client  registry_client  registry_wire
       interface/
         composition       # the one composition root
+        services          # the use cases the API and the read commands call
+        http/
+          app             # the app factory
+          middleware  handlers  errors  # request id, security headers, records, the envelope
+          dependencies    # authentication and AccessPolicy (SPEC_DECISIONS 66 steps 2 and 3)
+          routing  query  bodies  models  uploads  documents
+          routes/         # one router per tag of bank_agent.yaml
+            auth  facilities  tapes  loans  alerts  certificates  integrity  audit  users  health
         cli/
-          main  parser  commands  registry_commands  output  startup
+          main  parser  commands  registry_commands  output  startup  signals
+          api_parsers  api_commands  serve  user_commands  read_commands  loan_commands  pages
   tests/
     unit/  integration/  contract/
     ports/                # one behavioural class per repository port, memory and PostgreSQL
-    bank_testkit/         # fixtures, in-process doubles, three banks, the cleaning oracle
+    bank_testkit/         # fixtures, in-process doubles, three banks, the cleaning oracle, the API
       memory/             # the in-memory ports and scripted dependency fakes
 ```
 
@@ -290,10 +310,23 @@ onepledge-bank db migrate                 alembic upgrade head as the owner role
 onepledge-bank db status                  current and latest schema revision, read as the app role
 onepledge-bank seed-reference --data-dir DIR
                                           upsert this bank's lenders and facilities from DIR/reference.json
+onepledge-bank users create --email E --name N --role R --password-env VAR
+                                          add an active user; the password is read from the variable VAR
+onepledge-bank users list                 every user, never a password hash
+onepledge-bank serve                      the HTTP API of contracts/bank_agent.yaml, with the pipeline
+                                          worker in a thread; SIGTERM or SIGINT stops it, exit 0
 onepledge-bank worker [--once]            advance submissions through the five stages and sync the registry
                                           outbox every OUTBOX_POLL_SECONDS; --once stops when nothing is
                                           runnable, otherwise SIGTERM or SIGINT
 onepledge-bank registry sync              pull and process the pending registry messages now
+onepledge-bank tapes list                 every submission, newest first, with its counts
+onepledge-bank tapes show ID [--items] [--rejected-only]
+                                          one submission; --items adds every row's outcome
+onepledge-bank loans show LOAN_ID         one loan with its values
+onepledge-bank lineage show LOAN_ID       everything the loan's state rests on (SPEC 17.3), audited
+onepledge-bank alerts list                every alert, newest first
+onepledge-bank audit show [--after-seq N] [--limit N] [--action A]
+                                          audit entries in seq order, audited
 onepledge-bank integrity report           the live integrity report (SPEC 15.5)
 onepledge-bank integrity verify           deep verification (SPEC 15.6): stored, audited and printed
 ```
@@ -333,6 +366,32 @@ error, and a flag takes no value.
 - `worker` without `--once` runs until stopped and prints no result, so `--json`
   without `--once` is a usage error. The worker refuses a schema that is not at the
   latest revision.
+- `serve` prints no result either, so `serve --json` is a usage error. It starts through
+  its own named checks, in order: `settings` (every variable it needs, each with its own
+  sentence; `JWT_SECRET` of at least 32 bytes, "Configuration error: JWT_SECRET must be at
+  least 32 bytes long."), `bind address` (the probe of SPEC_DECISIONS 73, before anything is
+  opened), then the database checks of every runtime command below. It writes the startup
+  audit, starts the pipeline worker in a daemon thread unless `PIPELINE_WORKER_ENABLED` is
+  false, and runs uvicorn with one worker, uvicorn's own access log off, no `Server` header
+  and every log line on stdout. SIGTERM or SIGINT stops uvicorn gracefully (requests in
+  flight finish), then the worker after its current unit (SPEC_DECISIONS 51); the command
+  exits 0.
+- `users create` reads the password from the variable `--password-env` names (12 to 256
+  characters, by the rules of every setting), stores only its Argon2id hash and is audited
+  as `USER_CREATED` with the field names and `via` cli. A taken email is `USER_EMAIL_TAKEN`
+  (case does not matter); a password, email or name the rules refuse is one sentence that
+  names the argument, never the value. `users list` prints every user, never a hash.
+- The read commands (`tapes`, `loans`, `lineage`, `alerts`, `audit show`) call the use cases
+  of the API as the app role, after the guarded startup checks. They print a title line,
+  column headers, aligned columns, a count and a closing line, or name and value pairs;
+  hashes are 12 characters and `...` unless `--full`; `--json` prints the API's own
+  documents with `"ok": true`. Only `loans show` and `lineage show` print a loan's values
+  (the bank's own data on its own terminal). `lineage show` is audited as `LINEAGE_VIEWED`
+  and `audit show` as `AUDIT_LOG_VIEWED`, each with the system actor and `via` cli, as the
+  API audits the same reads. Ids are canonical UUIDs, `--after-seq` and `--limit` follow the
+  one integer rule (`--limit` 1 to 200, default 50) and `--action` is an upper case action;
+  a refused value is a usage error that never repeats it. An unknown id is `NOT_FOUND`,
+  exit 1. `tapes show --rejected-only` needs `--items`.
 - Every runtime command starts through named checks (SPEC_DECISIONS 104,
   `interface/cli/startup.py`): settings, database reachable, database encoding, session
   parameters, schema at head and role inspection (`integrity report`: the tables only, so it
@@ -408,6 +467,58 @@ error, and a flag takes no value.
   applied revision; third party log records below WARNING are dropped (SPEC_DECISIONS
   43.6).
 
+## HTTP API
+
+`onepledge-bank serve` serves `contracts/bank_agent.yaml` exactly: its 28 operations, under
+`/v1` except `/healthz` and `/readyz`, one router module per tag (`interface/http/routes/`),
+registered on the app's own router so `app.routes` lists every operation with its
+`operationId`, its status codes and its tag; `tests/contract/test_bank_agent_routes.py`
+compares them, and `AccessPolicy` against `x-roles`, with the YAML. Slash redirection is
+off, so a trailing slash is an unknown route (404) and no answer is ever a redirect. The
+generated documents (`/docs`, `/openapi.json`) exist only with `EXPOSE_API_DOCS=true`.
+
+Every request is handled in the order of SPEC_DECISIONS 66: route and method (404
+`NOT_FOUND`, or 405 `METHOD_NOT_ALLOWED` with `Allow` naming every method of the path);
+authentication (the one `Authorization: Bearer` header; any failure, a repeated header
+included, is 401 `UNAUTHENTICATED` with `WWW-Authenticate: Bearer`); authorisation through
+`AccessPolicy` for the route's row of SPEC 18.2 (403 `FORBIDDEN`, audited as
+`ACCESS_DENIED` with the method, route template and `operationId`); then the body size
+(64 KiB for JSON, 413 `VALIDATION_ERROR`; the upload limits of SPEC 10.1 while it streams,
+413 `TAPE_TOO_LARGE`), the content type, JSON well-formedness (`body` `INVALID_JSON`),
+unknown keys and parameters (`body` `UNKNOWN_FIELD`, `query` `UNKNOWN_PARAMETER`, never
+named) and the fields. A route that branches on role checks again in its use case: a
+RELEASE upload (`IngestTape`) and `SUBMIT_POSITION` (`ReviewAlert`). Login and the two
+health routes need no token; `/healthz` and `/readyz` ignore their query string, and
+`/readyz` is 503 `NOT_READY` unless the database answers at the latest revision.
+
+Tokens are HS256 JWTs signed with `JWT_SECRET`: `iss` `onepledge-bank-agent`, `aud` the bank
+code, `sub`, `role`, `tv` (the user's token version), `iat`, `nbf`, `exp` (`iat` plus
+`ACCESS_TOKEN_TTL_SECONDS`) and `jti`, all required; the algorithm list is exactly
+`["HS256"]` and the times are checked against the bank's clock with 5 seconds of leeway;
+the user must still be active with the same role and token version, so a change of role,
+active flag or password revokes every token of that user. Login trims and lower cases the
+email, answers an unknown email, a wrong password and an inactive user with the same 401
+`INVALID_CREDENTIALS`, checks the rate limit before the password (failures of the email
+since the later of the window start and its last success, and failures of the client
+address in the window; a refused attempt is recorded but not counted, SPEC_DECISIONS
+140) and answers 429 `LOGIN_RATE_LIMITED` with `Retry-After`. Every attempt is one
+`login_attempts` row and one audit entry with the email's SHA-256.
+
+Every answer carries `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and
+`X-Request-ID` (the caller's when it is one canonical UUID, otherwise a new one; a
+repeated one is 422 `DUPLICATE`). Every error is the `ErrorResponse` envelope with the
+fixed sentence of its code (`domain/errors.py`), the request id and, for validation, details
+that name a field and an issue code only: nothing the caller sent is ever repeated. A
+repeated `Content-Type`, `Content-Length` or `Idempotency-Key` is 422 `DUPLICATE`
+(SPEC_DECISIONS 112.8). A dependency that cannot be reached is 503
+`DEPENDENCY_UNAVAILABLE` and one that refused is 502 `DEPENDENCY_REJECTED`; the halt rule is
+409 `REGISTRY_INTEGRITY_BROKEN`; anything unexpected is 500 `INTERNAL_ERROR`. The service
+writes its own access record per request (`http_request`: method, route template, status,
+duration, user id, role) and one failure record per answer of status 500 or above with
+`error_code`, `http_status`, `request_id` and `exception_type` (frames only for a 500). A
+client that hangs up before its request is complete is one `client_disconnected` info
+record and nothing else. `CORS_ALLOWED_ORIGINS` adds CORS headers for those origins only.
+
 ## Pipeline
 
 | Stage | Use case | Does |
@@ -445,7 +556,7 @@ every id and base64 value must be spelled canonically (SPEC_DECISIONS 75), in an
 the shared services too. A quarantined CHECKPOINT activates the halt rule;
 `VerifyCheckpoint` applies SPEC 15.3 and stores every checkpoint with its verdict;
 `ReviewAlert`, `ResubmitLoan`, `CreateReleaseInstruction` and `RetryTape` are the
-actions of SPEC 13.8, 14.5 and 14.6 (their HTTP routes come with WP4);
+actions of SPEC 13.8, 14.5 and 14.6, served by their HTTP routes;
 `RunDeepVerification` and `GetIntegrityReport` are SPEC 15.5 and 15.6.
 
 `AdvanceSubmission` dispatches to the next registered stage. Tapes of one facility run
@@ -483,16 +594,16 @@ records and the worker output carry the same keys. Every failure code except
 
 | Variable | Used by | Meaning |
 |---|---|---|
-| `BANK_CODE` | `seed-reference`, `worker`, `registry sync`, `integrity report`, `integrity verify` | Any code of 3 to 12 upper case letters, for example the demo banks `HARBOR`, `NORTHGATE` and `CALDER`. Required by every runtime command (SPEC_DECISIONS 93, item 11); `seed-reference` with a code that has no facility in `reference.json` says so. |
-| `BANK_NAME` | `worker`, `registry sync`, `integrity report`, `integrity verify` | The bank's display name, 1 to 100 printable ASCII characters. Required by every runtime command. |
-| `DATABASE_URL` | `db provision`, `db status`, `worker`, `registry sync`, `integrity report`, `integrity verify` | `postgresql://{db}_app:PASSWORD@HOST:PORT/{db}`, the app role. |
-| `MIGRATION_DATABASE_URL` | `db provision`, `db migrate`, `seed-reference` | `postgresql://{db}_owner:PASSWORD@HOST:PORT/{db}`, the owner role. Never read by the worker. |
+| `BANK_CODE` | `seed-reference`, `serve`, `worker`, `users`, the read commands, `registry sync`, `integrity report`, `integrity verify` | Any code of 3 to 12 upper case letters, for example the demo banks `HARBOR`, `NORTHGATE` and `CALDER`. Required by every runtime command (SPEC_DECISIONS 93, item 11); `seed-reference` with a code that has no facility in `reference.json` says so. |
+| `BANK_NAME` | `serve`, `worker`, `users`, the read commands, `registry sync`, `integrity report`, `integrity verify` | The bank's display name, 1 to 100 printable ASCII characters. Required by every runtime command. |
+| `DATABASE_URL` | `db provision`, `db status`, `serve`, `worker`, `users`, the read commands, `registry sync`, `integrity report`, `integrity verify` | `postgresql://{db}_app:PASSWORD@HOST:PORT/{db}`, the app role. |
+| `MIGRATION_DATABASE_URL` | `db provision`, `db migrate`, `seed-reference` | `postgresql://{db}_owner:PASSWORD@HOST:PORT/{db}`, the owner role. Never read by `serve`, the worker or the read commands. |
 | `DB_APP_ROLE` | `db migrate` | The role that receives the grants: exactly `{db}_app` of the database of `MIGRATION_DATABASE_URL`, never its owner (SPEC_DECISIONS 103). |
 | `PG_ADMIN_URL` | `db provision` | Superuser URL. Provisioning only. |
-| `OUTSIDE_RECORDS_URL`, `OUTSIDE_RECORDS_API_KEY` | `worker` | The outside records service and this bank's key. |
-| `REGISTRY_URL`, `REGISTRY_API_KEY`, `REGISTRY_MEMBER_ID` | `worker`, `registry sync`, `integrity verify` | The registry, this bank's key and its member id. |
-| `REGISTRY_PUBLIC_KEYS` | `worker`, `registry sync`, `integrity verify` | JSON object of signing key id to base64 Ed25519 public key: the only trust anchors (SPEC 15.1). The published test vector key is refused. |
-| `KEY_HOLDER_1_URL`, `KEY_HOLDER_1_API_KEY`, `KEY_HOLDER_2_URL`, `KEY_HOLDER_2_API_KEY` | `worker` | The two key holders and this bank's keys. |
+| `OUTSIDE_RECORDS_URL`, `OUTSIDE_RECORDS_API_KEY` | `serve`, `worker` | The outside records service and this bank's key. |
+| `REGISTRY_URL`, `REGISTRY_API_KEY`, `REGISTRY_MEMBER_ID` | `serve`, `worker`, `registry sync`, `integrity verify` | The registry, this bank's key and its member id. |
+| `REGISTRY_PUBLIC_KEYS` | `serve`, `worker`, `registry sync`, `integrity verify` | JSON object of signing key id to base64 Ed25519 public key: the only trust anchors (SPEC 15.1). The published test vector key is refused. |
+| `KEY_HOLDER_1_URL`, `KEY_HOLDER_1_API_KEY`, `KEY_HOLDER_2_URL`, `KEY_HOLDER_2_API_KEY` | `serve`, `worker` | The two key holders and this bank's keys. |
 | `HALT_ON_REGISTRY_INTEGRITY_FAILURE` | `worker` | Default true (SPEC 15.4). False is audited as `HALT_RULE_DISABLED` at every start. |
 | `OUTBOX_POLL_SECONDS` | `worker` | Default 2. |
 | `OUTBOX_BLIND_HALT_SECONDS` | `worker`, `registry sync`, `integrity report`, `integrity verify` | Default 300 (0.001 to 3,600): a bank whose last complete outbox sync is older is blind, the fourth condition of the halt rule (SPEC_DECISIONS 101). |
@@ -506,15 +617,22 @@ records and the worker output carry the same keys. Every failure code except
 | `HTTP_TOTAL_TIMEOUT_SECONDS` | `worker`, `registry sync`, `integrity verify` | Default 30: the most one call may take, so a body that trickles in is abandoned (SPEC_DECISIONS 102). |
 | `HTTP_MAX_RESPONSE_BYTES` | `worker`, `registry sync`, `integrity verify` | Default 4,194,304 (65,536 to 67,108,864): a larger answer is refused before or while it is read, as `MALFORMED_RESPONSE`; the bank asks for and accepts only `identity` encoding. |
 | `TITLE_PENDING_WINDOW_DAYS`, `FIRST_PAYMENT_GRACE_DAYS`, `PAYMENT_WINDOW_DAYS`, `CONTRACT_DATE_TOLERANCE_DAYS` | `worker` | Check windows of SPEC 11; defaults 30, 45, 90, 3. |
+| `BIND_HOST`, `PORT` | `serve` | The address and port to listen on. `BIND_HOST` defaults to `127.0.0.1`; `PORT` has no default. |
+| `JWT_SECRET` | `serve` | The signing secret of this bank's access tokens, at least 32 bytes of UTF-8 (SPEC 16.2); refused when it equals another key or a published test vector. Never logged or shown. |
+| `ACCESS_TOKEN_TTL_SECONDS` | `serve` | Default 900 (60 to 86,400). |
+| `LOGIN_MAX_FAILURES_PER_EMAIL`, `LOGIN_MAX_FAILURES_PER_ADDRESS`, `LOGIN_WINDOW_SECONDS` | `serve` | Defaults 5, 20 and 900 (SPEC 16.2). |
+| `CORS_ALLOWED_ORIGINS` | `serve` | Comma separated origins (scheme, host and port only) for the console; empty means no CORS headers. |
+| `EXPOSE_API_DOCS` | `serve` | Default false: `/docs` and `/openapi.json` are 404. |
+| `PIPELINE_WORKER_ENABLED` | `serve` | Default true: run the pipeline worker in a thread inside `serve`. |
 
-`BIND_HOST` (default `127.0.0.1`) and `PORT` are read only by `serve`, the HTTP API of
-WP4 (SPEC_DECISIONS 73): no other command parses them, so a wrong value cannot stop a
-worker or a one-shot command. `BIND_HOST` is an IPv4 or IPv6 literal, or the wildcard
+`BIND_HOST` (default `127.0.0.1`), `PORT`, `JWT_SECRET` and the API tunables are read only by
+`serve` (`infrastructure/serve_settings.py`, SPEC_DECISIONS 73): no other command parses them,
+so a wrong value cannot stop a worker or a one-shot command. `BIND_HOST` is an IPv4 or IPv6 literal, or the wildcard
 `0.0.0.0` or `::`; a name such as `localhost` is refused with "Configuration error:
 BIND_HOST must be an IPv4 or IPv6 address; set it to 127.0.0.1 or 0.0.0.0.", the sentence
 of the other services. The loader checks the format (`ServeSettings`). The probe of
 SPEC_DECISIONS 73 is `ServeSettings.check_binding()` (`infrastructure/binding.py`), which
-`serve` (WP4) calls before it opens anything: it binds a socket of the literal's family to
+`serve` calls before it opens anything: it binds a socket of the literal's family to
 `(BIND_HOST, 0)` and then to `(BIND_HOST, PORT)`, every socket call guarded, and refuses
 with the sentences of outside records and the doubles, word for word: "BIND_HOST is an
 IPv6 address and this machine has no IPv6. Set BIND_HOST to 127.0.0.1 or 0.0.0.0.",
@@ -525,7 +643,7 @@ Every value is trimmed of ASCII space, tab, CR and LF at both ends; a value that
 holds a control character or whitespace other than the ASCII space names its variable,
 secrets included. A database URL must be `postgresql://USER:PASSWORD@HOST:PORT/DATABASE`
 (the superuser URL may omit the database), checked where it is read. `PORT` has no
-default (SPEC_DECISIONS 12); it is used by the HTTP API of WP4. Role names
+default (SPEC_DECISIONS 12). Role names
 are derived from the two database URLs (SPEC_DECISIONS 17): the roles must be named
 `{db}_owner` and `{db}_app`. Database URLs and keys are held as secrets and never appear
 in a settings repr, a log line or an error message.
@@ -566,13 +684,31 @@ psql "$OWNER_URL" -c "DELETE FROM audit_log"         # ERROR: table audit_log is
 ```
 
 With outside records, the registry double and the two key holder doubles running (their
-READMEs) and the variables above set, `onepledge-bank worker --once` advances every
-uploaded tape to COMPLETED, then `onepledge-bank integrity verify` shows what the bank
-verified. Uploads arrive through the HTTP API of WP4; the tests upload through
-`IngestTape`. Users are created by WP4 too, with a `USER_CREATED` audit entry; a user row
-inserted by hand has none, so deep verification lists it under `evidence` as
-`STATE_MISMATCH` in `users` (SPEC_DECISIONS 107). The test kit's `insert_user` writes the
-row and its entry together, as WP4 will.
+READMEs) and the variables above set (plus the URLs, keys, member id and public keys of
+those services), a user, the token secret and a port are all `serve` needs:
+
+```
+export JWT_SECRET=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
+read -rs DEMO_USER_PASSWORD && export DEMO_USER_PASSWORD   # 12 to 256 characters
+onepledge-bank users create --email officer@harbor.example --name "Olive Officer" \
+  --role CREDIT_OFFICER --password-env DEMO_USER_PASSWORD
+PORT=8101 onepledge-bank serve &
+SERVE_PID=$!
+TOKEN=$(curl -s localhost:8101/v1/auth/login -H 'Content-Type: application/json' \
+  -d "{\"email\": \"officer@harbor.example\", \"password\": \"$DEMO_USER_PASSWORD\"}" \
+  | python3 -c "import json, sys; print(json.load(sys.stdin)['access_token'])")
+curl -s localhost:8101/v1/facilities -H "Authorization: Bearer $TOKEN"
+curl -s localhost:8101/v1/tapes -H "Authorization: Bearer $TOKEN" -F facility_id=FACILITY_ID \
+  -F kind=BACK_BOOK -F as_of_date=2026-09-30 -F file=@var/data/full-20261117/tapes/HARBOR/S01_HARBOR-SUMMIT_BACK_BOOK.csv
+onepledge-bank tapes list
+kill $SERVE_PID
+```
+
+The worker thread of `serve` advances the upload to COMPLETED (or `onepledge-bank worker
+--once` does, with `PIPELINE_WORKER_ENABLED=false`); `onepledge-bank integrity verify` then
+shows what the bank verified. A user row inserted by hand, without its `USER_CREATED` entry,
+is listed by deep verification under `evidence` as `STATE_MISMATCH` in `users`
+(SPEC_DECISIONS 107); the test kit's `insert_user` writes the row and its entry together.
 
 ## Tests
 
@@ -643,10 +779,32 @@ clients, with one member per bank. Nothing mocks the cryptography or the registr
   `test_alert_cases.py`, `test_registry_flow.py`, `test_registry_cli.py`; and the log
   canary over the whole pipeline, which also scans every body the registry and key
   holders received, every audit detail and every alert text.
+- `unit/` (WP4): `Login` and `AuthenticateRequest` on an injected clock, user
+  administration, every read use case (the audited lineage and audit log reads
+  included), and the HTTP rules without a server (query parameters, every request
+  model's issue codes, the streaming upload reader in any chunking, the status and code
+  of each business error).
+- `integration/` (WP4), through the app `serve` builds (`bank_testkit/api.py`), over
+  PostgreSQL, outside records and the doubles, with users signed in through
+  `POST /v1/auth/login`: `test_api_permission_matrix.py` (every cell of SPEC 18.2, written
+  out from the SPEC table, each refusal one `ACCESS_DENIED` entry, every protected row 401
+  without a token); `test_api_tokens.py` (claims, expiry and leeway on an injected clock,
+  changed signature, `alg: none`, tampered and missing claims, another secret, bank or
+  algorithm, revocation); `test_api_login.py` (uniform 401, both rate limits, what is
+  recorded, Argon2id parameters); `test_api_uploads.py` (every refusal of SPEC 10.1 and
+  the files of SPEC 21.5); `test_api_canary.py` (a canary in every field, parameter, path
+  id and header is never repeated); `test_api_protocol.py` (404 and 405, request ids,
+  security headers, repeated headers, validation order, body limit, documents and CORS,
+  the 500 record, 503, a client that hangs up); `test_api_flow.py` (S01 to COMPLETED,
+  then a live answer of every operation of the contract validated against its schema);
+  `test_api_cli.py` (the new commands as child processes in text and `--json` form,
+  `serve` stopped by SIGTERM).
 - `contract/`: the committed 20 loan example against its expected file; every request
   of the outside records, key holder and registry clients against their YAML; the
   tokenisation and signature vectors; `AccessPolicy` against the `x-roles` of
-  `bank_agent.yaml`; error codes and enumerations against the YAML.
+  `bank_agent.yaml`; error codes and enumerations against the YAML; the app's routes,
+  methods, `operationId`s, status codes and tags against the YAML, and every request
+  example against the strict request models (`test_bank_agent_routes.py`).
 
 ## Additions to SPEC 12.1
 
@@ -697,9 +855,13 @@ action and object type checks.
 | registry_requests, registry_request_items | `registry_requests_guard`, `registry_request_items_guard`, migration 0014 (`OP007`): identities immutable; attempts and send times change until the answer; the answer (the result) is set once, in the update that sets `response_status` (`result`); then the row never changes | What the registry answered cannot be rewritten by the app role, nor by the owner without disabling a trigger, which the controls show. The columns are classified in `guard_columns.py`. |
 | alerts | `ck_alerts_status_case_status`, migration 0010 (SPEC_DECISIONS 86): NEW and REVIEWING only with an OPEN case, CLEARED only with `CLEARED_DATA_ERROR` or `CLEARED_LATE_RELEASE`, ESCALATED only with CONFIRMED | Only the registry's case outcome closes an alert; no statement can store one without the other. |
 | loans, tape_submissions, alerts | insert guards `loans_insert_guard`, `tape_submissions_insert_guard`; `alerts_guard` on insert and update, migration 0005 (SPEC_DECISIONS 46, 47) | Creation in the one state SPEC allows, and the tape and alert machines as the only path. |
+| login_attempts | `rate_limited boolean NOT NULL DEFAULT false` with `ck_login_attempts_outcome`: `NOT (succeeded AND rate_limited)`, migration 0017 (SPEC_DECISIONS 140) | SPEC 16.2 records every attempt but counts failures; an attempt refused by the limit is recorded as such, so it can be told from a wrong password and is not counted again. |
 | audit_log | `ck_audit_log_seq`: `>= 1`; `ck_audit_log_actor_user`: `(actor_type = 'USER') = (actor_user_id IS NOT NULL)`; `ck_audit_log_request_id`: at most 64 characters; value lists on `action` and `object_type` | The chain starts at 1; a user entry names its user and a system entry names none; request ids are bounded; actions and object types are those of SPEC 17.2 and SPEC_DECISIONS 30. |
 
 ## Decisions recorded here
+
+The readings WP4 had to make where the frozen texts left a choice are SPEC_DECISIONS 140 to
+151 (`docs/layer1/SPEC_DECISIONS.md`), each marked as resolving an ambiguity.
 
 - `registry_requests.attempts` counts every POST, including the client's own two
   retries: the count is written in its own transaction before each attempt leaves

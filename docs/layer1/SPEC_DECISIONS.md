@@ -1981,3 +1981,82 @@ Review rounds 2 to 8 kept adding requirements: every reviewer probe outside a wr
 2. A review grades its package's owned and contributed criteria by the procedures written in `RUBRIC.md`, with the reading changes already recorded in decisions 1 to 138.
 3. A reviewer's finding outside a written procedure fails a criterion only when it violates explicit text in `BUILD_PLAN.md`, `SPEC.md` or decisions 1 to 138 (grading rule 8 is read that narrowly). Any other finding is recorded in `docs/layer1/KNOWN_LIMITATIONS.md` with a severity (high, medium, low), a reproduction and the reason it is not fixed now. A high finding there is raised with Nayan, who decides whether it becomes work.
 4. Release is still the WP5 review passing all 70 criteria on one commit from a fresh clone.
+
+## Round 10: readings made while building WP4
+
+Each decision below resolves an ambiguity or a contradiction in the frozen text (decision 139.1) that the WP4 implementer met while building the HTTP API and the commands. None adds a requirement; each picks the reading that fits the frozen text best and says why. They are proposals for review like every implementer reading; nothing in `contracts/` changes.
+
+## 140. A login refused by the rate limit is recorded but not counted (resolves an ambiguity)
+
+**Ambiguity.** SPEC 16.2 makes every attempt one `login_attempts` row and counts "failed attempts" against the limit. The table of SPEC 12.1 has only `succeeded`, so a refused attempt would be stored as a failure and counted, and each refused try would push the wait further out: a person who keeps trying would never be let in, which is not what "seconds until the oldest counted failure leaves the window" describes.
+
+**Decision.** Migration 0017 adds `login_attempts.rate_limited boolean NOT NULL DEFAULT false` with `ck_login_attempts_outcome`: `NOT (succeeded AND rate_limited)`. A refused attempt is one row with `rate_limited` true and one `LOGIN_RATE_LIMITED` entry; only rows with neither flag are failures. `Retry-After` is the seconds until the oldest counted failure leaves the window (at least 1). The schema manifest is regenerated for the column and the check.
+
+## 141. An administrator's own role change is a 403 (resolves an ambiguity)
+
+**Ambiguity.** SPEC 18.2 says an ADMIN "cannot change their own role" but names no status or code for it; 409 `LAST_ADMIN` is named only for the last active administrator.
+
+**Decision.** It is 403 `FORBIDDEN`, audited as `ACCESS_DENIED` for `PATCH /v1/users/{user_id}` exactly as a role the matrix refuses: the rule is about who may do what, which is what 403 means in SPEC 18.3, and `LAST_ADMIN` keeps its single meaning. Asking for the role one already has is no change and is allowed. Nothing is written but the denial.
+
+## 142. A stored row that cannot be read back is left out of a list (resolves an ambiguity)
+
+**Ambiguity.** Decision 100 makes every reader able to read back what is stored and reports a row forced past those bounds by a superuser as an `UNREADABLE` evidence problem; it does not say what a list page does with such a row.
+
+**Decision.** A list leaves the row out of its page and writes one warning record `unreadable_row_skipped` with the table and the count (no value); `total` still counts it. A single read of such a row answers 404. Deep verification reports it, as decision 100 says. A page never fails because of one row.
+
+## 143. A 401 on an API call is logged, not audited (resolves an ambiguity)
+
+**Ambiguity.** SPEC 17.1 audits "every denied or failed access attempt", but the actions of SPEC 17.2 name only `ACCESS_DENIED` ("a 403") and the login actions; no action exists for a call without a valid token.
+
+**Decision.** A failed login is audited (`LOGIN_FAILED`, `LOGIN_RATE_LIMITED`) and a 403 is audited (`ACCESS_DENIED`); a 401 on any other route writes one warning record `request_unauthenticated` with the method and the route template, and the access record with status 401. No audit action is invented (decision 139.1).
+
+## 144. Two measures of the settings and the login record (resolves an ambiguity)
+
+**Ambiguity.** SPEC 16.2 says `JWT_SECRET` is "at least 32 bytes" of a value read as text; `login_attempts.client_addr` is `inet NOT NULL`, and a client address may be unknown (a test client, a proxy that gives none).
+
+**Decision.** The 32 bytes are counted on the UTF-8 encoding of the trimmed value, which is what HS256 signs with; a shorter one stops `serve` with "Configuration error: JWT_SECRET must be at least 32 bytes long." An unknown or unparsable client address is recorded as `0.0.0.0`, so all such attempts share one address limit rather than escape it.
+
+## 145. A requested registry sync that took in only part of the outbox answers 200 (resolves an ambiguity)
+
+**Ambiguity.** `POST /v1/registry/sync` answers `SyncResult` (five counts) or an error. Decision 101 distinguishes a complete sync from an incomplete one, which the CLI reports as `OUTBOX_SYNC_INCOMPLETE`, a code the contract does not have.
+
+**Decision.** A registry that could not be read is the dependency's error (503 `DEPENDENCY_UNAVAILABLE` or 502 `DEPENDENCY_REJECTED`, nothing changed). Any other sync answers 200 with the counts of what it processed, complete or not; the integrity report shows what is still waiting and since when the bank is blind. A sync skipped because another one held the outbox lock for two minutes answers 200 with zero counts.
+
+## 146. A created or changed user is returned with its stored values (resolves a contradiction)
+
+**Contradiction.** SPEC 21.5 says "a canary string sent in every field of every body must not appear in any response", while the contract answers `POST /v1/users` and `PATCH /v1/users/{user_id}` with `User`, whose required `display_name` (and `email`) are the values the administrator just stored.
+
+**Decision.** The rule binds every refusal: no error status line, header or body ever contains a submitted value, which is what SPEC 21.5 tests ("validation errors never echo input"). A successful create or update returns the resource as the contract defines it, its display name and email included. The canary test makes a second field invalid where the canary alone would be a valid name or password, and checks every refusal.
+
+## 147. One certificate by id is its verified row, else its latest (resolves an ambiguity)
+
+**Ambiguity.** Decision 61 keeps a failed certificate row beside the verified one a retry stores, so one `certificate_id` can have several rows; `GET /v1/certificates/{certificate_id}` returns one `CertificateDetail`.
+
+**Decision.** It returns the verified row when there is one, otherwise the most recently received row (ties by row id). The list returns every row, so a failure stays visible.
+
+## 148. Which registry request a lineage step shows (resolves an ambiguity)
+
+**Ambiguity.** A lineage step names one `registry_request`, but a loan of one tape can be carried by more than one request: the tape's request and a resubmission, or a request planned again after an answer was lost.
+
+**Decision.** A resubmission (origin `RESUBMIT`) before the tape's request, then a request not yet sent before a sent one, then the latest sent, ties by request id: the request whose answer the loan's state now rests on. Each step still carries the request id, so every other request can be looked up.
+
+## 149. How the audited reads are taken and recorded (resolves an ambiguity)
+
+**Ambiguity.** SPEC 17.1 writes an entry "in the same transaction as the change it records", but a read changes nothing; SPEC 17.1 also forbids "free text typed by a user" in `detail`, and the audit log filters are such text.
+
+**Decision.** Each read runs in one `REPEATABLE READ, READ ONLY` transaction, so a page, its total and a lineage are one snapshot; `LINEAGE_VIEWED` and `AUDIT_LOG_VIEWED` are then written in their own transaction, as an attempt that changes nothing is. `AUDIT_LOG_VIEWED` records `after_seq`, `limit`, `offset`, the number of entries returned and the names of the other filters given, never their values. From the command line both carry `{"via": "cli"}` and the system actor (SPEC 19).
+
+## 150. Which upload refusals are audited (resolves an ambiguity)
+
+**Ambiguity.** SPEC 10.1 step 2 audits `TAPE_UPLOAD_REJECTED` for "any failure" of whole file validation, and checks the size "on `Content-Length` and again while reading", before the form has been read; a request whose form is not the four fields never reaches intake.
+
+**Decision.** Every refusal of intake is audited with its code: the size (on `Content-Length` or while streaming, with the kind and the SHA-256 of the whole file part when they were read before the cut), each whole file rule, `as_of_date` outside 2000-01-01 to today, an unknown facility, a duplicate, and a RELEASE upload by a role that may not make one (`ACCESS_DENIED`). A form that is not one well formed form of `facility_id`, `kind`, `as_of_date` and `file` (a field missing, unknown, repeated, or a kind, id or date that is not one) is 422 `VALIDATION_ERROR` like any malformed request, not audited, since no intake began.
+
+## 151. Smaller readings of the API and the commands (each resolves an ambiguity)
+
+1. A JSON body above 64 KiB is 413 `VALIDATION_ERROR` (SPEC 18.3) with the detail `body` `TOO_LONG`, refused on `Content-Length` before reading or as soon as the stream passes the limit.
+2. `/healthz` answers `Health` with the bank code whenever the process serves; `/readyz` answers it only when the database answers at the head revision, else 503 `NOT_READY`.
+3. A 401 `INVALID_CREDENTIALS` of the login carries no `WWW-Authenticate` header; every 401 `UNAUTHENTICATED` does (SPEC 16.2).
+4. The access record names the status `http_status`, the key the failure records of decision 66 use.
+5. `users create` and `users list` run with the runtime settings as the app role (SPEC 19 names no scope; the API's user administration runs as the app role too); creation is audited with the system actor and `{"via": "cli"}`.
+6. `tapes list`, `alerts list` and `users list` show every row, read 200 at a time; `audit show --limit` defaults to 50 and allows 1 to 200 like the API, and `--after-seq` is the paging of that command. `tapes show --rejected-only` without `--items` is a usage error.
