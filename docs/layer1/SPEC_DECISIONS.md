@@ -2074,3 +2074,41 @@ Each decision below fixes a defect in the tooling or resolves an ambiguity or a 
 **Tests.** In both packages: a child process with a private `TMPDIR` that imports only `oprf` leaves exactly one file there (the defect is reproduced), one that loads the package's `oprf` module leaves none and still evaluates; the named copy is removed once; a file outside the temporary directory, a file of another name or length, a symbolic link and a directory are left alone.
 
 **Affects.** KNOWN_LIMITATIONS 11 is closed. No contract or rubric change.
+
+## 153. A variable set in the environment takes precedence over `.env` (resolves an ambiguity)
+
+**Ambiguity.** SPEC 3.2 makes `.env` the source of every variable the harness uses, and the reviewer setup and the end to end test of SPEC 21.7 (a unique database prefix, free ports) need to vary single values without editing the file. SPEC does not say which wins when a variable is both in `.env` and in the process environment.
+
+**Decision.** `onepledge-eval` reads `.env` from its working directory and then lets a variable of the same name in its own environment take precedence, as Docker Compose does with its interpolation. `set -a; . ./.env; set +a` therefore gives the same values as the file. The rule applies only to the harness's own reading; every child process still gets exactly the variables of SPEC 3.3, built from the merged values, plus the variables any program needs to run (`PATH`, `HOME`, the locale, `TMPDIR`, `VIRTUAL_ENV`). `settings.py` of the evaluation package is the one module that reads the process environment.
+
+**Affects.** `evaluation/src/onepledge_evaluation/runtime/env_file.py`. The `.env.example` header says so. No contract or rubric change.
+
+## 154. `onepledge-eval db up | db migrate | db reset` behind the make targets (resolves a gap)
+
+**Gap.** SPEC 2.3 defines `make db-up`, `make migrate` and `make db-reset`, and SPEC 20.2 gives the `Provisioner` that does the work, but the command list of SPEC 20.1 has no command a make target can call for it.
+
+**Decision.** The harness gains the three subcommands of `db`: `up` runs `db provision` of each service with the administrative environment of that one database, `migrate` runs `db migrate` likewise, and `reset` drops only this prefix's four databases (`WITH (FORCE)`) and eight roles, then provisions and migrates them, and refuses while a service of the stack runs. They follow every rule of decision 121. `make db-up DOCKER=1` starts the compose PostgreSQL first, as SPEC 2.3 says. `scorecard` and `demo` call the same `Provisioner`.
+
+**Affects.** `evaluation/src/onepledge_evaluation/interface/stack_commands.py`, `Makefile`. No contract or rubric change.
+
+## 155. `.env` holds the values derived from its secrets (resolves a contradiction)
+
+**Contradiction.** SPEC 22 requires every value of `docker-compose.layer1.yml` to come from `.env`, and the doubles are configured with the SHA-256 of each bank's keys and the registry's Ed25519 public key (SPEC 3.3), which compose cannot compute from the secrets.
+
+**Decision.** `env init` writes the derived values into `.env` beside the secrets they come from: `REGISTRY_SIGNING_PUBLIC_KEY_B64`, and `BANK_<CODE>_REGISTRY_API_KEY_SHA256`, `BANK_<CODE>_KH1_API_KEY_SHA256`, `BANK_<CODE>_KH2_API_KEY_SHA256` and `FAKE_AUDITOR_API_KEY_SHA256`. `.env.example` lists them with `CHANGE_ME`. The local launcher computes the key hashes from the keys each time and reads only the public key from `.env`; `make env FORCE=1` writes all of them again together. A test checks that the derived values are the public key of the seed and the hashes of the keys.
+
+**Affects.** `.env.example`, `evaluation/src/onepledge_evaluation/runtime/secrets.py`, `docker-compose.layer1.yml`. No contract or rubric change.
+
+## 156. A replayed tape the bank already holds is followed, not failed (resolves an ambiguity)
+
+**Ambiguity.** SPEC 20.3 uploads every step and stops on a FAILED tape; it does not say what `replay` does when a step's file was already uploaded, which happens when a replay with `--until-step` is continued. The bank answers 409 `TAPE_DUPLICATE` (SPEC 10.1), which is not a failure of the tape.
+
+**Decision.** The driver takes the existing submission id from the details of the 409 answer and follows that submission to COMPLETED or FAILED like a new upload. Nothing is stored twice.
+
+**Affects.** `evaluation/src/onepledge_evaluation/replay/driver.py`. No contract or rubric change.
+
+## 157. The two seeds of the end to end test (reads SPEC 21.7)
+
+**Reading.** SPEC 21.7 asks for the `small` profile under two seeds, replayed and scored with enforcement with every gate passing, and then the scene 9 checks, which break the stack on purpose. The test scores the first seed with `onepledge-eval scorecard`, and runs the whole demo on the second, whose scorecard is taken with enforcement before scene 9; both scorecards must pass every gate, and the demo's scenes must all pass. Both run on free ports under one scratch prefix (decision 76) and leave no database, role or process.
+
+**Affects.** `evaluation/tests/test_end_to_end.py`. No contract or rubric change.

@@ -2,14 +2,13 @@
 
 The bank agent holds one bank's loan tapes, cleans them, checks every loan against
 outside records, tokenises the loans through two key holders and talks to the shared
-registry (SPEC 1, 8 to 15). This package is built in work packages. WP2 provides the
-domain model, the complete database with its integrity mechanisms, the first three
-pipeline stages (intake, clean, check), the hash chained audit log, the redacting logger
-and the `onepledge-bank` commands `db`, `seed-reference` and `worker`. WP3 adds the rest
-of the pipeline (tokenise, submit, certify), the registry outbox (alerts, case updates,
-checkpoints), review, resubmission and release, checkpoint and certificate verification,
-deep verification, the integrity report, and the commands `registry sync`, `integrity
-report` and `integrity verify`.
+registry (SPEC 1, 8 to 15). It provides the domain model, the database with its integrity
+mechanisms, the whole pipeline (intake, clean, check, tokenise, submit, certify), the registry
+outbox (alerts, case updates, checkpoints), review, resubmission and release, checkpoint and
+certificate verification, deep verification and the integrity report, the hash chained audit
+log, the redacting logger, the HTTP API of `contracts/bank_agent.yaml` (served by
+`onepledge-bank serve`), and the `onepledge-bank` commands for operators. It was built in work packages WP2
+(database, intake, clean, check), WP3 (the registry side) and WP4 (the API and the commands).
 
 What a reviewer can check, and where:
 
@@ -163,13 +162,8 @@ What a reviewer can check, and where:
   them (`DIGEST_MISMATCH` with table, submission and stage), cleans every raw row again and
   derives every loan's terms and balance from its latest accepted row (`DERIVATION_MISMATCH`
   with the row or the loan), and replays loans, tapes, alerts and users from their audit
-  entries (`STATE_MISMATCH`). What remains outside its reach: a superuser who rewrites data and
-  then the audit chain from that point on, the integrity runs and every later entry
-  consistently (an off-host copy of the head hash would detect it); a user's password hash,
-  display name and email (only role and active are replayed); `login_attempts` and the outbox
-  ledger tables, operational records that are not reconciled; and whether an outside source
-  still answers what a local check's evidence records (a later edit of the stored result is
-  found; the source is not asked again).
+  entries (`STATE_MISMATCH`). What it cannot detect is listed in
+  `docs/layer1/THREAT_MODEL_L1.md`.
 
 ## Guard codes
 
