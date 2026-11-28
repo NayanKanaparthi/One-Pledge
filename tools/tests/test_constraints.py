@@ -38,7 +38,8 @@ def test_a_constraints_file_holds_exact_pins_and_comments_only() -> None:
 @pytest.mark.unit
 def test_the_constraints_file_pins_every_declared_dependency_of_every_package() -> None:
     packages = _packages()
-    assert [p.name for p in packages] == ["tools", "fakes", "datagen", "outside_records", "bank_agent", "evaluation"]
+    names = ["tools", "fakes", "datagen", "outside_records", "bank_agent", "evaluation"]
+    assert [p.name for p in packages] == names
     assert constraint_problems(REPOSITORY, packages) == []
 
 
