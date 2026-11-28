@@ -137,7 +137,7 @@ In progress in layer 1:
 - The evaluation scorecard, demo runner, stack launcher, Docker Compose for the whole
   stack, and the layer 1 threat model.
 
-Last full run (`make ci`): lint, mypy strict, the contract check and 5,207 tests pass,
+Last full run (`make ci`): lint, mypy strict, the contract check and 5,217 tests pass,
 with 96 to 97 percent coverage per package.
 
 ## For Shreyas (layer 2)
