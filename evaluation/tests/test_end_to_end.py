@@ -22,6 +22,7 @@ import pytest
 
 from eval_testkit.children import run_eval
 from eval_testkit.env_files import set_values
+from eval_testkit.ports import free_base
 from onepledge_evaluation.interface.cli import main
 from onepledge_evaluation.interface.output import Console
 from onepledge_evaluation.runtime.env_file import load
@@ -57,13 +58,6 @@ class Stack:
         return document
 
 
-def free_base() -> int:
-    for base in range(42_000, 61_000, 1_000):
-        if all(port_free(base + offset) for offset in OFFSETS):
-            return base
-    pytest.fail("no free port base between 42000 and 61000")
-
-
 @pytest.fixture(scope="module")
 def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     root = tmp_path_factory.mktemp("stack")
@@ -78,7 +72,7 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
             "PG_HOST": url.hostname or "localhost",
             "PG_PORT": str(url.port or 5432),
             "ONEPLEDGE_DB_PREFIX": new_name("e"),
-            "ONEPLEDGE_PORT_BASE": str(free_base()),
+            "ONEPLEDGE_PORT_BASE": str(free_base(24_000)),
         },
     )
     try:

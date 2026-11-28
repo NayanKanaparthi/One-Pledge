@@ -17,12 +17,13 @@ from pathlib import Path
 import pytest
 
 from eval_testkit.env_files import set_values
+from eval_testkit.ports import free_base
 from onepledge_evaluation.errors import PortInUseError
 from onepledge_evaluation.interface.cli import main
 from onepledge_evaluation.interface.composition import Harness
 from onepledge_evaluation.interface.output import Console
 from onepledge_evaluation.runtime.health import HealthProbe, HealthWaiter
-from onepledge_evaluation.runtime.local_stack import LocalStack, port_free
+from onepledge_evaluation.runtime.local_stack import LocalStack
 from onepledge_evaluation.runtime.processes import ProcessTable
 from onepledge_evaluation.runtime.topology import REGISTRY
 from onepledge_evaluation.settings import running_environment
@@ -33,14 +34,6 @@ pytestmark = pytest.mark.integration
 REPOSITORY = Path(__file__).resolve().parents[2]
 
 
-def free_base() -> int:
-    """A port base whose seven ports are free now."""
-    for base in range(41_000, 60_000, 1_000):
-        if all(port_free(base + offset) for offset in (101, 102, 103, 200, 301, 302, 400)):
-            return base
-    pytest.fail("no free port base between 41000 and 60000")
-
-
 @pytest.fixture
 def harness(tmp_path: Path) -> Iterator[Harness]:
     shutil.copy(REPOSITORY / ".env.example", tmp_path / ".env.example")
@@ -48,7 +41,7 @@ def harness(tmp_path: Path) -> Iterator[Harness]:
         main(["env", "init", "--quiet"], Console(io.StringIO(), io.StringIO()), root=tmp_path, environ={})
         == 0
     )
-    set_values(tmp_path, {"ONEPLEDGE_PORT_BASE": str(free_base())})
+    set_values(tmp_path, {"ONEPLEDGE_PORT_BASE": str(free_base(28_000))})
     built = Harness(tmp_path, running_environment(), lambda _line: None)
     yield built
     built.close()

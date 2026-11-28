@@ -13,6 +13,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
+from eval_testkit.ports import OFFSETS, candidate_bases, lowest_ephemeral_port
 from onepledge_evaluation.errors import ConfigurationError
 from onepledge_evaluation.runtime.env_file import EnvInit, parse
 from onepledge_evaluation.runtime.environments import ProcessEnvironments
@@ -253,3 +254,11 @@ def test_env_init_without_an_example_or_with_an_unknown_placeholder_says_so(tmp_
     with pytest.raises(ConfigurationError, match="SOMETHING_NEW with CHANGE_ME, which env init cannot fill"):
         EnvInit(tmp_path).run(force=False)
     assert not (tmp_path / ".env").exists()
+
+
+def test_the_test_stacks_take_their_ports_below_the_ephemeral_range() -> None:
+    lowest = lowest_ephemeral_port("32768\t60999\n")
+    assert lowest == 32_768 and lowest_ephemeral_port(None) == 32_768
+    for start in (24_000, 28_000):
+        bases = candidate_bases(start, lowest)
+        assert bases and all(base + max(OFFSETS) < lowest for base in bases)
