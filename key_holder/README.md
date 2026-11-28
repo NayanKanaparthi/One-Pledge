@@ -193,6 +193,16 @@ databases.
   `python3 -m pytest key_holder/tests/test_oracle_double.py -q`. With the same scalar the elements
   match byte for byte, and each refusal has the double's status, code, message and details. It is
   the only test file that imports `onepledge_contract_fakes`.
+- The published vector (`RUBRIC.md` TK-01) is
+  `python3 -m pytest key_holder/tests/test_token_vector.py -q -s`. It serves kh1 and kh2 as
+  processes with the scalars of `contracts/examples/vectors/tokenization.json` and runs the bank's
+  own code against them over TCP, in the order of `TokenizeLoans`: `token_inputs`, `OprfBlinder`
+  with the vector's blind, `KeyHolderHttpClient` to kh1 and then kh1's elements unchanged to kh2,
+  `unblind`, `token_from_point`. Every intermediate value and all eight tokens must equal the
+  vector's, and `-s` prints the tokens next to the vector's. It also checks that kh2 evaluates
+  exactly kh1's elements, that the key version pair stays `1.1` across chunks, and that no valid
+  input of a 1000 element request comes back as the identity. It is the only test file that
+  imports `onepledge_bank_agent`, a dev dependency only (`SPEC_DECISIONS.md` decision 16).
 - `test_evaluate_blinded.py` and `test_http_evaluate.py` hold every WP2 edge case, at the use case
   and over HTTP, and check each answer against the schemas in `contracts/key_holder.yaml`.
 - `test_database.py` runs the schema, the roles, the cap under concurrent requests and the search

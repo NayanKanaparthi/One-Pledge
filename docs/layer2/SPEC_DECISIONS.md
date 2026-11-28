@@ -145,3 +145,27 @@ Precedence for layer 2:
 **Decision.** At WP1, asked which dev dependencies layer 2 may declare, Shreyas selected the option labelled "outside_records dev set (Recommended)". That option read: "Dev only: pytest-timeout, onepledge-testtools, httpx, PyYAML, jsonschema, types-PyYAML, types-jsonschema. This is the same as the package shape SPEC says to copy. Runtime stays exactly at the SPEC list, with no starlette import in WP1." So layer 2 packages may declare, as dev dependencies only, pytest-timeout, onepledge-testtools, httpx, PyYAML, jsonschema, types-PyYAML and types-jsonschema. Each package declares only the ones its tests use. Runtime dependencies stay the `SPEC.md` section 3 list. starlette is not declared, and `src/` does not import it, until a later decision.
 
 **Affects.** WP1 and every later package's `pyproject.toml`.
+
+## 15. The real key holder accepts the published vector scalars (BUILD_INSTRUCTIONS C2)
+
+**Question.** `contracts/examples/vectors/tokenization.json` says "TEST VECTOR ONLY. These scalars are public. Never configure them in a running key holder." `contracts/fakes/README.md` says "The published test vector secrets are refused." But `SPEC.md` G1 and WP3 need the two real holders to evaluate with the vector's scalars, so the bank's tokens match the vector. `SPEC.md` section 4.2 refuses at startup only a scalar that is not 32 bytes or is all zeros, and `WORK_PACKAGES.md` rule 4 forbids a test-mode branch in product code.
+
+**Decision.** At the WP2 hand-back, Shreyas chose option (a): accept the vector scalars. The real key holder refuses at startup only what `SPEC.md` section 4.2 refuses, a scalar that is not 32 bytes or is all zeros. It keeps no list of refused scalars and has no test-mode switch. WP3 runs kh1 with the vector's `holder_1_scalar_b64` and kh2 with its `holder_2_scalar_b64`. `key_holder/README.md` warns that these scalars are public and must never be configured in a holder that serves real data. The layer 1 files that say otherwise (the vector's `warning` and `contracts/fakes/README.md`) are not edited, and the layer 1 double keeps its own refusal.
+
+**Affects.** WP2 (`key_holder/README.md` "Configuration" already states this rule), WP3.
+
+## 16. A key holder test may import the bank (BUILD_INSTRUCTIONS C3, WP3)
+
+**Question.** WP3 asks for a test that runs the bank's blind, evaluate, unblind and hash path against the two real holders, preferably by calling the public functions the bank already uses. That makes a test under `key_holder/tests/` import `onepledge_bank_agent`. Decision 14's dev dependency list does not include `onepledge-bank-agent`.
+
+**Decision.** At the WP2 hand-back, Shreyas chose option (a): allow `onepledge-bank-agent` as a dev-only dependency of `key_holder`. Only files under `key_holder/tests/` may import `onepledge_bank_agent`. `key_holder/src/` still imports none of the layer 1 packages that `SPEC.md` section 3 lists, which the architecture test enforces. `key_holder/pyproject.toml` declares it only under the `dev` extra. Runtime dependencies stay the `SPEC.md` section 3 list. No file under `bank_agent/` changes.
+
+**Affects.** WP3 (`key_holder/pyproject.toml` `dev` extra, `key_holder/tests/`).
+
+## 17. WP3 may change the key holder's typecheck line in the Makefile
+
+**Question.** With decision 16, `key_holder/tests/test_token_vector.py` imports `onepledge_bank_agent`. `make setup` installs the bank in editable mode through an import finder, which mypy does not follow. So `make typecheck`, which `make ci` and the pre-commit `mypy` hook run, cannot find the bank's modules from the key holder tests. The `Makefile`'s bank_agent line already handles the same problem with `MYPYPATH`. `BUILD_INSTRUCTIONS.md` section 3 lets only WP1 edit the `Makefile`.
+
+**Decision.** At WP3, Shreyas chose the option labelled "One-line Makefile fix (Recommended)". WP3 changes one line of the `typecheck` target, the key holder's, to `@MYPYPATH=bank_agent/src $(MYPY) key_holder/src key_holder/tests key_holder/migrations`, the same pattern as the bank_agent line. Nothing else in the `Makefile` changes, and no layer 1 gate is weakened. The bank calls in the test stay checked by mypy strict, with no `type: ignore`.
+
+**Affects.** WP3 (`Makefile` `typecheck` target, the key holder line only).
