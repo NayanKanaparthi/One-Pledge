@@ -15,7 +15,6 @@ offers the `enforce_unit_isolation` fixture that holds `unit` tests to SPEC_DECI
 
 from __future__ import annotations
 
-import os
 import signal
 import sys
 import threading
@@ -26,6 +25,7 @@ from types import FrameType
 
 import psycopg
 import pytest
+from pytest import ExitCode
 
 from onepledge_testtools.scratch_databases import (
     SESSION_SWEEP_AGE,
@@ -35,6 +35,7 @@ from onepledge_testtools.scratch_databases import (
     registered,
     sweep,
 )
+from onepledge_testtools.settings import current_test
 from onepledge_testtools.unit_isolation import CALL_PASSED, enforce
 
 E2E_TIMEOUT_SECONDS = 600
@@ -121,8 +122,8 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
     held back while it runs, so it cannot be cut short. After a SIGTERM the exit status is
     never zero.
     """
-    if signalled() and session.exitstatus == pytest.ExitCode.OK:
-        session.exitstatus = pytest.ExitCode.INTERRUPTED
+    if signalled() and session.exitstatus == ExitCode.OK:
+        session.exitstatus = ExitCode.INTERRUPTED
     if not registered():
         return
     try:
@@ -198,7 +199,7 @@ def pytest_keyboard_interrupt(excinfo: pytest.ExceptionInfo[BaseException]) -> N
 
 
 def _current_test() -> str | None:
-    current = os.environ.get("PYTEST_CURRENT_TEST")
+    current = current_test()
     return current.rsplit(" ", 1)[0] if current else None
 
 
