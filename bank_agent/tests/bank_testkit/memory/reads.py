@@ -344,7 +344,7 @@ class MemoryReadModel:
     def _certificate_of(self, request_id: uuid.UUID, submission_id: uuid.UUID) -> CertificateView | None:
         rows = [c for c in self._state.certificates if c.request_id == request_id]
         best = self._best(rows)
-        return CertificateView(best, submission_id) if best is not None else None
+        return CertificateView.of(best, submission_id) if best is not None else None
 
     @staticmethod
     def _best(rows: list[Certificate]) -> Certificate | None:
@@ -375,7 +375,7 @@ class MemoryReadModel:
 
     def certificates(self, where: CertificateFilter, window: Window) -> Page[CertificateView]:
         found = [
-            CertificateView(c, self._submission_of(c))
+            CertificateView.of(c, self._submission_of(c))
             for c in self._state.certificates
             if (where.verified is None or c.verified is where.verified)
             and (where.submission_id is None or self._submission_of(c) == where.submission_id)
@@ -387,7 +387,7 @@ class MemoryReadModel:
 
     def certificate(self, certificate_id: uuid.UUID) -> CertificateView | None:
         best = self._best([c for c in self._state.certificates if c.certificate_id == certificate_id])
-        return CertificateView(best, self._submission_of(best)) if best is not None else None
+        return CertificateView.of(best, self._submission_of(best)) if best is not None else None
 
 
 class MemoryAuditPages:

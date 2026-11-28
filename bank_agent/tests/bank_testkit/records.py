@@ -171,6 +171,15 @@ def answer(
     )  # fmt: skip
 
 
+GENUINE_SUMMARY: Mapping[str, JsonValue] = {
+    "checked": 1,
+    "locked": 1,
+    "held": 0,
+    "released": 0,
+    "rejected": 0,
+}
+
+
 class CertificateChanges(TypedDict, total=False):
     """The fields of a received certificate a port test varies."""
 
@@ -187,7 +196,8 @@ def certificate(
     failure = changes.get("failure")
     signature = changes.get("signature", "c2lnbmF0dXJl")
     received = changes.get("received", T0)
-    delivered = changes.get("body", {"certificate": "genuine"})
+    genuine: Mapping[str, JsonValue] = {"certificate": "genuine", "summary": dict(GENUINE_SUMMARY)}
+    delivered = changes.get("body", genuine)
     digest = delivered_sha256(delivered)
     assert digest is not None, "a canonical body"
     return Certificate(

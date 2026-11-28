@@ -2,9 +2,10 @@
 
 The only module of this package that reads `os.environ`. Settings are scoped to the
 command: every runtime command (`worker`, `registry sync`, `integrity report` and
-`verify`) parses `RuntimeSettings`, which cannot hold an owner or superuser URL and
-requires `BANK_CODE` and `BANK_NAME` (SPEC_DECISIONS 93, item 11); `serve` (WP4) parses
-`ServeSettings`, the only settings that read `BIND_HOST` and `PORT` (SPEC_DECISIONS 73);
+`verify`, and the read commands of SPEC 19) parses `RuntimeSettings`, which cannot hold an owner
+or superuser URL and requires `BANK_CODE` and `BANK_NAME` (SPEC_DECISIONS 93, item 11); `serve`
+parses `ServeSettings` (`serve_settings.py`), the only settings that read `BIND_HOST`, `PORT`,
+`JWT_SECRET` and the API tunables (SPEC_DECISIONS 73);
 the administrative commands parse `AdminSettings`. A missing or malformed value stops the
 command with one sentence naming the variable, never its value. Database URLs and API
 keys are secrets and are masked in every repr.
@@ -21,11 +22,9 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, SecretStr
 
 from onepledge_bank_agent.domain.text_rules import ascii_upper
-from onepledge_bank_agent.infrastructure.binding import BindProbe, check_binding, socket_probe
 from onepledge_bank_agent.infrastructure.operator_errors import CONFIGURATION_ERROR, OperatorError
 from onepledge_bank_agent.infrastructure.setting_reader import (
     LOG_LEVEL_RULE,
-    MAX_PORT,
     SettingReader,
     invalid,
 )
@@ -52,7 +51,8 @@ def _reveal(secret: SecretStr) -> str:
     return secret.get_secret_value()
 
 
-def _missing(name: str) -> OperatorError:
+def missing(name: str) -> OperatorError:
+    """The sentence of a required variable that is not set; it names the variable."""
     return OperatorError(f"Configuration error: {name} is required but not set.", CONFIGURATION_ERROR)
 
 
@@ -121,11 +121,11 @@ def _bank_name(read: SettingReader) -> str | None:
 
 def _required[T](name: str, value: T | None, reveal: Callable[[T], str]) -> str:
     if value is None:
-        raise _missing(name)
+        raise missing(name)
     return reveal(value)
 
 
-def _refuse_shared_keys(keys: Sequence[tuple[str, SecretStr | None]]) -> None:
+def refuse_shared_keys(keys: Sequence[tuple[str, SecretStr | None]]) -> None:
     """Each outbound key that is set differs from every other (SPEC 16.4, SPEC_DECISIONS 112.12); the
     sentence names both variables, never the key."""
     for index, (name, key) in enumerate(keys):
@@ -174,13 +174,13 @@ class RegistrySettings(BaseModel):
     def require_member_id(self) -> uuid.UUID:
         """REGISTRY_MEMBER_ID."""
         if self.member_id is None:
-            raise _missing("REGISTRY_MEMBER_ID")
+            raise missing("REGISTRY_MEMBER_ID")
         return self.member_id
 
     def require_public_keys(self) -> dict[str, str]:
         """REGISTRY_PUBLIC_KEYS, the only trust anchors of registry signatures (SPEC 15.1)."""
         if self.public_keys is None:
-            raise _missing("REGISTRY_PUBLIC_KEYS")
+            raise missing("REGISTRY_PUBLIC_KEYS")
         return dict(self.public_keys)
 
     def require_key_holder(self, number: int) -> tuple[str, str]:
@@ -231,7 +231,7 @@ class RuntimeSettings(BaseModel):
             log_level=_log_level(read),
             tunables=_tunables(read),
         )
-        _refuse_shared_keys(settings.outbound_keys())
+        refuse_shared_keys(settings.outbound_keys())
         return settings
 
     def outbound_keys(self) -> tuple[tuple[str, SecretStr | None], ...]:
@@ -253,36 +253,6 @@ class RuntimeSettings(BaseModel):
         url = _required("OUTSIDE_RECORDS_URL", self.outside_records_url, str)
         key = _required("OUTSIDE_RECORDS_API_KEY", self.outside_records_api_key, _reveal)
         return url, key
-
-
-class ServeSettings(BaseModel):
-    """Settings of `serve` (WP4): the runtime settings and the address to listen on.
-
-    The only settings that read BIND_HOST, an IPv4 or IPv6 literal (a name, `localhost`
-    included, is malformed), and PORT. Whether the address belongs to this machine and the
-    port is free is probed by `check_binding()`, which `serve` calls at startup before it
-    opens anything (SPEC_DECISIONS 73, point 3), not while loading.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    runtime: RuntimeSettings
-    bind_host: str
-    port: int
-
-    @classmethod
-    def from_env(cls, environ: Mapping[str, str]) -> Self:
-        """The runtime variables, BIND_HOST (default 127.0.0.1) and PORT (required; no default)."""
-        read = SettingReader(environ)
-        runtime = RuntimeSettings.from_env(environ)
-        if read.text("PORT") is None:
-            raise _missing("PORT")
-        return cls(runtime=runtime, bind_host=read.bind_host(), port=read.integer("PORT", 0, 1, MAX_PORT))
-
-    def check_binding(self, probe: BindProbe = socket_probe) -> None:
-        """The machine address probe of SPEC_DECISIONS 73 point 3, which `serve` runs before it opens
-        anything: BIND_HOST must be an address of this machine and PORT free on it (`binding.py`)."""
-        check_binding(self.bind_host, self.port, probe)
 
 
 class AdminSettings(BaseModel):
@@ -336,9 +306,10 @@ def load_runtime_settings() -> RuntimeSettings:
     return RuntimeSettings.from_env(read_environment())
 
 
-def load_serve_settings() -> ServeSettings:
-    """`serve` settings from the process environment."""
-    return ServeSettings.from_env(read_environment())
+def read_password(name: str) -> SecretStr | None:
+    """The value of the variable an operator named for a password (`users create --password-env`), read
+    by the rules of every setting; never logged or shown."""
+    return SettingReader(read_environment()).secret(name)
 
 
 def load_admin_settings() -> AdminSettings:

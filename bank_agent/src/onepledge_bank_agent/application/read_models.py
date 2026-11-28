@@ -33,6 +33,7 @@ from onepledge_bank_agent.domain.enums import (
     TapeStatus,
     TokenKind,
 )
+from onepledge_bank_agent.domain.errors import InvalidValueError
 from onepledge_bank_agent.domain.loan import LoanRecord
 from onepledge_bank_agent.domain.tape import TapeSubmission
 from onepledge_bank_agent.domain.tape_views import StageMark, TapeCounts
@@ -176,12 +177,32 @@ class AlertFilter:
     loan_id: uuid.UUID | None = None
 
 
+SUMMARY_KEYS = ("checked", "locked", "held", "released", "rejected")
+
+
 @dataclass(frozen=True)
 class CertificateView:
-    """A stored certificate row and the bank's submission its request belongs to."""
+    """A stored certificate row, the bank's submission its request belongs to, and the summary its signed
+    body states (`CertificateSummary`)."""
 
     certificate: Certificate
     submission_id: uuid.UUID
+    summary: Mapping[str, int]
+
+    @classmethod
+    def of(cls, certificate: Certificate, submission_id: uuid.UUID) -> CertificateView:
+        """The view; `InvalidValueError` when the stored body has no summary of five counts (a row the
+        reader cannot show, left out of its page by the guard)."""
+        summary = certificate.body.get("summary")
+        if not isinstance(summary, dict) or set(summary) != set(SUMMARY_KEYS):
+            raise InvalidValueError("summary", "INVALID_VALUE")
+        counts: dict[str, int] = {}
+        for key in SUMMARY_KEYS:
+            value = summary[key]
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise InvalidValueError("summary", "INVALID_VALUE")
+            counts[key] = value
+        return cls(certificate, submission_id, counts)
 
 
 @dataclass(frozen=True)

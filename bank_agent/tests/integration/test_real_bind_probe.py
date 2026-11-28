@@ -14,7 +14,7 @@ import socket
 import pytest
 
 from onepledge_bank_agent.infrastructure.operator_errors import OperatorError
-from onepledge_bank_agent.infrastructure.settings import ServeSettings
+from onepledge_bank_agent.infrastructure.serve_settings import ServeSettings
 from onepledge_testtools.network import WILDCARD_IPV4
 
 pytestmark = pytest.mark.integration

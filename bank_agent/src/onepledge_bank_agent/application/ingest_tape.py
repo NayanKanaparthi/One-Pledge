@@ -54,6 +54,17 @@ class IngestCommand:
     request_id: str | None = None
 
 
+@dataclass(frozen=True)
+class UploadRefusal:
+    """An upload refused: who sent it, why, and its kind and file hash when they are known."""
+
+    actor: Actor
+    error: DomainError
+    kind: TapeKind | None
+    file_sha256: str | None
+    request_id: str | None = None
+
+
 class IngestTape:
     """Stores an upload as a RECEIVED submission, or refuses it with a named error."""
 
@@ -182,10 +193,20 @@ class IngestTape:
         )
 
     def _reject(self, command: IngestCommand, error: DomainError) -> None:
+        refusal = UploadRefusal(
+            command.actor, error, command.kind, sha256_hex(command.data), command.request_id
+        )
+        self.refuse(refusal)
+
+    def refuse(self, refusal: UploadRefusal) -> None:
+        """Audit `TAPE_UPLOAD_REJECTED` for an upload refused before or during intake, with what was known
+        of it (SPEC 10.1 step 2): a file over the size limit is refused while it streams in, before a
+        kind or a whole file may be at hand."""
+        error = refusal.error
         detail: dict[str, str | int | None] = {
             "error_code": error.code,
-            "kind": command.kind.value,
-            "file_sha256": sha256_hex(command.data),
+            "kind": refusal.kind.value if refusal.kind is not None else None,
+            "file_sha256": refusal.file_sha256,
         }
         if isinstance(error, TapeDuplicateError):
             detail["existing_submission_id"] = str(error.existing_submission_id)
@@ -193,19 +214,19 @@ class IngestTape:
             unit.record(
                 AuditDraft(
                     AuditAction.TAPE_UPLOAD_REJECTED,
-                    command.actor,
+                    refusal.actor,
                     AuditObjectType.TAPE_SUBMISSION,
                     None,
                     AuditOutcome.FAILURE,
                     detail,
-                    command.request_id,
+                    refusal.request_id,
                 )
             )
             unit.commit()
-        user_id = command.actor.user_id
+        user_id = refusal.actor.user_id
         self._log.warning(
             LogEvent.TAPE_UPLOAD_REJECTED,
-            kind=command.kind.value,
+            kind=refusal.kind.value if refusal.kind is not None else None,
             error_code=error.code,
             user_id=str(user_id) if user_id is not None else None,
         )

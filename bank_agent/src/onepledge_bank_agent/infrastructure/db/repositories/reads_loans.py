@@ -237,6 +237,8 @@ class _Steps:
             .limit(1)
         )
         rows = self._guard.convert(
-            self._session.execute(statement).scalars(), certificate_from_row, "certificates"
+            self._session.execute(statement).scalars(),
+            lambda row: CertificateView.of(certificate_from_row(row), submission_id),
+            "certificates",
         )
-        return CertificateView(rows[0], submission_id) if rows else None
+        return rows[0] if rows else None

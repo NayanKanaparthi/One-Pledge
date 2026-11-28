@@ -5,10 +5,10 @@ from __future__ import annotations
 import pytest
 
 from onepledge_bank_agent.infrastructure.operator_errors import OperatorError
+from onepledge_bank_agent.infrastructure.serve_settings import ServeSettings
 from onepledge_bank_agent.infrastructure.settings import (
     AdminSettings,
     RuntimeSettings,
-    ServeSettings,
     Tunables,
 )
 from onepledge_testtools.network import WILDCARD_IPV4

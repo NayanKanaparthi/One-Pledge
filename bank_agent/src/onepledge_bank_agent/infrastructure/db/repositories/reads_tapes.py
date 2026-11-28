@@ -95,7 +95,7 @@ class SqlTapeReads:
         for facility_id, state, count, balance in self._session.execute(grouped):
             counts[facility_id][LoanState(state)] = count
             if state == LoanState.LOCKED.value:
-                locked[facility_id] = balance
+                locked[facility_id] = int(balance)
 
         def view(row: tuple[FacilityRow, LenderRow]) -> FacilityView:
             both = facility_from_rows(*row)

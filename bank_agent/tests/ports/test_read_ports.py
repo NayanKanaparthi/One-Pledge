@@ -206,6 +206,7 @@ class TestTapes:
         assert (
             mine.lender == ports.lender
             and mine.locked_balance_cents == made.locked.record.current_balance.cents
+            and type(mine.locked_balance_cents) is int  # a SQL sum is a Decimal until it is converted
         )
         assert dict(mine.loan_counts) == {
             state: {LoanState.LOCKED: 1, LoanState.PENDING: 1}.get(state, 0) for state in LoanState

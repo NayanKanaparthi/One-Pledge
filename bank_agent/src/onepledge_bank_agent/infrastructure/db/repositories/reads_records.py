@@ -31,7 +31,7 @@ from onepledge_bank_agent.infrastructure.db.repositories.read_rows import RowGua
 
 
 def _certificate_view(row: tuple[CertificateRow, uuid.UUID]) -> CertificateView:
-    return CertificateView(certificate_from_row(row[0]), row[1])
+    return CertificateView.of(certificate_from_row(row[0]), row[1])
 
 
 class SqlRecordReads:
