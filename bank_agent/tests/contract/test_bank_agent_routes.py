@@ -15,7 +15,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
-from bank_testkit.contract import operations
+from bank_testkit.contract import operations, schemas
 from bank_testkit.data import CONTRACTS
 from onepledge_bank_agent.domain.access_policy import AccessPolicy, Operation
 from onepledge_bank_agent.infrastructure.serve_settings import ApiTunables
@@ -91,6 +91,17 @@ def test_the_generated_documents_are_not_served_unless_exposed() -> None:
 def test_every_request_example_is_accepted_by_the_strict_request_model(name: str) -> None:
     document = json.loads((CONTRACTS / "examples" / "bank_agent" / name).read_text(encoding="utf-8"))
     EXAMPLE_REQUESTS[name].model_validate(document)
+
+
+def _bank_examples() -> list[dict[str, str]]:
+    index = json.loads((CONTRACTS / "examples" / "index.json").read_text(encoding="utf-8"))
+    return [entry for entry in index["examples"] if entry["contract"] == "bank_agent.yaml"]
+
+
+@pytest.mark.parametrize("entry", _bank_examples(), ids=lambda entry: entry["file"])
+def test_every_example_of_the_bank_agent_contract_validates_against_its_schema(entry: dict[str, str]) -> None:
+    document = json.loads((CONTRACTS / "examples" / entry["file"]).read_text(encoding="utf-8"))
+    assert schemas().component_errors(entry["schema"], document) == []
 
 
 def test_every_request_example_of_the_contract_has_a_request_model() -> None:
