@@ -16,12 +16,12 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-import oprf
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from onepledge_contract_fakes.canonical_json import canonical_json, sha256_hex
 from onepledge_contract_fakes.contracts_check.documents import confined, load_json
+from onepledge_contract_fakes.oprf_library import oprf
 from onepledge_contract_fakes.registry.ledger import event_hash
 
 INPUT_PREFIX = b"onepledge:v1:"

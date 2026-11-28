@@ -13,8 +13,6 @@ import threading
 from dataclasses import dataclass
 from datetime import datetime
 
-import oprf
-
 from onepledge_contract_fakes.clock import Clock
 from onepledge_contract_fakes.daily_cap import DailyCap
 from onepledge_contract_fakes.errors import (
@@ -25,6 +23,7 @@ from onepledge_contract_fakes.errors import (
 )
 from onepledge_contract_fakes.key_holder.config import KeyHolderConfig
 from onepledge_contract_fakes.members import MemberDirectory
+from onepledge_contract_fakes.oprf_library import oprf
 from onepledge_contract_fakes.validation import decode_canonical_base64
 
 POINT_BYTES = 32

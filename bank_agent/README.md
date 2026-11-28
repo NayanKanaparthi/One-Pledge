@@ -256,6 +256,7 @@ bank_agent/
         clock  ids  stop_signal  encodings  binding  bounded_json  seed_reference_file
         crypto/
           blinder         # the only oprf importer
+          library_copy    # removes the libsodium file rbcl writes on import (SPEC_DECISIONS 152)
           signatures      # Ed25519
         security/
           password_hasher # Argon2id
