@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import re
 import uuid
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -133,6 +134,12 @@ def test_errors_carry_codes_and_fixed_messages_but_no_values() -> None:
     assert IllegalTransitionError("loan", "LOCKED", "PENDING").message == MESSAGES["INTERNAL_ERROR"]
     assert DomainError().code == "INTERNAL_ERROR"
     assert all(message.endswith(".") and "{" not in message for message in MESSAGES.values())
+
+
+def test_every_fixed_message_is_one_plain_sentence() -> None:
+    """RUBRIC PRES-04 and SPEC_DECISIONS 160: one sentence, a capital first and a full stop last."""
+    several = [code for code, text in MESSAGES.items() if not re.fullmatch(r"[A-Z][^.]*[^. ]\.", text)]
+    assert several == []
 
 
 VOCABULARY = frozenset(

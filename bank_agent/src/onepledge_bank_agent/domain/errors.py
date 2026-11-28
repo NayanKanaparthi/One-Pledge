@@ -17,10 +17,10 @@ from onepledge_bank_agent.domain.enums import FailureCode, FailureReason
 MESSAGES: Mapping[str, str] = MappingProxyType(
     {
         "INVALID_CREDENTIALS": "The email or password is incorrect.",
-        "LOGIN_RATE_LIMITED": "Too many failed sign-in attempts. Wait before trying again.",
+        "LOGIN_RATE_LIMITED": "Too many failed sign-in attempts; wait before trying again.",
         "UNAUTHENTICATED": "A valid access token is required.",
         "FORBIDDEN": "Your role does not allow this action.",
-        "VALIDATION_ERROR": "The request is not valid. See details.",
+        "VALIDATION_ERROR": "The request is not valid; see details.",
         "NOT_FOUND": "The requested resource does not exist.",
         "METHOD_NOT_ALLOWED": "This method is not allowed on this resource.",
         "FACILITY_NOT_FOUND": "The facility does not exist.",
@@ -38,14 +38,14 @@ MESSAGES: Mapping[str, str] = MappingProxyType(
         "POSITION_ALREADY_RECORDED": "A different position was already recorded for this alert.",
         "USER_EMAIL_TAKEN": "A user with this email already exists.",
         "LAST_ADMIN": "The last active administrator cannot be deactivated or demoted.",
-        "REGISTRY_INTEGRITY_BROKEN": "The registry failed an integrity check. Nothing was sent. See the "
+        "REGISTRY_INTEGRITY_BROKEN": "The registry failed an integrity check, so nothing was sent; see the "
         "integrity report.",
-        "DEPENDENCY_REJECTED": "A service this action depends on refused the request. Nothing was changed. "
-        "Check the service credentials and configuration.",
-        "DEPENDENCY_UNAVAILABLE": "A service this action depends on is not reachable. Nothing was changed. "
-        "Try again.",
-        "NOT_READY": "The service is not ready yet. Try again shortly.",
-        "INTERNAL_ERROR": "An unexpected error occurred. Quote the request id when reporting it.",
+        "DEPENDENCY_REJECTED": "A service this action depends on refused the request, so nothing was "
+        "changed; check the service credentials and configuration.",
+        "DEPENDENCY_UNAVAILABLE": "A service this action depends on is not reachable, so nothing was "
+        "changed; try again.",
+        "NOT_READY": "The service is not ready yet; try again shortly.",
+        "INTERNAL_ERROR": "An unexpected error occurred; quote the request id when reporting it.",
     }
 )
 
