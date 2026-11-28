@@ -214,3 +214,6 @@ Each package README explains how to run it by hand: `datagen/README.md`,
   override earlier ones and the SPEC.
 - `docs/layer1/RUBRIC.md`: the release rubric layer 1 is reviewed against.
 - `docs/layer1/WORK_PACKAGES.md`: the build order.
+- `docs/layer1/KNOWN_LIMITATIONS.md`: what is known and not fixed now, with severity,
+  reproduction and reason (decision 139.3), including notes for layer 3 on how the console
+  reaches the bank agent and how it pages the audit log.
