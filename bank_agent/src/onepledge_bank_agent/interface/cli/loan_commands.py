@@ -9,13 +9,12 @@ from __future__ import annotations
 
 import argparse
 
-from onepledge_bank_agent.application.read_models import LineageStep, LoanView
+from onepledge_bank_agent.application.read_models import LineageView, LoanView
 from onepledge_bank_agent.application.requester import Requester
-from onepledge_bank_agent.domain.audit import render_audit_time
 from onepledge_bank_agent.domain.integrity import render_time
 from onepledge_bank_agent.domain.values import Money
-from onepledge_bank_agent.interface.cli.output import Output, counted
-from onepledge_bank_agent.interface.cli.read_commands import NONE, shown_hash
+from onepledge_bank_agent.interface.cli import lineage_text
+from onepledge_bank_agent.interface.cli.output import Output
 from onepledge_bank_agent.interface.composition import RuntimeComposition
 from onepledge_bank_agent.interface.http import documents
 
@@ -54,62 +53,16 @@ def loans_show(arguments: argparse.Namespace, composition: RuntimeComposition, o
     return 0
 
 
-def _step_pairs(step: LineageStep, arguments: argparse.Namespace) -> dict[str, str]:
-    raw, tape = step.raw_row, step.tape
-    row_hash = shown_hash(raw.row_sha256, arguments)
-    pairs = {
-        "submission": f"{tape.submission_id}, {tape.kind.value} as of {tape.as_of_date.isoformat()}",
-        "file": f"{tape.file_name}, sha256 {shown_hash(tape.file_sha256, arguments)}",
-        "row": f"{raw.row_number:,}, {step.disposition.value}, sha256 {row_hash}",
-        "raw cells": " | ".join(raw.raw_cells) or NONE,
-        "cleaning": ", ".join(f"{i.field} {i.problem.value} {i.action.value}" for i in step.cleaning_issues)
-        or NONE,
-        "checks": ", ".join(f"{c.check_type.value} {c.outcome.value} {c.reason.value}" for c in step.checks)
-        or NONE,
-    }
-    request = step.registry_request
-    if request is not None:
-        result = request.outcome.result.value if request.outcome.result else "no answer yet"
-        pairs["registry"] = (
-            f"request {request.request_id}, {request.origin.value}, "
-            f"{counted(request.attempts, 'attempt', 'attempts')}, "
-            f"status {request.response_status or NONE}, item {result}"
-        )
-    certificate = step.certificate
-    if certificate is not None:
-        verdict = "verified" if certificate.certificate.verified else "not verified"
-        pairs["certificate"] = f"{certificate.certificate.certificate_id}, {verdict}"
-    return pairs
-
-
 def lineage_show(arguments: argparse.Namespace, composition: RuntimeComposition, output: Output) -> int:
     """Every tape, check, request, certificate, token, alert and audit entry of one loan."""
     view = composition.read_services().lineage.execute(arguments.loan_id, Requester.command_line())
     if output.as_json:
         output.success({"lineage": documents.lineage(view)})
         return 0
-    output.pairs("Loan", loan_pairs(view.loan))
-    for number, step in enumerate(view.steps, start=1):
-        output.pairs(f"Tape {number} of {len(view.steps)}", _step_pairs(step, arguments))
-    tokens = [
-        (
-            token.kind.value,
-            shown_hash(token.token, arguments),
-            token.key_version,
-            render_time(token.created_at),
-        )
-        for token in view.tokens
-    ]
-    output.table("Tokens", ("kind", "token", "key", "created"), tokens, ("token", "tokens"), "Codes only.")
-    alerts = [
-        (output.identifier(str(a.record.alert_id)), a.record.status.value, a.record.match.match_kind.value)
-        for a in view.alerts
-    ]
-    output.table("Alerts", ("alert", "status", "match"), alerts, ("alert", "alerts"), "End of alerts.")
-    entries = [
-        (str(entry.seq), render_audit_time(entry.at), entry.action, entry.outcome) for entry in view.audit
-    ]
-    output.table(
-        "Audit entries", ("seq", "at", "action", "outcome"), entries, ("entry", "entries"), "End of lineage."
-    )
+    print_lineage(view, arguments, output)
     return 0
+
+
+def print_lineage(view: LineageView, arguments: argparse.Namespace, output: Output) -> None:
+    """The text form of a lineage: every field of the API's document (`lineage_text.py`)."""
+    lineage_text.print_lineage(documents.lineage(view), output, arguments.full)

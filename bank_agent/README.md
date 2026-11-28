@@ -291,6 +291,7 @@ bank_agent/
         cli/
           main  parser  commands  registry_commands  output  startup  signals
           api_parsers  api_commands  serve  user_commands  read_commands  loan_commands  pages
+          lineage_text    # lineage show: every field of the API's lineage document
   tests/
     unit/  integration/  contract/
     ports/                # one behavioural class per repository port, memory and PostgreSQL
@@ -386,7 +387,12 @@ error, and a flag takes no value.
   column headers, aligned columns, a count and a closing line, or name and value pairs;
   hashes are 12 characters and `...` unless `--full`; `--json` prints the API's own
   documents with `"ok": true`. Only `loans show` and `lineage show` print a loan's values
-  (the bank's own data on its own terminal). `lineage show` is audited as `LINEAGE_VIEWED`
+  (the bank's own data on its own terminal). `lineage show` prints every field of the API's
+  `LoanLineage` document, by the document's own field names, as aligned sections (the evidence of
+  each check, the request's idempotency key and item result with its match fields, the
+  certificate with `as_of_seq`, the tokens, each alert with its explanation, the audit entries);
+  a raw record too long for its line is printed below its section, cut at the width. It is
+  audited as `LINEAGE_VIEWED`
   and `audit show` as `AUDIT_LOG_VIEWED`, each with the system actor and `via` cli, as the
   API audits the same reads. Ids are canonical UUIDs, `--after-seq` and `--limit` follow the
   one integer rule (`--limit` 1 to 200, default 50) and `--action` is an upper case action;

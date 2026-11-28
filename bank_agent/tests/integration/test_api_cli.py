@@ -28,6 +28,7 @@ from bank_testkit.api import new_secret
 from bank_testkit.banks import manifest_steps
 from bank_testkit.data import seed_reference
 from bank_testkit.database import BankDatabase, drop, new_bank_database, pairs, provision_and_migrate
+from bank_testkit.documents import leaves, spelled, squeezed
 from bank_testkit.doubles import InProcessDoubles
 from bank_testkit.outside import InProcessOutsideRecords
 from bank_testkit.pipeline import BankAgentHarness, Services
@@ -167,8 +168,15 @@ def test_loans_show_and_lineage_show_print_raw_values_and_lineage_is_audited_as_
     assert lineage[-1] == "End of lineage." and any(line.startswith("Tape 1 of") for line in lineage)
     trace = _document(bank.run("lineage", "show", bank.loan_id, "--json"))["lineage"]
     assert trace["steps"][0]["submission_id"] == bank.submission_id
+    full = "\n".join(_text(bank.run("lineage", "show", bank.loan_id, "--full")))
+    missing = [
+        (name, value)
+        for name, value in leaves(trace)
+        if name and (squeezed(spelled(value)) not in squeezed(full) or name not in full)
+    ]
+    assert missing == []  # the text holds every field of the document, within 100 columns (RUBRIC AUD-04)
     viewed = _audited(bank, "LINEAGE_VIEWED")
-    assert len(viewed) == before + 2 and all('"via": "cli"' in detail for detail in viewed[before:])
+    assert len(viewed) == before + 3 and all('"via": "cli"' in detail for detail in viewed[before:])
 
 
 def test_alerts_list_and_audit_show_in_text_and_json(bank: Bank) -> None:
