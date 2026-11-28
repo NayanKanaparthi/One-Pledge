@@ -132,6 +132,23 @@ class TestLoginAttempts:
             assert unit.access.login_attempts.failures_from_address("::1", at(0)) == [at(4)]
             assert unit.access.login_attempts.failures_from_address("10.1.2.3", at(2)) == []
 
+    @parity("LoginAttemptRepository.hold")
+    def test_held_keys_let_the_unit_count_and_record_and_are_free_again_after_it(
+        self, ports: PortWorld
+    ) -> None:
+        for ending in ("rollback", "commit"):
+            with ports.units() as unit:
+                unit.access.login_attempts.hold(EMAIL_HASH, "10.9.8.7")
+                assert unit.access.login_attempts.failures_for_email(EMAIL_HASH, at(0)) == []
+                unit.access.login_attempts.add(
+                    LoginAttempt(EMAIL_HASH, "10.9.8.7", LoginOutcome.FAILED, at(1))
+                )
+                if ending == "commit":
+                    unit.commit()
+        with ports.units() as unit:  # held again by a later unit: nothing is still held
+            unit.access.login_attempts.hold(EMAIL_HASH, "10.9.8.7")
+            assert unit.access.login_attempts.failures_from_address("10.9.8.7", at(0)) == [at(1)]
+
     @parity("LoginAttemptRepository.add", "LoginAttemptRepository.last_success")
     def test_the_last_success_is_the_latest_succeeded_attempt_of_the_email(self, ports: PortWorld) -> None:
         with ports.units() as unit:

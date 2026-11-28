@@ -42,4 +42,4 @@ def part(value: JsonValue, *path: str | int) -> JsonValue:
 
 def squeezed(text: str) -> str:
     """The text without any white space, so a value wrapped over lines is found whole."""
-    return re.sub(r"\s+", "", text)
+    return re.sub(r"[ \t\n\r\f\v]+", "", text)

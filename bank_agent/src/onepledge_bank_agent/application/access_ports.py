@@ -47,6 +47,11 @@ class UserRepository(Protocol):
 class LoginAttemptRepository(Protocol):
     """`login_attempts`: one row per sign-in attempt, insert-only."""
 
+    def hold(self, email_sha256: str, client_addr: str) -> None:
+        """Hold the locks of this email hash and this address until the unit of work ends, so the
+        attempts of either are counted and recorded one at a time (SPEC 16.2)."""
+        ...
+
     def add(self, attempt: LoginAttempt) -> None:
         """Record one attempt."""
         ...

@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 
 from onepledge_bank_agent.application.access_ports import PasswordHasher, TokenIssuer
 from onepledge_bank_agent.application.events import LogEvent
-from onepledge_bank_agent.application.ports import Clock, UnitOfWorkFactory
+from onepledge_bank_agent.application.ports import Clock, UnitOfWork, UnitOfWorkFactory
 from onepledge_bank_agent.application.requester import Requester
 from onepledge_bank_agent.application.runtime import Runtime
 from onepledge_bank_agent.domain.audit import Actor, AuditDraft
@@ -85,27 +85,32 @@ class Login:
         self._clock, self._ids, self._log = runtime.clock, runtime.ids, runtime.log
 
     def execute(self, command: LoginCommand) -> LoginResult:
-        """The token of the user; `LoginRateLimitedError` or `InvalidCredentialsError` otherwise."""
+        """The token of the user; `LoginRateLimitedError` or `InvalidCredentialsError` otherwise.
+
+        Counting, the password check and recording the attempt happen in one transaction that holds
+        the email's and the address's locks (`LoginAttemptRepository.hold`), so attempts at the same
+        instant are counted one after another and no more than the limit reach the password check."""
         email = normalise_email(command.email)
         address, now = client_address(command.client_addr), self._clock.now()
         attempt = _Attempt(email_sha256(email), address, now, command.request_id)
         with self._units() as unit:
             found = unit.access.login_attempts
+            found.hold(attempt.email_hash, attempt.address)
             last = found.last_success(attempt.email_hash)
             by_email = found.failures_for_email(
                 attempt.email_hash, self._limits.email_since(attempt.now, last)
             )
             by_address = found.failures_from_address(attempt.address, self._limits.address_since(attempt.now))
             user = unit.access.users.by_email(email)
-        wait = self._limits.retry_after(by_email, by_address, attempt.now)
-        if wait is not None:
-            self._refuse(attempt, user, LoginOutcome.RATE_LIMITED, {"retry_after": wait})
-            raise LoginRateLimitedError(wait)
-        reason = self._check(user, command.password)
-        if reason is not None or user is None:
-            self._refuse(attempt, user, LoginOutcome.FAILED, {"reason": reason or UNKNOWN_USER})
-            raise InvalidCredentialsError
-        return self._succeed(attempt, user, command.password)
+            wait = self._limits.retry_after(by_email, by_address, attempt.now)
+            if wait is not None:
+                self._refuse(unit, attempt, user, LoginOutcome.RATE_LIMITED, {"retry_after": wait})
+                raise LoginRateLimitedError(wait)
+            reason = self._check(user, command.password)
+            if reason is not None or user is None:
+                self._refuse(unit, attempt, user, LoginOutcome.FAILED, {"reason": reason or UNKNOWN_USER})
+                raise InvalidCredentialsError
+            return self._succeed(unit, attempt, user, command.password)
 
     def _check(self, user: User | None, password: str) -> str | None:
         """Why the credentials do not sign in, or None; one verification runs in every case."""
@@ -117,35 +122,39 @@ class Login:
         return None if user.active else INACTIVE_USER
 
     def _refuse(
-        self, attempt: _Attempt, user: User | None, outcome: LoginOutcome, facts: dict[str, str | int]
+        self,
+        unit: UnitOfWork,
+        attempt: _Attempt,
+        user: User | None,
+        outcome: LoginOutcome,
+        facts: dict[str, str | int],
     ) -> None:
-        """A FAILED or RATE_LIMITED attempt, in its own transaction (SPEC 17.1), as the system actor."""
+        """A FAILED or RATE_LIMITED attempt, committed with its audit entry as the system actor; the
+        commit releases the locks."""
         limited = outcome is LoginOutcome.RATE_LIMITED
         action = AuditAction.LOGIN_RATE_LIMITED if limited else AuditAction.LOGIN_FAILED
-        with self._units() as unit:
-            unit.access.login_attempts.add(
-                LoginAttempt(attempt.email_hash, attempt.address, outcome, attempt.now)
-            )
-            unit.record(self._entry(action, Actor.system(), user, attempt, facts))
-            unit.commit()
+        unit.access.login_attempts.add(
+            LoginAttempt(attempt.email_hash, attempt.address, outcome, attempt.now)
+        )
+        unit.record(self._entry(action, Actor.system(), user, attempt, facts))
+        unit.commit()
         event = LogEvent.LOGIN_RATE_LIMITED if limited else LogEvent.LOGIN_FAILED
         self._log.warning(event, user_id=str(user.user_id) if user is not None else None)
 
-    def _succeed(self, attempt: _Attempt, user: User, password: str) -> LoginResult:
+    def _succeed(self, unit: UnitOfWork, attempt: _Attempt, user: User, password: str) -> LoginResult:
         """Record the success, replace a hash made with old parameters, and issue the token."""
-        with self._units() as unit:
-            current = unit.access.users.get(user.user_id, for_update=True)
-            if current is None or current.token_version != user.token_version or not current.active:
-                raise InvalidCredentialsError  # changed by an administrator while signing in
-            if self._hasher.needs_rehash(current.password_hash):
-                current = current.rehashed(self._hasher.hash(password), attempt.now)
-                unit.access.users.save(current)
-            unit.access.login_attempts.add(
-                LoginAttempt(attempt.email_hash, attempt.address, LoginOutcome.SUCCEEDED, attempt.now)
-            )
-            actor = Actor.user(current.user_id, current.role)
-            unit.record(self._entry(AuditAction.LOGIN_SUCCEEDED, actor, current, attempt, {}))
-            unit.commit()
+        current = unit.access.users.get(user.user_id, for_update=True)
+        if current is None or current.token_version != user.token_version or not current.active:
+            raise InvalidCredentialsError  # changed by an administrator while signing in
+        if self._hasher.needs_rehash(current.password_hash):
+            current = current.rehashed(self._hasher.hash(password), attempt.now)
+            unit.access.users.save(current)
+        unit.access.login_attempts.add(
+            LoginAttempt(attempt.email_hash, attempt.address, LoginOutcome.SUCCEEDED, attempt.now)
+        )
+        actor = Actor.user(current.user_id, current.role)
+        unit.record(self._entry(AuditAction.LOGIN_SUCCEEDED, actor, current, attempt, {}))
+        unit.commit()
         lifetime = self._issuer.lifetime_seconds
         claims = TokenClaims(
             current.user_id,

@@ -84,6 +84,7 @@ class MemoryState:
     outbox_ledger: dict[uuid.UUID, LedgerEntry] = field(default_factory=dict)
     outbox_state: OutboxState = field(default_factory=OutboxState)
     login_attempts: list[LoginAttempt] = field(default_factory=list)
+    login_holds: list[tuple[str, str]] = field(default_factory=list)
     # Facts PostgreSQL keeps in columns that the pipeline's ports do not return; the read model shows them.
     raw_received: dict[uuid.UUID, datetime] = field(default_factory=dict)
     issue_ids: dict[tuple[uuid.UUID, str, str], uuid.UUID] = field(default_factory=dict)

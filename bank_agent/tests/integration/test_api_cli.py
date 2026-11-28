@@ -14,9 +14,11 @@ import os
 import shutil
 import signal
 import subprocess
+import threading
 import time
 import uuid
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -211,12 +213,31 @@ def _wait_for(url: str, process: subprocess.Popen[str]) -> httpx.Response:
     pytest.fail("serve did not answer within 30 seconds")
 
 
+def _burst(url: str, email: str, attempts: int = 16) -> dict[int, int]:
+    """Wrong passwords for one email sent at the same instant from `attempts` threads (SPEC 16.2)."""
+    start = threading.Barrier(attempts)
+
+    def send(number: int) -> int:
+        body = {"email": email, "password": f"wrong-phrase-{number:02d}"}
+        start.wait()
+        return httpx.post(url, json=body, timeout=60).status_code
+
+    with ThreadPoolExecutor(attempts) as pool:
+        statuses = list(pool.map(send, range(attempts)))
+    return {status: statuses.count(status) for status in sorted(set(statuses))}
+
+
 def test_serve_starts_answers_and_stops_on_sigterm_with_exit_0(bank: Bank) -> None:
     created = bank.run(
         "users", "create", "--email", "serve@harbor.example", "--name", "Serve Check", "--role", "ANALYST",
         "--password-env", VARIABLE, **{VARIABLE: CHOSEN},
     )  # fmt: skip
     assert created.returncode == 0, created.stderr
+    burst = bank.run(
+        "users", "create", "--email", "burst@harbor.example", "--name", "Burst Check", "--role", "ANALYST",
+        "--password-env", VARIABLE, **{VARIABLE: CHOSEN},
+    )  # fmt: skip
+    assert burst.returncode == 0, burst.stderr
     port = free_port()
     variables = {
         **bank.environment, "PORT": str(port), "BIND_HOST": "127.0.0.1", "JWT_SECRET": new_secret(),
@@ -237,6 +258,7 @@ def test_serve_starts_answers_and_stops_on_sigterm_with_exit_0(bank: Bank) -> No
         token = login.json()["access_token"]
         me = httpx.get(f"{base}/v1/auth/me", headers={"Authorization": f"Bearer {token}"}, timeout=5)
         assert me.status_code == 200 and me.headers["Cache-Control"] == "no-store"
+        assert _burst(f"{base}/v1/auth/login", "burst@harbor.example") == {401: 5, 429: 11}
         process.send_signal(signal.SIGTERM)
         out, err = process.communicate(timeout=60)
     finally:

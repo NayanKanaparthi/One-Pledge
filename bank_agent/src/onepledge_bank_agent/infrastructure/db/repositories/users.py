@@ -96,6 +96,12 @@ class SqlLoginAttemptRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
+    def hold(self, email_sha256: str, client_addr: str) -> None:
+        """Two transaction-scoped advisory locks, the email's first and then the address's, so two
+        attempts can never wait for each other in a cycle; the commit or rollback releases them."""
+        for key in (f"onepledge:login:email:{email_sha256}", f"onepledge:login:address:{client_addr}"):
+            self._session.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(key, 0))))
+
     def add(self, attempt: LoginAttempt) -> None:
         """Insert the attempt."""
         self._session.execute(

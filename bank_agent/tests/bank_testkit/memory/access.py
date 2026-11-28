@@ -62,6 +62,11 @@ class MemoryLoginAttempts:
     def __init__(self, state: MemoryState) -> None:
         self._state = state
 
+    def hold(self, email_sha256: str, client_addr: str) -> None:
+        # Unit tests drive the memory store from one thread, so no other unit can interleave; the keys
+        # are kept so a test can see which ones a unit held.
+        self._state.login_holds.append((email_sha256, client_addr))
+
     def add(self, attempt: LoginAttempt) -> None:
         self._state.login_attempts.append(attempt)
 

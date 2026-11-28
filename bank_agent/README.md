@@ -507,7 +507,10 @@ email, answers an unknown email, a wrong password and an inactive user with the 
 `INVALID_CREDENTIALS`, checks the rate limit before the password (failures of the email
 since the later of the window start and its last success, and failures of the client
 address in the window; a refused attempt is recorded but not counted, SPEC_DECISIONS
-140) and answers 429 `LOGIN_RATE_LIMITED` with `Retry-After`. Every attempt is one
+140) and answers 429 `LOGIN_RATE_LIMITED` with `Retry-After`. The count, the password check and
+the record of the attempt run in one transaction holding two advisory locks, the email hash's and
+the address's, so attempts at the same instant are counted one after another: of 16 concurrent
+wrong passwords at most 5 reach the password check (`tests/integration/test_login_concurrency.py`). Every attempt is one
 `login_attempts` row and one audit entry with the email's SHA-256.
 
 Every answer carries `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and
