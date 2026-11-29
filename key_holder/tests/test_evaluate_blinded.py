@@ -7,7 +7,6 @@ import uuid
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-import oprf
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -20,6 +19,7 @@ from onepledge_key_holder.domain.errors import (
 )
 from onepledge_key_holder.domain.evaluation import EvaluationRequest
 from onepledge_key_holder.domain.identity import HolderId, KeyVersion
+from onepledge_key_holder.infrastructure.oprf_library import oprf
 from onepledge_key_holder.infrastructure.scalar_keyring import (
     ScalarEvaluator,
     ScalarKeyring,

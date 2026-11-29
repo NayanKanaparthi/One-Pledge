@@ -22,7 +22,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-import oprf
 import psycopg
 import pytest
 import structlog
@@ -36,6 +35,7 @@ from onepledge_key_holder.infrastructure.db.engines import DatabaseTarget
 from onepledge_key_holder.infrastructure.db.migrations import MigrationRunner
 from onepledge_key_holder.infrastructure.db.provisioning import DatabaseProvisioner
 from onepledge_key_holder.infrastructure.db.registration import ConfigurationRegistrar
+from onepledge_key_holder.infrastructure.oprf_library import oprf
 from onepledge_key_holder.infrastructure.scalar_keyring import ScalarKeyring
 from onepledge_key_holder.interface.http import UseCases, create_app
 from sqlalchemy.engine import make_url

@@ -195,3 +195,18 @@ def test_the_package_holds_no_env_file() -> None:
         if re.fullmatch(r"\.env(\..*)?", path.name) and path.name != ".env.example"
     ]
     assert env_files == []
+
+
+OPRF_LIBRARY = SOURCE / "infrastructure" / "oprf_library.py"
+
+
+def test_only_oprf_library_imports_oprf_so_no_process_leaves_rbcls_copy() -> None:
+    """SPEC_DECISIONS 25: every other module, the tests included, takes `oprf` from `oprf_library`."""
+    importing = sorted(
+        str(path.relative_to(PACKAGE))
+        for path in [*python_files(), *(PACKAGE / "tests").rglob("*.py")]
+        if path != OPRF_LIBRARY
+        and any(name.split(".")[0] == "oprf" for name in imported(path.read_text(encoding="utf-8")))
+    )
+    assert importing == []
+    assert "oprf" in imported(OPRF_LIBRARY.read_text(encoding="utf-8"))

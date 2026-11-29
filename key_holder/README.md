@@ -82,7 +82,8 @@ key_holder/
         ports                # what the use cases need from outside
       infrastructure/
         settings             # the one module that reads the environment
-        scalar_keyring       # the scalar in memory, the one caller of the oprf package
+        scalar_keyring       # the scalar in memory
+        oprf_library  library_copy  # the one importer of oprf; removes rbcl's libsodium copy
         system  logging_setup
         db/                  # engines, provisioning, migrations, registration, repositories
       interface/
@@ -146,8 +147,8 @@ export PG_ADMIN_URL=postgresql://postgres@localhost:55432/postgres
 export MEMBER_ID=$(python3 -c "import uuid;print(uuid.uuid4())")
 export MEMBER_KEY=$(python3 -c "import secrets;print('opk_'+secrets.token_urlsafe(32))")
 export MEMBER_KEY_HASHES=$(python3 -c "import hashlib,json,os;print(json.dumps({os.environ['MEMBER_ID']:hashlib.sha256(os.environ['MEMBER_KEY'].encode()).hexdigest()}))")
-export KH1_SCALAR=$(python3 -c "import base64,oprf;print(base64.b64encode(bytes(oprf.mask.random())).decode())")
-export KH2_SCALAR=$(python3 -c "import base64,oprf;print(base64.b64encode(bytes(oprf.mask.random())).decode())")
+export KH1_SCALAR=$(python3 -c "import base64;from onepledge_key_holder.infrastructure.oprf_library import oprf;print(base64.b64encode(bytes(oprf.mask.random())).decode())")
+export KH2_SCALAR=$(python3 -c "import base64;from onepledge_key_holder.infrastructure.oprf_library import oprf;print(base64.b64encode(bytes(oprf.mask.random())).decode())")
 export KH1_OWNER_URL=postgresql://onepledge_kh1_owner:kh1-owner-password@localhost:55432/onepledge_kh1
 export KH1_APP_URL=postgresql://onepledge_kh1_app:kh1-app-password@localhost:55432/onepledge_kh1
 export KH2_OWNER_URL=postgresql://onepledge_kh2_owner:kh2-owner-password@localhost:55432/onepledge_kh2

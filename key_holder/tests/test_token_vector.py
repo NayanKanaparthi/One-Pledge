@@ -28,8 +28,8 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import oprf
 import pytest
+from onepledge_key_holder.infrastructure.oprf_library import oprf
 
 from onepledge_bank_agent.domain.dependency_errors import (
     KEY_HOLDER_1,

@@ -8,7 +8,7 @@ FORCE ?=
 
 # Installable packages, in dependency order: the test tools first, since every package's dev extra
 # declares them (SPEC_DECISIONS 117).
-PACKAGES := tools contracts/fakes datagen outside_records bank_agent evaluation
+PACKAGES := tools contracts/fakes datagen outside_records bank_agent evaluation key_holder registry ledger_verifier
 # The exact versions `make ci` last passed with, transitive dependencies included (SPEC_DECISIONS 136).
 CONSTRAINTS := $(CURDIR)/constraints.txt
 CONSTRAINTS_VENV := var/constraints-venv

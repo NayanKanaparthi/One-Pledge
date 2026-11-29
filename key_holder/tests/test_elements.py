@@ -5,13 +5,13 @@ from __future__ import annotations
 import base64
 from datetime import UTC, datetime, timedelta, timezone
 
-import oprf
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 from onepledge_key_holder.domain.credentials import api_key_sha256
 from onepledge_key_holder.domain.daily_window import seconds_until_reset, window_start
 from onepledge_key_holder.domain.elements import decode_element, encode_element, is_usable_scalar
+from onepledge_key_holder.infrastructure.oprf_library import oprf
 
 pytestmark = pytest.mark.unit
 

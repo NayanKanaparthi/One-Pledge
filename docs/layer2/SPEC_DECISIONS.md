@@ -201,3 +201,19 @@ Precedence for layer 2:
 **Decision.** At WP4, Shreyas chose the option labelled "Refuse it (Recommended)". That option read: "REGISTRY_SIGNING_SEED_B64 is refused when it is not 32 bytes, is all zeros, or is the published vector seed (compared by SHA-256, the seed itself is not in src/). WP6 still recomputes signatures.json in a test through the domain signer." So the registry's settings refuse a signing seed that is not the standard base64 of 32 bytes, is all zeros, or has the SHA-256 of the published vector seed.
 
 **Affects.** WP4 (`registry/` settings), WP6 (the signature vector test).
+
+## 24. `make ci` installs and tests the three layer 2 packages
+
+**Question.** `BUILD_INSTRUCTIONS.md` section 3 lets the `Makefile` change only when a package says so, and WP1 said not to change `PACKAGES`. So `make setup` did not install `key_holder`, `registry` or `ledger_verifier`, and `make ci` (the merge gate, root `README.md` "Repository rules") never ran their tests.
+
+**Decision.** Before merging main into the WP4 branch, Shreyas relayed Nayan's request and approved it: "Add your three packages to PACKAGES in the Makefile so make ci actually runs your tests." `PACKAGES` becomes `tools contracts/fakes datagen outside_records bank_agent evaluation key_holder registry ledger_verifier`. The layer 2 packages come after `bank_agent`, which the key holder's dev extra installs (decision 16). `make setup` now installs them, and `make test` and `make test-fast` run their tests. `COVERAGE_PACKAGES` and the coverage gates do not change; each layer 2 package keeps its own gate in its work package's commands.
+
+**Affects.** `Makefile` (`PACKAGES` only), every later package's `make ci`.
+
+## 25. The key holder loads `oprf` through one module that removes rbcl's copy
+
+**Question.** Layer 1 SPEC_DECISIONS 152: `oprf` needs `rbcl`, and `rbcl` writes a 2.7 MB copy of libsodium into the temporary directory every time a process imports it and never removes it. Layer 1 fixed that in the bank and the doubles. `key_holder/src/onepledge_key_holder/infrastructure/scalar_keyring.py` and seven key holder test files still imported `oprf` directly, so every key holder process and test process left a file behind.
+
+**Decision.** Shreyas relayed Nayan's request and approved it: "in key_holder, don't import oprf directly, it leaves a 2.7MB file in /tmp every time. We fixed that in decision 152, so load it the way contracts/fakes/oprf_library.py does." `key_holder` gets `infrastructure/library_copy.py`, which is the layer 1 rule copied (the key holder may import neither the doubles nor the bank, `SPEC.md` section 3), and `infrastructure/oprf_library.py`, the only module of the package that imports `oprf`, which calls `remove_rbcl_copy()` once. `scalar_keyring.py`, every test and the README's setup one-liners take `oprf` from it. `tests/test_library_copy.py` holds layer 1's tests (a bare import leaves one file, loading the key holder leaves none and still evaluates, nothing else is removed), and `tests/test_architecture.py` fails if any other file imports `oprf`.
+
+**Affects.** `key_holder/` (src, tests, README). The registry and the verifier do not import `oprf`.

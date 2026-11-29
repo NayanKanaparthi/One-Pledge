@@ -8,10 +8,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-import oprf
-
 from onepledge_key_holder.domain.elements import is_usable_scalar
 from onepledge_key_holder.domain.identity import KeyVersion
+from onepledge_key_holder.infrastructure.oprf_library import oprf
 
 
 class UnusableScalarError(ValueError):

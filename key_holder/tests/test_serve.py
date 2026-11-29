@@ -18,8 +18,8 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import oprf
 import pytest
+from onepledge_key_holder.infrastructure.oprf_library import oprf
 
 from onepledge_testtools.network import LOOPBACK_IPV4, free_port
 from onepledge_testtools.processes import run, start, stop

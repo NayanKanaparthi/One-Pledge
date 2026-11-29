@@ -16,7 +16,6 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import httpx
-import oprf
 import psycopg
 import pytest
 import structlog
@@ -29,6 +28,7 @@ from onepledge_key_holder.infrastructure.db.migrations import MigrationRunner
 from onepledge_key_holder.infrastructure.db.provisioning import DatabaseProvisioner
 from onepledge_key_holder.infrastructure.db.registration import ConfigurationRegistrar
 from onepledge_key_holder.infrastructure.db.repositories import Database
+from onepledge_key_holder.infrastructure.oprf_library import oprf
 from onepledge_key_holder.infrastructure.settings import ServeSettings
 from onepledge_key_holder.interface.composition import build_app
 
