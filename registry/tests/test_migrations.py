@@ -1,4 +1,4 @@
-"""The Alembic layout: `alembic.ini` finds the packaged migrations, which hold no revision before WP4."""
+"""The Alembic layout: `alembic.ini` finds the packaged migrations, one line of revisions (WP4)."""
 
 from __future__ import annotations
 
@@ -17,4 +17,9 @@ def test_alembic_ini_points_at_the_migrations_beside_src() -> None:
     script = ScriptDirectory.from_config(Config(str(PACKAGE / "alembic.ini")))
     assert Path(script.dir).resolve() == (PACKAGE / "migrations").resolve()
     assert (Path(script.dir) / "env.py").is_file()
-    assert script.get_heads() == []
+    assert script.get_heads() == ["0003_grants"]
+    assert [r.revision for r in script.walk_revisions()] == [
+        "0003_grants",
+        "0002_ledger_guard",
+        "0001_schema",
+    ]

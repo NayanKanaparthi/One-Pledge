@@ -1,4 +1,4 @@
-"""Domain of the registry: locks, ledger events, cases and matching rules (WP4, WP5).
+"""Domain of the registry: canonical JSON, the hash chain, checkpoints, members, the replay (WP4).
 
 No database, web framework or network.
 """

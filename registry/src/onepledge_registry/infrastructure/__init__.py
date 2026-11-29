@@ -1,1 +1,1 @@
-"""Infrastructure of the registry: settings from the environment."""
+"""Infrastructure of the registry: settings, the database, the signer, the clock."""

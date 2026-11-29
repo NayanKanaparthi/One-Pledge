@@ -1,1 +1,1 @@
-"""Migration revisions of the registry database. The schema of SPEC section 5 arrives in WP4."""
+"""Migration revisions of the registry database: 0001_schema, 0002_ledger_guard, 0003_grants."""

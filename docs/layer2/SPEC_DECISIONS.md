@@ -169,3 +169,35 @@ Precedence for layer 2:
 **Decision.** At WP3, Shreyas chose the option labelled "One-line Makefile fix (Recommended)". WP3 changes one line of the `typecheck` target, the key holder's, to `@MYPYPATH=bank_agent/src $(MYPY) key_holder/src key_holder/tests key_holder/migrations`, the same pattern as the bank_agent line. Nothing else in the `Makefile` changes, and no layer 1 gate is weakened. The bank calls in the test stay checked by mypy strict, with no `type: ignore`.
 
 **Affects.** WP3 (`Makefile` `typecheck` target, the key holder line only).
+
+## 18. `db migrate` writes the genesis events once (BUILD_INSTRUCTIONS C7)
+
+**Question.** `SPEC.md` section 5.1 and WP4 Create say the `MEMBER_JOINED` events and checkpoint 1 are written "on first provision". WP4 "Show it working" runs `onepledge-registry db migrate` against an empty database and then prints them. In the `outside_records/` shape, `db provision` creates the roles and the database, and `db migrate` creates the tables, so `db provision` runs before `ledger_events` exists.
+
+**Decision.** At WP4, Shreyas chose the option labelled "db migrate, once (Recommended)". That option read: "After Alembic reaches head, in one owner transaction, only when ledger_events is empty: this is the ledger's first provision. Matches WP4 'Show it working' and the key holder precedent (its db migrate records configuration). A repeat run appends nothing." So `db provision` creates the roles and the database only. `db migrate` migrates to head and then, in one transaction as the owner role, appends the genesis events, signs checkpoint 1 and queues the `CHECKPOINT` messages, only when `ledger_events` holds no event. A later `db migrate` appends no event.
+
+**Affects.** WP4 (`registry/` CLI and genesis).
+
+## 19. The rebuild reproduces the ledger-derived tables (SPEC 5.2)
+
+**Question.** `SPEC.md` section 5.2 says every projection table is rebuilt by replaying `ledger_events` from seq 1. Some of what those tables hold is in no event payload the double defines: the key hashes of `api_credentials`, the stored response bytes of `submissions`, the message ids and acknowledgements of `outbox`, the `access_log` rows, certificate bodies and signatures, and checkpoint signatures and `signed_at` (the double's `CHECKPOINT_SIGNED` payload holds only `checkpoint_seq`, `last_event_seq` and `head_hash`). `BUILD_PLAN.md` section 5 says "Locks/cases are views rebuilt by replaying ledger_events."
+
+**Decision.** At WP4, Shreyas chose the option labelled "Ledger-derived tables (Recommended)". That option read: "Check the chain, then rewrite the tables whose content is in the ledger (members now; locks, field tokens, candidates and cases when WP5 adds those events) in one owner transaction. Check each checkpoints row against its CHECKPOINT_SIGNED event (seq, last_event_seq, head_hash) without rewriting it. api_credentials, submissions, outbox, access_log and the signatures are records beside the ledger and are not replayed." So the rebuild command first checks the whole chain and stops, with nothing written, at the first broken seq. It then rewrites `members` from the `MEMBER_JOINED` events, and checks every `checkpoints` row against its `CHECKPOINT_SIGNED` event. WP5 extends the replay to the lock and case events it adds. Event payloads stay the double's, so the canonical bytes still match (decision 11).
+
+**Affects.** WP4 (rebuild command), WP5 (lock and case replay).
+
+## 20. The registry member list is fixed at genesis
+
+**Question.** After genesis, `db migrate` may run again with a member list that differs from the members the ledger's `MEMBER_JOINED` events recorded. No work package covers adding a member later.
+
+**Decision.** At WP4, Shreyas chose the option labelled "Refuse, exit 1 (Recommended)". That option read: "One sentence: the member list differs from the ledger's members, and adding members is not part of this version. Nothing is written. A changed key hash for an existing member is still allowed: api_credentials is made equal to the list, as in the key holder." So `db migrate` compares the configured member ids with the member ids of the ledger's `MEMBER_JOINED` events. When the two sets differ it exits 1 with one sentence and writes nothing. When they are equal, `api_credentials` is made equal to the configured key hashes.
+
+**Affects.** WP4 (`db migrate`).
+
+## 21. The registry refuses the published signing seed
+
+**Question.** The registry double refuses the signing seed published in `contracts/examples/vectors/signatures.json` (`contracts/fakes/README.md`). The bank refuses that vector's public key as a trust anchor (`bank_agent/src/onepledge_bank_agent/infrastructure/setting_reader.py`, `TEST_VECTOR_PUBLIC_KEYS`), so a registry signing with it could never serve the bank. Decision 15 let the key holder accept its vector scalars only because WP3 needed them. No layer 2 package needs a running registry with the vector seed.
+
+**Decision.** At WP4, Shreyas chose the option labelled "Refuse it (Recommended)". That option read: "REGISTRY_SIGNING_SEED_B64 is refused when it is not 32 bytes, is all zeros, or is the published vector seed (compared by SHA-256, the seed itself is not in src/). WP6 still recomputes signatures.json in a test through the domain signer." So the registry's settings refuse a signing seed that is not the standard base64 of 32 bytes, is all zeros, or has the SHA-256 of the published vector seed.
+
+**Affects.** WP4 (`registry/` settings), WP6 (the signature vector test).
