@@ -196,6 +196,25 @@ def test_the_source_tree_keeps_the_spec_2_2_size_limits() -> None:
     assert source_tree_problems(SOURCE) == []
 
 
+# SPEC 8.6: "a use case does one thing and is at most about 150 lines". About is read as 170: that
+# keeps IngestTape (165 lines: refusal, parsing, storing and auditing one upload) whole, which release
+# review B accepted, and refuses anything clearly longer, such as the 226 lines SyncRegistryOutbox had
+# before its page reading, message handling and acknowledgements became classes of their own.
+USE_CASE_LINES = 170
+
+
+def test_every_use_case_class_stays_within_about_150_lines() -> None:
+    too_long = [
+        f"{path.name}:{node.name} has {node.end_lineno - node.lineno + 1} lines"
+        for path in sorted((SOURCE / "application").glob("*.py"))
+        for node in parsed(path).body
+        if isinstance(node, ast.ClassDef)
+        and node.end_lineno is not None
+        and node.end_lineno - node.lineno + 1 > USE_CASE_LINES
+    ]
+    assert too_long == []
+
+
 def test_every_migration_function_stays_within_60_lines() -> None:
     """The module limit is for `src/`; a migration's DDL may be long, its functions may not."""
     problems = [

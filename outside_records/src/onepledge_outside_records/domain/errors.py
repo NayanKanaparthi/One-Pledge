@@ -12,11 +12,11 @@ from types import MappingProxyType
 MESSAGES: Mapping[str, str] = MappingProxyType(
     {
         "UNAUTHENTICATED": "A valid API key is required.",
-        "VALIDATION_ERROR": "The request is not valid. See details.",
+        "VALIDATION_ERROR": "The request is not valid; see details.",
         "TITLE_NOT_FOUND": "No title record exists for the requested vehicle.",
         "CONTRACT_NOT_FOUND": "No contract record exists for the requested vehicle.",
         "SERVICE_UNAVAILABLE": "The service is temporarily unavailable. Try again.",
-        "INTERNAL_ERROR": "An unexpected error occurred. Quote the request id when reporting it.",
+        "INTERNAL_ERROR": "An unexpected error occurred; quote the request id when reporting it.",
         "NOT_FOUND": "The requested resource does not exist.",
         "METHOD_NOT_ALLOWED": "This method is not allowed on this resource.",
     }

@@ -44,8 +44,11 @@ def attempt(database: BankDatabase, role: str, actions: Sequence[Action]) -> str
 def stored_row(database: BankDatabase, table: str, order: str) -> Row:
     """One stored row of a table, its jsonb values wrapped so that they can be written back."""
     with database.connect("owner") as connection:
-        cursor = connection.execute(sql.SQL("SELECT * FROM {} ORDER BY {} LIMIT 1").format(
-            sql.Identifier(table), sql.Identifier(order)))  # fmt: skip
+        cursor = connection.execute(
+            sql.SQL("SELECT * FROM {} ORDER BY {} LIMIT 1").format(
+                sql.Identifier(table), sql.Identifier(order)
+            )
+        )
         values = cursor.fetchone()
         assert values is not None and cursor.description is not None
         return {
@@ -105,8 +108,10 @@ def values_insert(table: str, rows: Sequence[Mapping[str, object]], conflict: st
     columns = list(rows[0])
     row_sql = sql.SQL("({})").format(sql.SQL(", ").join(sql.Placeholder() * len(columns)))
     statement = sql.SQL("INSERT INTO {} ({}) VALUES {} {}").format(
-        sql.Identifier(table), sql.SQL(", ").join(map(sql.Identifier, columns)),
-        sql.SQL(", ").join([row_sql] * len(rows)), sql.SQL(conflict),
-    )  # fmt: skip
+        sql.Identifier(table),
+        sql.SQL(", ").join(map(sql.Identifier, columns)),
+        sql.SQL(", ").join([row_sql] * len(rows)),
+        sql.SQL(conflict),
+    )
     parameters = [row[column] for row in rows for column in columns]
     return lambda connection: connection.execute(statement, parameters)

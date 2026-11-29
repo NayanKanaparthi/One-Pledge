@@ -228,8 +228,11 @@ def test_the_window_of_outside_records_is_unchanged_for_a_storable_answer() -> N
     payment = {"payment_id": str(uuid.uuid4()), "vin": VIN.value, "paid_on": "2026-10-01",
                "amount_cents": 41000, "deposit_bank_code": "HARBOR"}  # fmt: skip
     client = OutsideRecordsClient(
-        caller(lambda r: httpx.Response(200, content=wire({"items": [payment], "total": 1})),
-               "outside_records", [])
-    )  # fmt: skip
+        caller(
+            lambda r: httpx.Response(200, content=wire({"items": [payment], "total": 1})),
+            "outside_records",
+            [],
+        )
+    )
     window = client.payments(VIN, date(2026, 9, 1), date(2026, 11, 1))
     assert len(window.payments) == 1

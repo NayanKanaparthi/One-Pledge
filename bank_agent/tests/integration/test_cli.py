@@ -42,7 +42,7 @@ from onepledge_bank_agent.infrastructure.db.role_check import ADVICE, Violation
 from onepledge_bank_agent.infrastructure.http.base import HttpTimeouts
 from onepledge_bank_agent.interface.cli.main import main
 from onepledge_bank_agent.interface.cli.output import Output
-from onepledge_bank_agent.interface.composition import Collaborators
+from onepledge_bank_agent.interface.resources import Collaborators
 
 pytestmark = pytest.mark.integration
 
@@ -232,8 +232,11 @@ def test_seed_reference_loads_the_bank_reference_data_audits_it_and_is_idempoten
 ) -> None:
     cli = cli_for(monkeypatch, bank_db.environment())
     first = cli("seed-reference", "--data-dir", str(example_data))
-    stored = pairs(bank_db, "SELECT 'lenders', count(*)::text FROM lenders UNION ALL "
-                   "SELECT 'facilities', count(*)::text FROM facilities")  # fmt: skip
+    stored = pairs(
+        bank_db,
+        "SELECT 'lenders', count(*)::text FROM lenders UNION ALL "
+        "SELECT 'facilities', count(*)::text FROM facilities",
+    )
     digest = hashlib.sha256((example_data / "reference.json").read_bytes()).hexdigest()
     lenders, facilities = int(stored["lenders"]), int(stored["facilities"])
     assert first.code == 0 and facilities > 0

@@ -94,9 +94,14 @@ class TestUnitOfWork:
                 unit.commit()
         with ports.units() as unit:
             unit.record(
-                AuditDraft(AuditAction.TAPE_RETRY_REQUESTED, Actor.user(user, Role.CREDIT_OFFICER),
-                           AuditObjectType.TAPE_SUBMISSION, None, detail={"n": 99})
-            )  # fmt: skip
+                AuditDraft(
+                    AuditAction.TAPE_RETRY_REQUESTED,
+                    Actor.user(user, Role.CREDIT_OFFICER),
+                    AuditObjectType.TAPE_SUBMISSION,
+                    None,
+                    detail={"n": 99},
+                )
+            )
             unit.commit()
         with ports.units() as unit:
             entries = list(unit.history.audit_entries())

@@ -82,10 +82,17 @@ class TestHistory:
             assert unit.history.tape(uuid.uuid4()) is None
         facts = tape.facts
         assert found == StoredTape(
-            facts.submission_id, TapeSource.FILE_UPLOAD, facts.kind, facts.facility_id, facts.as_of_date,
-            facts.file_sha256, facts.rows_sha256, facts.row_count, SUMMIT_LAYOUT,
+            facts.submission_id,
+            TapeSource.FILE_UPLOAD,
+            facts.kind,
+            facts.facility_id,
+            facts.as_of_date,
+            facts.file_sha256,
+            facts.rows_sha256,
+            facts.row_count,
+            SUMMIT_LAYOUT,
             tuple(StoredRow(r.row_number, r.text, r.cells, dict(r.payload), r.row_sha256) for r in rows),
-        )  # fmt: skip
+        )
 
 
 @dataclass(frozen=True)
@@ -263,12 +270,15 @@ class TestStageRows:
             found = unit.history.loan_values()
         assert found == {
             held.loan_id: row(
-                held.terms.vin.value, held.terms.borrower_ref.value, held.terms.origination_date,
-                held.terms.original_amount.cents, held.record.current_balance.cents,
+                held.terms.vin.value,
+                held.terms.borrower_ref.value,
+                held.terms.origination_date,
+                held.terms.original_amount.cents,
+                held.record.current_balance.cents,
                 held.record.lender_loan_number.value,
             )
             for held in made.loans
-        }  # fmt: skip
+        }
 
 
 TABLES = ("loans", "tape_submissions", "alerts", "users")

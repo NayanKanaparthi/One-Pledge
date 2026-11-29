@@ -30,7 +30,8 @@ from onepledge_bank_agent.infrastructure.db.readable import read_rows
 TABLE = "certificates"
 
 
-def _certificate(row: CertificateRow) -> Certificate:
+def certificate_from_row(row: CertificateRow) -> Certificate:
+    """A stored certificate row with its verdict."""
     return Certificate(
         certificate_row_id=row.certificate_row_id,
         certificate_id=row.certificate_id,
@@ -91,7 +92,9 @@ class SqlCertificateRepository:
         statement = select(CertificateRow).where(
             CertificateRow.request_id.in_(wanted), CertificateRow.verified
         )
-        rows = read_rows(self._session, statement, CertificateRow.certificate_row_id, _certificate, TABLE)
+        rows = read_rows(
+            self._session, statement, CertificateRow.certificate_row_id, certificate_from_row, TABLE
+        )
         return {row.request_id: row for row in rows}
 
     def all(self) -> list[Certificate]:
@@ -99,7 +102,9 @@ class SqlCertificateRepository:
         statement = select(CertificateRow).order_by(
             CertificateRow.received_at, CertificateRow.certificate_row_id
         )
-        return read_rows(self._session, statement, CertificateRow.certificate_row_id, _certificate, TABLE)
+        return read_rows(
+            self._session, statement, CertificateRow.certificate_row_id, certificate_from_row, TABLE
+        )
 
     def expected(self) -> int:
         """Answered registry requests: each names the certificate it should have."""

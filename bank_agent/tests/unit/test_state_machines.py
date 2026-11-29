@@ -51,9 +51,18 @@ RESUMABLE = [T.RECEIVED, T.CLEANED, T.CHECKED, T.TOKENIZED, T.SUBMITTED]
 
 def facts() -> TapeFacts:
     return TapeFacts(
-        uuid.uuid4(), uuid.uuid4(), TapeKind.PLEDGE, TapeSource.FILE_UPLOAD, "t.csv", "a" * 64, "b" * 64,
-        date(2026, 10, 15), 3, uuid.uuid4(), AT,
-    )  # fmt: skip
+        uuid.uuid4(),
+        uuid.uuid4(),
+        TapeKind.PLEDGE,
+        TapeSource.FILE_UPLOAD,
+        "t.csv",
+        "a" * 64,
+        "b" * 64,
+        date(2026, 10, 15),
+        3,
+        uuid.uuid4(),
+        AT,
+    )
 
 
 def tape_at(

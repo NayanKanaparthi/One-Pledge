@@ -134,16 +134,33 @@ T0 = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
 SUBMISSION = uuid.UUID(int=0x5B)
 LENDER = Lender(uuid.UUID(int=0x1E), "Summit Auto Finance LLC", Lei(lei("00000ONEPLEDGESUM1")))
 FACILITY = Facility(
-    uuid.UUID(int=0xFA), LENDER.lender_id, "HARBOR-SUMMIT", "Summit line", 7_500_000_000, 8500,
-    FacilityStatus.ACTIVE, date(2025, 3, 1),
-)  # fmt: skip
+    uuid.UUID(int=0xFA),
+    LENDER.lender_id,
+    "HARBOR-SUMMIT",
+    "Summit line",
+    7_500_000_000,
+    8500,
+    FacilityStatus.ACTIVE,
+    date(2025, 3, 1),
+)
 LOAN_IDS = [uuid.UUID(int=0x10 + n) for n in range(3)]
 VINS = vins(3, start=70)
 REQUESTS = [
-    RegistryRequest(uuid.UUID(int=0x30 + n), SUBMISSION, RequestOrigin.TAPE, n, hex64(("key", n)),
-                    TapeKind.PLEDGE, KEY_V1, 1, 0, None, None)
+    RegistryRequest(
+        uuid.UUID(int=0x30 + n),
+        SUBMISSION,
+        RequestOrigin.TAPE,
+        n,
+        hex64(("key", n)),
+        TapeKind.PLEDGE,
+        KEY_V1,
+        1,
+        0,
+        None,
+        None,
+    )
     for n in range(2)
-]  # fmt: skip
+]
 ITEM_REFS = [uuid.UUID(int=0x40 + n) for n in range(2)]
 ISSUES = (
     CleaningIssue("vin", CleaningProblem.WHITESPACE_TRIMMED, CleaningAction.FIXED),
@@ -167,18 +184,32 @@ def write_submission(backend: PortBackend) -> None:
         unit.facilities.upsert_facility(FACILITY)
         unit.commit()
     facts = TapeFacts(
-        SUBMISSION, FACILITY.facility_id, TapeKind.PLEDGE, TapeSource.FILE_UPLOAD, "t.csv", "a" * 64,
-        "b" * 64, date(2026, 10, 15), 3, user, T0,
-    )  # fmt: skip
+        SUBMISSION,
+        FACILITY.facility_id,
+        TapeKind.PLEDGE,
+        TapeSource.FILE_UPLOAD,
+        "t.csv",
+        "a" * 64,
+        "b" * 64,
+        date(2026, 10, 15),
+        3,
+        user,
+        T0,
+    )
     loans = [
         Loan.open(
-            LoanDraft(loan_id, FACILITY.facility_id, SUBMISSION, LenderLoanNumber(f"SAF-{n}"),
-                      LoanTerms(Vin(vin), BorrowerRef("C1234567"), date(2025, 1, 2), Money(1_000_00)),
-                      Money(900_00)),
+            LoanDraft(
+                loan_id,
+                FACILITY.facility_id,
+                SUBMISSION,
+                LenderLoanNumber(f"SAF-{n}"),
+                LoanTerms(Vin(vin), BorrowerRef("C1234567"), date(2025, 1, 2), Money(1_000_00)),
+                Money(900_00),
+            ),
             T0,
         )[0]
         for n, (loan_id, vin) in enumerate(zip(LOAN_IDS, VINS, strict=True))
-    ]  # fmt: skip
+    ]
     with backend.units() as unit:
         unit.tapes.add(TapeSubmission.receive(facts), SUMMIT_LAYOUT)
         unit.raw_rows.add_many(SUBMISSION, raw_rows(SUMMIT_HEADER, 4), T0)
@@ -203,9 +234,17 @@ def write_submission(backend: PortBackend) -> None:
         ITEM_REFS[0], hex64("asset").value, "LOCKED", uuid.UUID(int=0x50), False, None, None, (), None, None
     )
     answer = RegistryAnswer(
-        201, False, uuid.UUID(int=0x51), uuid.UUID(int=0x52), TapeKind.PLEDGE, KEY_V1, 7,
-        uuid.UUID(int=0x53), (locked,), {"note": TRICKY[0], "results": 1},
-    )  # fmt: skip
+        201,
+        False,
+        uuid.UUID(int=0x51),
+        uuid.UUID(int=0x52),
+        TapeKind.PLEDGE,
+        KEY_V1,
+        7,
+        uuid.UUID(int=0x53),
+        (locked,),
+        {"note": TRICKY[0], "results": 1},
+    )
     with backend.units() as unit:
         unit.requests.mark_sent(REQUESTS[0].request_id, T0 + timedelta(minutes=3))
         unit.requests.store_answer(REQUESTS[0].request_id, answer, T0 + timedelta(minutes=4))

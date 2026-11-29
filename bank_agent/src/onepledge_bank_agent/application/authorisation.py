@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import NoReturn
 
 from onepledge_bank_agent.application.events import LogEvent
 from onepledge_bank_agent.application.ports import OperationalLog, UnitOfWorkFactory
@@ -28,12 +29,14 @@ class Authoriser:
     def require(self, requester: Requester, operation: Operation) -> uuid.UUID:
         """The acting user's id when the role is allowed; raises `ForbiddenError` after auditing otherwise."""
         actor = requester.actor
-        if (
-            actor.role is not None
-            and actor.user_id is not None
-            and self._policy.allows(actor.role, operation)
-        ):
-            return actor.user_id
+        if actor.role is None or actor.user_id is None or not self._policy.allows(actor.role, operation):
+            self.refuse(requester, operation)
+        return actor.user_id
+
+    def refuse(self, requester: Requester, operation: Operation) -> NoReturn:
+        """Audit `ACCESS_DENIED` for the operation and raise `ForbiddenError`: for a role the matrix does not
+        allow, and for a rule of SPEC 18.2 that names the person, such as an administrator's own role."""
+        actor = requester.actor
         route = self._policy.route(operation)
         with self._units() as unit:
             unit.record(

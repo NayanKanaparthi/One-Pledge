@@ -18,13 +18,13 @@ from onepledge_bank_agent.application.advance_submission import StageOutcome
 from onepledge_bank_agent.application.create_release_instruction import ReleaseCommand
 from onepledge_bank_agent.application.faults import FaultInjector, NoFaults
 from onepledge_bank_agent.application.ingest_tape import IngestCommand
+from onepledge_bank_agent.application.outbox_results import SyncResult
 from onepledge_bank_agent.application.ports import Clock
 from onepledge_bank_agent.application.requester import Requester
 from onepledge_bank_agent.application.resubmit_loan import ResubmitCommand
 from onepledge_bank_agent.application.retry_tape import RetryCommand
 from onepledge_bank_agent.application.review_alert import ReviewAction, ReviewCommand
 from onepledge_bank_agent.application.run_pipeline_worker import WorkerReport
-from onepledge_bank_agent.application.sync_registry_outbox import SyncResult
 from onepledge_bank_agent.domain.alert import Alert
 from onepledge_bank_agent.domain.audit import Actor
 from onepledge_bank_agent.domain.enums import BankPosition, Role, TapeKind, TapeStatus
@@ -33,7 +33,8 @@ from onepledge_bank_agent.domain.loan import Loan
 from onepledge_bank_agent.domain.tape import TapeSubmission
 from onepledge_bank_agent.infrastructure.clock import SystemClock
 from onepledge_bank_agent.infrastructure.stop_signal import EventStopSignal
-from onepledge_bank_agent.interface.composition import Collaborators, RuntimeComposition
+from onepledge_bank_agent.interface.composition import RuntimeComposition
+from onepledge_bank_agent.interface.resources import Collaborators
 
 
 def _no_sleep(seconds: float) -> None:
@@ -120,7 +121,7 @@ class BankAgentHarness:
         command = IngestCommand(
             self.facility_id(facility_code), kind, as_of, name, data, Actor.user(user, role)
         )
-        return self.composition.ingest_tape().execute(command)
+        return self.composition.actions().ingest.execute(command)
 
     def run_worker(self) -> WorkerReport:
         """`onepledge-bank worker --once`."""
@@ -145,12 +146,14 @@ class BankAgentHarness:
 
     def retry(self, submission: TapeSubmission) -> TapeSubmission:
         """`POST /v1/tapes/{id}/retry` as the credit officer."""
-        return self.composition.retry_tape().execute(RetryCommand(submission.submission_id, self.requester()))
+        return self.composition.actions().retry.execute(
+            RetryCommand(submission.submission_id, self.requester())
+        )
 
     def release(self, facility_id: uuid.UUID, loan_ids: Sequence[uuid.UUID], as_of: date) -> TapeSubmission:
         """`POST /v1/releases` as the credit officer."""
         command = ReleaseCommand(facility_id, as_of, tuple(loan_ids), self.requester())
-        return self.composition.create_release().execute(command)
+        return self.composition.actions().release.execute(command)
 
     def review(
         self, alert_id: uuid.UUID, action: ReviewAction, position: BankPosition | None = None
@@ -158,16 +161,16 @@ class BankAgentHarness:
         """`POST /v1/alerts/{id}/review`: START_REVIEW as the analyst, SUBMIT_POSITION as the officer."""
         role = Role.ANALYST if action is ReviewAction.START_REVIEW else Role.CREDIT_OFFICER
         command = ReviewCommand(alert_id, action, self.requester(role), position, "reviewed with the lender")
-        return self.composition.review_alert().execute(command)
+        return self.composition.actions().review.execute(command)
 
     def resubmit(self, loan_id: uuid.UUID) -> Loan:
         """`POST /v1/loans/{id}/resubmit` as the credit officer."""
-        return self.composition.resubmit_loan().execute(ResubmitCommand(loan_id, self.requester()))
+        return self.composition.actions().resubmit.execute(ResubmitCommand(loan_id, self.requester()))
 
     def verify(self) -> IntegrityReport:
         """`onepledge-bank integrity verify`."""
-        return self.composition.deep_verification().execute(Requester.command_line())
+        return self.composition.actions().verify.execute(Requester.command_line())
 
     def report(self) -> IntegrityReport:
         """`GET /v1/integrity`."""
-        return self.composition.integrity_report().execute()
+        return self.composition.actions().report.execute()

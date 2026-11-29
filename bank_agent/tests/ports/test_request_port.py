@@ -113,9 +113,13 @@ class TestRequests:
             stored_items = unit.requests.items(made.request_id)
             expected = unit.evidence.certificates.expected()
         assert found == replace(
-            made, attempts=1, response_status=201, certificate_id=given.certificate_id,
-            registry_submission_id=given.submission_id, as_of_seq=given.as_of_seq,
-        )  # fmt: skip
+            made,
+            attempts=1,
+            response_status=201,
+            certificate_id=given.certificate_id,
+            registry_submission_id=given.submission_id,
+            as_of_seq=given.as_of_seq,
+        )
         assert stored_items == [
             ItemRecord(items[0].item_ref, 0, items[0].loan_id, None, None),
             ItemRecord(items[1].item_ref, 1, items[1].loan_id, RegistryItemResult.CONFLICT, case),

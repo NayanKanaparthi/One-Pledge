@@ -1972,3 +1972,185 @@ Verified on a second PostgreSQL 16 cluster: before the change, with `timezone=UT
 2. A test of an operating system refusal asserts the product's sentence for the error the system actually raised: the refusal test first makes the directory itself, takes the errno, and expects the plain words of decision 23 (d) for it, from a table written in the test. A second test makes each refusal deterministically (EACCES, EPERM, EROFS, ENOSPC, ENOTDIR) with a refusing `mkdir`, so every sentence is checked on every system and for root.
 3. Where the product prints the operating system's own description of an error, the test derives the expected words from the errno (`os.strerror`), not from one platform's text (the reference file that is a directory).
 4. The search for the same two classes in the rest of the suite: `make ci` passes with a `TMPDIR` of 162 characters (4,852 tests), so no other test depends on the length of the temporary path; the tests that compare an operating system's error text either build the error themselves from `os.strerror` or are the cases above. One test still matches a PostgreSQL message ("permission denied" when a role connects to another bank's database); that is the server's text, which depends on its `lc_messages`, not on the operating system, and the test servers run with `C.UTF-8`.
+
+## 139. The rules are frozen from WP4 on (Nayan, Nov 27)
+
+Review rounds 2 to 8 kept adding requirements: every reviewer probe outside a written procedure became a new decision, so the target moved each round and the loop could not close. From this decision on:
+
+1. `SPEC.md`, decisions 1 to 138 and `RUBRIC.md` are frozen. A new decision may only resolve a contradiction or an ambiguity in that frozen text, or fix a defect in a test or the tooling; it never adds a requirement.
+2. A review grades its package's owned and contributed criteria by the procedures written in `RUBRIC.md`, with the reading changes already recorded in decisions 1 to 138.
+3. A reviewer's finding outside a written procedure fails a criterion only when it violates explicit text in `BUILD_PLAN.md`, `SPEC.md` or decisions 1 to 138 (grading rule 8 is read that narrowly). Any other finding is recorded in `docs/layer1/KNOWN_LIMITATIONS.md` with a severity (high, medium, low), a reproduction and the reason it is not fixed now. A high finding there is raised with Nayan, who decides whether it becomes work.
+4. Release is still the WP5 review passing all 70 criteria on one commit from a fresh clone.
+
+## Round 10: readings made while building WP4
+
+Each decision below resolves an ambiguity or a contradiction in the frozen text (decision 139.1) that the WP4 implementer met while building the HTTP API and the commands. None adds a requirement; each picks the reading that fits the frozen text best and says why. They are proposals for review like every implementer reading; nothing in `contracts/` changes.
+
+## 140. A login refused by the rate limit is recorded but not counted (resolves an ambiguity)
+
+**Ambiguity.** SPEC 16.2 makes every attempt one `login_attempts` row and counts "failed attempts" against the limit. The table of SPEC 12.1 has only `succeeded`, so a refused attempt would be stored as a failure and counted, and each refused try would push the wait further out: a person who keeps trying would never be let in, which is not what "seconds until the oldest counted failure leaves the window" describes.
+
+**Decision.** Migration 0017 adds `login_attempts.rate_limited boolean NOT NULL DEFAULT false` with `ck_login_attempts_outcome`: `NOT (succeeded AND rate_limited)`. A refused attempt is one row with `rate_limited` true and one `LOGIN_RATE_LIMITED` entry; only rows with neither flag are failures. `Retry-After` is the seconds until the oldest counted failure leaves the window (at least 1). The schema manifest is regenerated for the column and the check.
+
+## 141. An administrator's own role change is a 403 (resolves an ambiguity)
+
+**Ambiguity.** SPEC 18.2 says an ADMIN "cannot change their own role" but names no status or code for it; 409 `LAST_ADMIN` is named only for the last active administrator.
+
+**Decision.** It is 403 `FORBIDDEN`, audited as `ACCESS_DENIED` for `PATCH /v1/users/{user_id}` exactly as a role the matrix refuses: the rule is about who may do what, which is what 403 means in SPEC 18.3, and `LAST_ADMIN` keeps its single meaning. Asking for the role one already has is no change and is allowed. Nothing is written but the denial.
+
+## 142. A stored row that cannot be read back is left out of a list (resolves an ambiguity)
+
+**Ambiguity.** Decision 100 makes every reader able to read back what is stored and reports a row forced past those bounds by a superuser as an `UNREADABLE` evidence problem; it does not say what a list page does with such a row.
+
+**Decision.** A list leaves the row out of its page and writes one warning record `unreadable_row_skipped` with the table and the count (no value); `total` still counts it. A single read of such a row answers 404. Deep verification reports it, as decision 100 says. A page never fails because of one row.
+
+## 143. A 401 on an API call is logged, not audited (resolves an ambiguity)
+
+**Ambiguity.** SPEC 17.1 audits "every denied or failed access attempt", but the actions of SPEC 17.2 name only `ACCESS_DENIED` ("a 403") and the login actions; no action exists for a call without a valid token.
+
+**Decision.** A failed login is audited (`LOGIN_FAILED`, `LOGIN_RATE_LIMITED`) and a 403 is audited (`ACCESS_DENIED`); a 401 on any other route writes one warning record `request_unauthenticated` with the method and the route template, and the access record with status 401. No audit action is invented (decision 139.1).
+
+## 144. Two measures of the settings and the login record (resolves an ambiguity)
+
+**Ambiguity.** SPEC 16.2 says `JWT_SECRET` is "at least 32 bytes" of a value read as text; `login_attempts.client_addr` is `inet NOT NULL`, and a client address may be unknown (a test client, a proxy that gives none).
+
+**Decision.** The 32 bytes are counted on the UTF-8 encoding of the trimmed value, which is what HS256 signs with; a shorter one stops `serve` with "Configuration error: JWT_SECRET must be at least 32 bytes long." An unknown or unparsable client address is recorded as `0.0.0.0`, so all such attempts share one address limit rather than escape it.
+
+## 145. A requested registry sync that took in only part of the outbox answers 200 (resolves an ambiguity)
+
+**Ambiguity.** `POST /v1/registry/sync` answers `SyncResult` (five counts) or an error. Decision 101 distinguishes a complete sync from an incomplete one, which the CLI reports as `OUTBOX_SYNC_INCOMPLETE`, a code the contract does not have.
+
+**Decision.** A registry that could not be read is the dependency's error (503 `DEPENDENCY_UNAVAILABLE` or 502 `DEPENDENCY_REJECTED`, nothing changed). Any other sync answers 200 with the counts of what it processed, complete or not; the integrity report shows what is still waiting and since when the bank is blind. A sync skipped because another one held the outbox lock for two minutes answers 200 with zero counts.
+
+## 146. A created or changed user is returned with its stored values (resolves a contradiction)
+
+**Contradiction.** SPEC 21.5 says "a canary string sent in every field of every body must not appear in any response", while the contract answers `POST /v1/users` and `PATCH /v1/users/{user_id}` with `User`, whose required `display_name` (and `email`) are the values the administrator just stored.
+
+**Decision.** The rule binds every refusal: no error status line, header or body ever contains a submitted value, which is what SPEC 21.5 tests ("validation errors never echo input"). A successful create or update returns the resource as the contract defines it, its display name and email included. The canary test makes a second field invalid where the canary alone would be a valid name or password, and checks every refusal.
+
+## 147. One certificate by id is its verified row, else its latest (resolves an ambiguity)
+
+**Ambiguity.** Decision 61 keeps a failed certificate row beside the verified one a retry stores, so one `certificate_id` can have several rows; `GET /v1/certificates/{certificate_id}` returns one `CertificateDetail`.
+
+**Decision.** It returns the verified row when there is one, otherwise the most recently received row (ties by row id). The list returns every row, so a failure stays visible.
+
+## 148. Which registry request a lineage step shows (resolves an ambiguity)
+
+**Ambiguity.** A lineage step names one `registry_request`, but a loan of one tape can be carried by more than one request: the tape's request and a resubmission, or a request planned again after an answer was lost.
+
+**Decision.** A resubmission (origin `RESUBMIT`) before the tape's request, then a request not yet sent before a sent one, then the latest sent, ties by request id: the request whose answer the loan's state now rests on. Each step still carries the request id, so every other request can be looked up.
+
+## 149. How the audited reads are taken and recorded (resolves an ambiguity)
+
+**Ambiguity.** SPEC 17.1 writes an entry "in the same transaction as the change it records", but a read changes nothing; SPEC 17.1 also forbids "free text typed by a user" in `detail`, and the audit log filters are such text.
+
+**Decision.** Each read runs in one `REPEATABLE READ, READ ONLY` transaction, so a page, its total and a lineage are one snapshot; `LINEAGE_VIEWED` and `AUDIT_LOG_VIEWED` are then written in their own transaction, as an attempt that changes nothing is. `AUDIT_LOG_VIEWED` records `after_seq`, `limit`, `offset`, the number of entries returned and the names of the other filters given, never their values. From the command line both carry `{"via": "cli"}` and the system actor (SPEC 19).
+
+## 150. Which upload refusals are audited (resolves an ambiguity)
+
+**Ambiguity.** SPEC 10.1 step 2 audits `TAPE_UPLOAD_REJECTED` for "any failure" of whole file validation, and checks the size "on `Content-Length` and again while reading", before the form has been read; a request whose form is not the four fields never reaches intake.
+
+**Decision.** Every refusal of intake is audited with its code: the size (on `Content-Length` or while streaming, with the kind and the SHA-256 of the whole file part when they were read before the cut), each whole file rule, `as_of_date` outside 2000-01-01 to today, an unknown facility, a duplicate, and a RELEASE upload by a role that may not make one (`ACCESS_DENIED`). A form that is not one well formed form of `facility_id`, `kind`, `as_of_date` and `file` (a field missing, unknown, repeated, or a kind, id or date that is not one) is 422 `VALIDATION_ERROR` like any malformed request, not audited, since no intake began.
+
+## 151. Smaller readings of the API and the commands (each resolves an ambiguity)
+
+1. A JSON body above 64 KiB is 413 `VALIDATION_ERROR` (SPEC 18.3) with the detail `body` `TOO_LONG`, refused on `Content-Length` before reading or as soon as the stream passes the limit.
+2. `/healthz` answers `Health` with the bank code whenever the process serves; `/readyz` answers it only when the database answers at the head revision, else 503 `NOT_READY`.
+3. A 401 `INVALID_CREDENTIALS` of the login carries no `WWW-Authenticate` header; every 401 `UNAUTHENTICATED` does (SPEC 16.2).
+4. The access record names the status `http_status`, the key the failure records of decision 66 use.
+5. `users create` and `users list` run with the runtime settings as the app role (SPEC 19 names no scope; the API's user administration runs as the app role too); creation is audited with the system actor and `{"via": "cli"}`.
+6. `tapes list`, `alerts list` and `users list` show every row, read 200 at a time; `audit show --limit` defaults to 50 and allows 1 to 200 like the API, and `--after-seq` is the paging of that command. `tapes show --rejected-only` without `--items` is a usage error.
+
+# Round 11: readings made while building WP5
+
+Each decision below fixes a defect in the tooling or resolves an ambiguity or a contradiction in the frozen text (decision 139.1), met by the WP5 implementer. None adds a requirement. They are proposals for review like every implementer reading.
+
+## 152. rbcl's copy of libsodium is removed by the process that loaded it (fixes a tooling defect)
+
+**Defect.** KNOWN_LIMITATIONS 11. `oprf` 5.0.0 requires `oblivious[rbcl]`, and `rbcl` writes its bundled libsodium (2,792,368 bytes) to a new file in the temporary directory each time a process imports it (`tempfile.NamedTemporaryFile(delete=False)` in `rbcl._sodium`, which keeps the path in `lib_path`) and never removes it. On the build machine about 9,700 such files filled the disk. No release avoids it: `rbcl` 1.1.2 is the latest and 1.0.1 does the same; 0.4.2 ships a compiled module but is outside the `rbcl~=1.0` that `oblivious[rbcl]` requires; `oprf` 5.0.0 and `oblivious` 7.0.0 are the latest releases (checked against PyPI on 2026-11-28).
+
+**Decision.** Each package that imports `oprf` removes its process's copy right after the import, through one small module: `bank_agent/src/onepledge_bank_agent/infrastructure/crypto/library_copy.py`, called once by `blinder.py` (still the only bank agent module that imports `oprf`), and `contracts/fakes/src/onepledge_contract_fakes/library_copy.py`, called once by the new `oprf_library.py`, which is now the only module of the doubles that imports `oprf`. The two modules hold the same rule because SPEC 2.1 forbids either package to import the other. The file is removed only when it is the one `rbcl._sodium.lib_path` names, a regular file (not a link) directly inside `tempfile.gettempdir()`, named `tmp*.so` or `tmp*.pyd`, owned by the process's user and exactly as long as the library `rbcl` embeds. It is removed at once rather than at exit: a loaded shared library stays mapped on Linux and macOS after its file is removed, so the process is unaffected, and a process ended by `kill -9` (RUBRIC REL-01) leaves nothing either. Nothing in `site-packages` is edited, and no other file is touched. Every command of `onepledge-bank`, `onepledge-fake-keyholder`, `onepledge-fake-registry` and `onepledge-contracts`, and every test process that loads either package, goes through these modules; the test plugin needs no step of its own, since a test process that imports `oprf` also imports the package under test.
+
+**Tests.** In both packages: a child process with a private `TMPDIR` that imports only `oprf` leaves exactly one file there (the defect is reproduced), one that loads the package's `oprf` module leaves none and still evaluates; the named copy is removed once; a file outside the temporary directory, a file of another name or length, a symbolic link and a directory are left alone.
+
+**Affects.** KNOWN_LIMITATIONS 11 is closed. No contract or rubric change.
+
+## 153. The harness reads `.env` as the file holds it, whatever the shell holds (resolves an ambiguity)
+
+**Ambiguity.** SPEC 3.2 makes `.env` the source of every variable the harness uses, and the reviewer setup exports the same file into the reviewer's shell (`set -a; . ./.env; set +a`). SPEC does not say which wins when a variable is in both. If the shell won, every value a reviewer or user changes in `.env` afterwards (a private prefix, a wrong `PG_ADMIN_URL` for DX-03, a second stack's port base, SPEC 2.4) would be silently ignored in that shell, and the expected-failure sentences, which say what to correct in `.env`, would point at the wrong place.
+
+**Decision.** `onepledge-eval` reads `.env` from its working directory and uses its values as they are; a variable of the same name in its own environment changes nothing. Docker Compose keeps its own rule for `docker-compose.layer1.yml` (a shell variable wins when it interpolates), and `.env.example` says so. Every child process gets exactly the variables of SPEC 3.3, built from the file, plus the variables any program needs to run (`PATH`, `HOME`, the locale, `TMPDIR`, `VIRTUAL_ENV`). `settings.py` of the evaluation package is the one module that reads the process environment. Tests that need another prefix, port base or server write it into their own `.env`, as a person would.
+
+**Affects.** `evaluation/src/onepledge_evaluation/runtime/env_file.py`, `.env.example`, `evaluation/README.md`. A test changes `PG_ADMIN_URL` in `.env` under a shell that holds the correct one and gets the unreachable sentence. No contract or rubric change.
+
+## 154. `onepledge-eval db up | db migrate | db reset` behind the make targets (resolves a gap)
+
+**Gap.** SPEC 2.3 defines `make db-up`, `make migrate` and `make db-reset`, and SPEC 20.2 gives the `Provisioner` that does the work, but the command list of SPEC 20.1 has no command a make target can call for it.
+
+**Decision.** The harness gains the three subcommands of `db`: `up` runs `db provision` of each service with the administrative environment of that one database, `migrate` runs `db migrate` likewise, and `reset` drops only this prefix's four databases (`WITH (FORCE)`) and eight roles, then provisions and migrates them, and refuses while a service of the stack runs. They follow every rule of decision 121. `make db-up DOCKER=1` starts the compose PostgreSQL first, as SPEC 2.3 says. `scorecard` and `demo` call the same `Provisioner`.
+
+**Affects.** `evaluation/src/onepledge_evaluation/interface/stack_commands.py`, `Makefile`. No contract or rubric change.
+
+## 155. `.env` holds the values derived from its secrets (resolves a contradiction)
+
+**Contradiction.** SPEC 22 requires every value of `docker-compose.layer1.yml` to come from `.env`, and the doubles are configured with the SHA-256 of each bank's keys and the registry's Ed25519 public key (SPEC 3.3), which compose cannot compute from the secrets.
+
+**Decision.** `env init` writes the derived values into `.env` beside the secrets they come from: `REGISTRY_SIGNING_PUBLIC_KEY_B64`, and `BANK_<CODE>_REGISTRY_API_KEY_SHA256`, `BANK_<CODE>_KH1_API_KEY_SHA256`, `BANK_<CODE>_KH2_API_KEY_SHA256` and `FAKE_AUDITOR_API_KEY_SHA256`. `.env.example` lists them with `CHANGE_ME`. The local launcher computes the key hashes from the keys each time and reads only the public key from `.env`; `make env FORCE=1` writes all of them again together. A test checks that the derived values are the public key of the seed and the hashes of the keys.
+
+**Affects.** `.env.example`, `evaluation/src/onepledge_evaluation/runtime/secrets.py`, `docker-compose.layer1.yml`. No contract or rubric change.
+
+## 156. A replayed tape the bank already holds is followed, not failed (resolves an ambiguity)
+
+**Ambiguity.** SPEC 20.3 uploads every step and stops on a FAILED tape; it does not say what `replay` does when a step's file was already uploaded, which happens when a replay with `--until-step` is continued. The bank answers 409 `TAPE_DUPLICATE` (SPEC 10.1), which is not a failure of the tape.
+
+**Decision.** The driver takes the existing submission id from the details of the 409 answer and follows that submission to COMPLETED or FAILED like a new upload. Nothing is stored twice.
+
+**Affects.** `evaluation/src/onepledge_evaluation/replay/driver.py`. No contract or rubric change.
+
+## 157. The two seeds of the end to end test (reads SPEC 21.7)
+
+**Reading.** SPEC 21.7 asks for the `small` profile under two seeds, replayed and scored with enforcement with every gate passing, and then the scene 9 checks, which break the stack on purpose. The test scores the first seed with `onepledge-eval scorecard`, and runs the whole demo on the second, whose scorecard is taken with enforcement before scene 9; both scorecards must pass every gate, and the demo's scenes must all pass. Both run on free ports under one scratch prefix (decision 76) and leave no database, role or process.
+
+**Affects.** `evaluation/tests/test_end_to_end.py`. No contract or rubric change.
+
+## 158. A reader that closes standard output early ends the command quietly (resolves a gap)
+
+**Superseded by decision 159**, which states the rule that applies. The exit 0 below was wrong: it replaced the command's own outcome.
+
+**Gap.** SPEC 19 and decision 23 (d) make an unexpected exception one sentence and exit 1. A command whose output is piped into a reader that stops early (`onepledge-bank lineage show ID | head`, `onepledge-eval stack status | head -1`) met the closed pipe as such an exception: exit 1, the last resort sentence and an error log record, although nothing went wrong (KNOWN_LIMITATIONS 9).
+
+**Decision.** `onepledge-bank` and `onepledge-eval` treat `BrokenPipeError` on standard output as the reader having what it wanted: they stop writing, point standard output at the null device so the interpreter's last flush cannot fail again, print nothing and exit 0. Every other exception keeps the last resort of decision 23 (d).
+
+**Affects.** `bank_agent/src/onepledge_bank_agent/interface/cli/main.py`, `evaluation/src/onepledge_evaluation/interface/output.py`; a test of each closes the reader before the command writes and requires exit 0 and an empty stderr. KNOWN_LIMITATIONS 9 is closed. No contract or rubric change.
+
+## 159. A reader that closes standard output early never changes the command's outcome (supersedes decision 158)
+
+**Defect.** Decision 158 made `onepledge-bank` and `onepledge-eval` exit 0 whenever a `BrokenPipeError` reached them, whatever the command had decided. A `score` whose gates failed exited 0 under `| head -1`; `demo ... | head -3` and `scorecard ... | head -2` dropped the prefix's databases, stopped at the first line they could not write and exited 0 after two seconds having run nothing; `integrity verify` on a BROKEN database exited 0. That breaks SPEC 19, SPEC 20.4, decision 23 (d) and step 4 of the README (release review A, E2E-02).
+
+**Decision.** A closed reader changes nothing but the output nobody reads:
+
+1. The command runs to its own decision. Its work never stops early or skips a gate because output cannot be written; if writing fails in the middle of a run, the run goes on to the end.
+2. The exit code is the command's own: 0 on success, 1 on a failure, 2 on a usage error, exactly as with an open reader.
+3. The closed pipe only suppresses the rest of the standard output and any line about the pipe itself: no last resort sentence, no error record, no `Exception ignored` message. Standard error is unaffected.
+
+Both commands write standard output through a `ReaderSafeStream` (`interface/reader_safe.py` of each package, one rule written twice because SPEC 2.1 forbids either package to import the other): the first write or flush that meets the closed pipe points the stream's file descriptor at the null device, and every later write is dropped. `main` flushes the real standard output in a `finally`, quietly when its reader has gone, so the interpreter's last flush cannot change the exit status (it would otherwise be 120). `BrokenPipeError` is no longer caught as an outcome anywhere.
+
+**Tests.** For each program, a succeeding and a failing command run as child processes whose standard output is closed before they write, and their exit codes must equal those of the same commands with an open reader: `onepledge-bank lineage show` (0) and `onepledge-bank integrity report` on a database with a guard trigger off (1); `onepledge-eval stack status` (0) and `onepledge-eval seed` against databases that do not exist (1). The two seed end to end test runs `onepledge-eval scorecard` and `onepledge-eval demo` with a closed reader and requires the reports they write, every scene and every gate.
+
+**Affects.** `bank_agent/src/onepledge_bank_agent/interface/cli/main.py`, `output.py`, `reader_safe.py`; `evaluation/src/onepledge_evaluation/interface/cli.py`, `output.py`, `reader_safe.py`. KNOWN_LIMITATIONS 9 stays closed under this rule. No contract or rubric change.
+
+## 160. Every fixed API message is one sentence (resolves a contradiction)
+
+**Contradiction.** SPEC 18.3 gives `VALIDATION_ERROR` "The request is not valid. See details." and `DEPENDENCY_UNAVAILABLE` "A service this action depends on is not reachable. Nothing was changed. Try again." as examples of the fixed messages, and RUBRIC PRES-04 requires each message to be "one plain sentence ending with a full stop". Seven messages of the bank agent followed the examples' pattern and were two or three sentences (release review B, B7).
+
+**Decision.** The rubric's rule holds and the examples keep their words joined into one sentence: "The request is not valid; see details.", "A service this action depends on is not reachable, so nothing was changed; try again.", and likewise `LOGIN_RATE_LIMITED`, `REGISTRY_INTEGRITY_BROKEN`, `DEPENDENCY_REJECTED`, `NOT_READY` and `INTERNAL_ERROR`. Outside records uses the same two texts for its `VALIDATION_ERROR` and `INTERNAL_ERROR`. A unit test requires every message of the bank agent's table to be one sentence. The test doubles under `contracts/fakes/` keep their texts, since `contracts/` changes only for a contract defect.
+
+**Affects.** `bank_agent/src/onepledge_bank_agent/domain/errors.py`, `outside_records/src/onepledge_outside_records/domain/errors.py`. No contract or rubric change.
+
+## 161. "At most about 150 lines" for a use case reads as 170 (resolves an ambiguity)
+
+**Ambiguity.** SPEC 8.6 says "a use case does one thing and is at most about 150 lines" without a number a test can apply. `SyncRegistryOutbox` had grown to 226 lines (release review B, CODE-02) and nothing measured it.
+
+**Decision.** A class in the bank agent's `application/` package may have at most 170 lines. That keeps `IngestTape` (165 lines: refusing, parsing, storing and auditing one upload), which review B accepted, and refuses anything clearly longer. `SyncRegistryOutbox` now reads the pages under the lock and decides element by element (119 lines); `OutboxMessageHandler` settles one message (`outbox_messages.py`), `OutboxAcknowledger` and `OutboxStateKeeper` acknowledge and keep `registry_outbox_state` (`outbox_receipts.py`), and `SyncResult` with the running state of one sync is in `outbox_results.py`. Behaviour is unchanged and every outbox test is unchanged. An architecture test enforces the limit.
+
+**Affects.** `bank_agent/src/onepledge_bank_agent/application/`, `bank_agent/tests/unit/test_architecture.py`. No contract or rubric change.

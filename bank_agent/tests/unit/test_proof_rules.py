@@ -183,10 +183,19 @@ def signed_checkpoint(seq: int, last: int, head: str, key_id: str = KEY_ID) -> S
 
 def stored(checkpoint: SignedCheckpoint, failure: CheckpointFailure | None = None) -> Checkpoint:
     return Checkpoint(
-        uuid.uuid4(), checkpoint.checkpoint_seq, checkpoint.last_event_seq, Sha256Hex(checkpoint.head_hash),
-        StorableTimestamp(AT), checkpoint.signature, checkpoint.signing_key_id, checkpoint.body, AT, AT,
-        failure, None,
-    )  # fmt: skip
+        uuid.uuid4(),
+        checkpoint.checkpoint_seq,
+        checkpoint.last_event_seq,
+        Sha256Hex(checkpoint.head_hash),
+        StorableTimestamp(AT),
+        checkpoint.signature,
+        checkpoint.signing_key_id,
+        checkpoint.body,
+        AT,
+        AT,
+        failure,
+        None,
+    )
 
 
 EVENTS = chain(10)

@@ -1,7 +1,7 @@
 """Creating and dropping the database and its two roles with the superuser URL (SPEC 6.1, 12.2).
 
 `{db}_owner` owns the database and every object; `{db}_app` may only connect and use
-the schema (it gets SELECT on the four tables in a migration). Provisioning is
+the schema (migrations give it SELECT on the four data tables and `alembic_version`). Provisioning is
 idempotent: existing roles get their passwords reset, an existing database is kept.
 """
 

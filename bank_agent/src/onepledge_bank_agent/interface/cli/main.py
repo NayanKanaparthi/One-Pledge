@@ -1,5 +1,5 @@
-"""`onepledge-bank`: database administration, reference seeding, the pipeline worker, registry sync and
-integrity (SPEC 19).
+"""`onepledge-bank`: database administration, reference seeding, users, the API server, the pipeline
+worker, registry sync, integrity and the read commands (SPEC 19).
 
 Exit codes: 0 on success, 1 on failure (one sentence on stderr, never a traceback
 unless `--debug` is given), 2 on a usage error. With `--json` stdout holds exactly one
@@ -21,10 +21,12 @@ from onepledge_bank_agent.domain.dependency_errors import RegistryIntegrityBroke
 from onepledge_bank_agent.domain.errors import MESSAGES, DomainError, PipelineStageError, ReferenceDataError
 from onepledge_bank_agent.infrastructure.logging import StructlogOperationalLog, configure_logging
 from onepledge_bank_agent.infrastructure.operator_errors import OperatorError
+from onepledge_bank_agent.interface.cli.api_parsers import add_api_parsers
 from onepledge_bank_agent.interface.cli.commands import run_command
 from onepledge_bank_agent.interface.cli.output import USAGE_STATUS, Output
 from onepledge_bank_agent.interface.cli.parser import ProductParser
-from onepledge_bank_agent.interface.composition import Collaborators
+from onepledge_bank_agent.interface.cli.reader_safe import flush_standard_output
+from onepledge_bank_agent.interface.resources import Collaborators
 
 UNEXPECTED = "Unexpected error. Run with --debug for details."
 UNEXPECTED_CODE = "INTERNAL_ERROR"
@@ -42,7 +44,7 @@ def _common_flags(parser: argparse.ArgumentParser) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """The argument parser with every command this package provides so far."""
+    """The argument parser with every command of SPEC 19."""
     parser = ProductParser(
         prog="onepledge-bank",
         description="OnePledge bank agent: the program that runs inside one bank.",
@@ -92,7 +94,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--once", action="store_true", help="process until no submission is runnable, print what ran, exit"
     )
     registry_side = _registry_parsers(commands)
-    for sub in (provision, migrate, status, seed, worker, *registry_side):
+    api_side = add_api_parsers(commands)
+    for sub in (provision, migrate, status, seed, worker, *registry_side, *api_side):
         _common_flags(sub)
     return parser
 
@@ -145,6 +148,11 @@ def parse(argv: Sequence[str] | None) -> argparse.Namespace:
     arguments = parser.parse_args(argv)
     if arguments.command == "worker" and arguments.json and not arguments.once:
         parser.error("argument --json: must be given with --once, the worker without it prints no result")
+    if arguments.command == "serve" and arguments.json:
+        parser.error("argument --json: must not be given to serve, which prints no result")
+    showing_tape = arguments.command == "tapes" and arguments.tapes_command == "show"
+    if showing_tape and arguments.rejected_only and not arguments.items:
+        parser.error("argument --rejected-only: must be given with --items")
     return arguments
 
 
@@ -169,26 +177,29 @@ def main(
     out = output if output is not None else Output()
     given = list(sys.argv[1:] if argv is None else argv)
     try:
-        arguments = parse(given)
-    except SystemExit as exit_:
-        if exit_.code == USAGE_STATUS and wants_json(given):
-            out.usage_failure()
-        raise
-    out.as_json, out.wide = arguments.json, arguments.wide
-    configure_logging(None, "ERROR", sys.stderr)  # until the command routes its logs with its bank code
-    try:
-        return run_command(arguments, out, collaborators)
-    except OperatorError as error:
-        return out.failure(error.code, error.sentence)
-    except DomainError as error:
-        return out.failure(*_sentence(error))
-    except Exception as error:  # the last resort of SPEC_DECISIONS 23 (d): one record, one sentence
-        if arguments.debug:
-            out.detail(frames_only(error))
-        StructlogOperationalLog(__name__).failure(
-            LogEvent.UNHANDLED_EXCEPTION, error, error_code=UNEXPECTED_CODE
-        )
-        return out.failure(UNEXPECTED_CODE, UNEXPECTED)
+        try:
+            arguments = parse(given)
+        except SystemExit as exit_:
+            if exit_.code == USAGE_STATUS and wants_json(given):
+                out.usage_failure()
+            raise
+        out.as_json, out.wide = arguments.json, arguments.wide
+        configure_logging(None, "ERROR", sys.stderr)  # until the command routes its logs with its bank code
+        try:
+            return run_command(arguments, out, collaborators)
+        except OperatorError as error:
+            return out.failure(error.code, error.sentence)
+        except DomainError as error:
+            return out.failure(*_sentence(error))
+        except Exception as error:  # the last resort of SPEC_DECISIONS 23 (d): one record, one sentence
+            if arguments.debug:
+                out.detail(frames_only(error))
+            StructlogOperationalLog(__name__).failure(
+                LogEvent.UNHANDLED_EXCEPTION, error, error_code=UNEXPECTED_CODE
+            )
+            return out.failure(UNEXPECTED_CODE, UNEXPECTED)
+    finally:
+        flush_standard_output()  # a reader that stopped early never changes the exit code
 
 
 def frames_only(error: BaseException) -> str:

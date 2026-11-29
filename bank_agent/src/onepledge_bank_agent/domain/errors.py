@@ -17,10 +17,10 @@ from onepledge_bank_agent.domain.enums import FailureCode, FailureReason
 MESSAGES: Mapping[str, str] = MappingProxyType(
     {
         "INVALID_CREDENTIALS": "The email or password is incorrect.",
-        "LOGIN_RATE_LIMITED": "Too many failed sign-in attempts. Wait before trying again.",
+        "LOGIN_RATE_LIMITED": "Too many failed sign-in attempts; wait before trying again.",
         "UNAUTHENTICATED": "A valid access token is required.",
         "FORBIDDEN": "Your role does not allow this action.",
-        "VALIDATION_ERROR": "The request is not valid. See details.",
+        "VALIDATION_ERROR": "The request is not valid; see details.",
         "NOT_FOUND": "The requested resource does not exist.",
         "METHOD_NOT_ALLOWED": "This method is not allowed on this resource.",
         "FACILITY_NOT_FOUND": "The facility does not exist.",
@@ -38,14 +38,14 @@ MESSAGES: Mapping[str, str] = MappingProxyType(
         "POSITION_ALREADY_RECORDED": "A different position was already recorded for this alert.",
         "USER_EMAIL_TAKEN": "A user with this email already exists.",
         "LAST_ADMIN": "The last active administrator cannot be deactivated or demoted.",
-        "REGISTRY_INTEGRITY_BROKEN": "The registry failed an integrity check. Nothing was sent. See the "
+        "REGISTRY_INTEGRITY_BROKEN": "The registry failed an integrity check, so nothing was sent; see the "
         "integrity report.",
-        "DEPENDENCY_REJECTED": "A service this action depends on refused the request. Nothing was changed. "
-        "Check the service credentials and configuration.",
-        "DEPENDENCY_UNAVAILABLE": "A service this action depends on is not reachable. Nothing was changed. "
-        "Try again.",
-        "NOT_READY": "The service is not ready yet. Try again shortly.",
-        "INTERNAL_ERROR": "An unexpected error occurred. Quote the request id when reporting it.",
+        "DEPENDENCY_REJECTED": "A service this action depends on refused the request, so nothing was "
+        "changed; check the service credentials and configuration.",
+        "DEPENDENCY_UNAVAILABLE": "A service this action depends on is not reachable, so nothing was "
+        "changed; try again.",
+        "NOT_READY": "The service is not ready yet; try again shortly.",
+        "INTERNAL_ERROR": "An unexpected error occurred; quote the request id when reporting it.",
     }
 )
 
@@ -219,6 +219,46 @@ class LoanNotResubmittableError(DomainError):
     """A resubmission needs a CONFLICT loan whose every alert is CLEARED (SPEC 14.5)."""
 
     code = "LOAN_NOT_RESUBMITTABLE"
+
+
+class InvalidCredentialsError(DomainError):
+    """An unknown email, a wrong password or an inactive user: one answer for all three (SPEC 16.2)."""
+
+    code = "INVALID_CREDENTIALS"
+
+
+class LoginRateLimitedError(DomainError):
+    """Too many failed sign-ins for this email or this client address; `retry_after` is in seconds."""
+
+    code = "LOGIN_RATE_LIMITED"
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__()
+        self.retry_after = retry_after
+
+
+class UnauthenticatedError(DomainError):
+    """No token, or a token that is not valid now for an active user with that role and version."""
+
+    code = "UNAUTHENTICATED"
+
+
+class UserEmailTakenError(DomainError):
+    """Another user already has this email."""
+
+    code = "USER_EMAIL_TAKEN"
+
+
+class LastAdminError(DomainError):
+    """The change would leave the bank without an active administrator (SPEC 18.2)."""
+
+    code = "LAST_ADMIN"
+
+
+class NotReadyError(DomainError):
+    """The service cannot serve yet: its database is not reachable or not at the latest revision."""
+
+    code = "NOT_READY"
 
 
 class ConcurrentUploadError(DomainError):

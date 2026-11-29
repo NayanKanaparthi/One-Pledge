@@ -32,9 +32,20 @@ def entry(
     seq: int, action: AuditAction, object_id: uuid.UUID | None, detail: dict[str, JsonValue]
 ) -> AuditEntry:
     return AuditEntry(
-        uuid.uuid4(), seq, T0, ActorType.SYSTEM, None, action.value, "OBJECT", object_id, "SUCCESS", None,
-        detail, "0" * 64, "1" * 64,
-    )  # fmt: skip
+        uuid.uuid4(),
+        seq,
+        T0,
+        ActorType.SYSTEM,
+        None,
+        action.value,
+        "OBJECT",
+        object_id,
+        "SUCCESS",
+        None,
+        detail,
+        "0" * 64,
+        "1" * 64,
+    )
 
 
 def test_each_creating_action_names_a_row_of_its_table_and_only_a_loans_first_move_counts() -> None:
@@ -59,11 +70,13 @@ def test_an_audited_id_without_its_row_is_missing_and_a_row_without_its_entry_is
         {"certificates": {kept, deleted}, "loans": {loan, uuid.uuid4()}},
         {"certificates": {kept, unaudited}, "loans": {loan, bare_loan}},
     )
-    assert problems == sorted([
-        EvidenceProblem("certificates", str(deleted), MISSING),
-        EvidenceProblem("certificates", str(unaudited), UNAUDITED),
-        EvidenceProblem("loans", str(bare_loan), UNAUDITED),
-    ])  # fmt: skip
+    assert problems == sorted(
+        [
+            EvidenceProblem("certificates", str(deleted), MISSING),
+            EvidenceProblem("certificates", str(unaudited), UNAUDITED),
+            EvidenceProblem("loans", str(bare_loan), UNAUDITED),
+        ]
+    )
     assert reconcile({"certificates": {kept}}, {"certificates": {kept}}) == []
 
 

@@ -15,8 +15,8 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from pre_commit.clientlib import load_config
-from pre_commit.languages import pygrep
+from pre_commit.clientlib import load_config  # type: ignore[import-untyped]  # pre-commit ships no type information
+from pre_commit.languages import pygrep  # type: ignore[import-untyped]  # pre-commit ships no type information
 
 from onepledge_testtools.processes import PYTHON, run
 

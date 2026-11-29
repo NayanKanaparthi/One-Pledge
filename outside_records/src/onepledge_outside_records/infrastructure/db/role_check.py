@@ -2,7 +2,8 @@
 
 `GRANT_MATRIX` is the only statement of what the app role may hold: the grants migration
 issues it, `inspect_role` compares the connected role with it, and a test asserts it equals
-SPEC 6.1 (SELECT on the four tables, nothing else). `inspect_role` evaluates the ten points
+SPEC 6.1 with decision 132 (SELECT on five tables: the four data tables and
+`alembic_version`, nothing else). `inspect_role` evaluates the ten points
 of decisions 72 and 103 and returns every violation, in point order; `serve` refuses on the
 first, with the advice that fits its code (`ADVICE`, one table).
 """

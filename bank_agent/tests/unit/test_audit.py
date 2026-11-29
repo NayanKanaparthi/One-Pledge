@@ -30,9 +30,14 @@ USER = uuid.UUID("11111111-1111-4111-8111-111111111111")
 
 def draft(action: AuditAction = AuditAction.TAPE_UPLOADED) -> AuditDraft:
     return AuditDraft(
-        action, Actor.user(USER, Role.ANALYST), AuditObjectType.TAPE_SUBMISSION, uuid.uuid4(),
-        AuditOutcome.SUCCESS, {"kind": "PLEDGE", "row_count": 20}, "req-1",
-    )  # fmt: skip
+        action,
+        Actor.user(USER, Role.ANALYST),
+        AuditObjectType.TAPE_SUBMISSION,
+        uuid.uuid4(),
+        AuditOutcome.SUCCESS,
+        {"kind": "PLEDGE", "row_count": 20},
+        "req-1",
+    )
 
 
 def test_times_render_with_six_fraction_digits_in_utc() -> None:

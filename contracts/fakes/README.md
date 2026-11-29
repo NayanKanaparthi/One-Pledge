@@ -59,6 +59,8 @@ contracts/fakes/
       bounds            # the round-trip bounds of decision 100: timestamps, int, text
       binding           # the BIND_HOST and PORT probe at serve start
       logging_setup  server  cli_output
+      oprf_library      # the one import of oprf in the package
+      library_copy      # removes the libsodium file rbcl writes on import (SPEC_DECISIONS 152)
       web/              # HTTP plumbing shared by both doubles
         scope           # header names, ASGI types, route helpers
         requests        # body reading, bounded parse into models, check order, test controls

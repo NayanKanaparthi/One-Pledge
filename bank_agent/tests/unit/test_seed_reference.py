@@ -12,7 +12,7 @@ import pytest
 from bank_testkit.memory import MemoryStore, MemoryUnits
 from bank_testkit.records import lei
 from onepledge_bank_agent.application.deep_evidence import reference_digests
-from onepledge_bank_agent.application.ports import ReferenceData
+from onepledge_bank_agent.application.reference_ports import ReferenceData
 from onepledge_bank_agent.application.seed_reference import SeedReferenceData, UpsertCounts
 from onepledge_bank_agent.domain.audit import Actor, AuditDraft
 from onepledge_bank_agent.domain.entities import Facility, Lender
@@ -25,9 +25,15 @@ pytestmark = pytest.mark.unit
 DATA_DIR = Path("reference-data")
 SUMMIT = Lender(uuid.uuid4(), "Summit Auto Finance LLC", Lei(lei("00000ONEPLEDGESUM1")))
 SUMMIT_LINE = Facility(
-    uuid.uuid4(), SUMMIT.lender_id, "HARBOR-SUMMIT", "HARBOR-SUMMIT line", 7_500_000_000, 8500,
-    FacilityStatus.ACTIVE, date(2025, 3, 1),
-)  # fmt: skip
+    uuid.uuid4(),
+    SUMMIT.lender_id,
+    "HARBOR-SUMMIT",
+    "HARBOR-SUMMIT line",
+    7_500_000_000,
+    8500,
+    FacilityStatus.ACTIVE,
+    date(2025, 3, 1),
+)
 
 
 class FixedReference:

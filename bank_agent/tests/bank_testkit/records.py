@@ -136,9 +136,20 @@ def request(
 ) -> RegistryRequest:
     """A planned registry request, never sent."""
     return RegistryRequest(
-        uuid.uuid4(), submission_id, origin, batch_index, hex64(uuid.uuid4()), kind, KEY_V1, item_count,
-        0, None, None, None, None,
-    )  # fmt: skip
+        uuid.uuid4(),
+        submission_id,
+        origin,
+        batch_index,
+        hex64(uuid.uuid4()),
+        kind,
+        KEY_V1,
+        item_count,
+        0,
+        None,
+        None,
+        None,
+        None,
+    )
 
 
 def planned(loan_ids: Sequence[uuid.UUID]) -> list[PlannedItem]:
@@ -152,11 +163,17 @@ def outcome(
     """A registry item outcome and the result the bank stores for it."""
     conflict = result is RegistryItemResult.CONFLICT
     found = ItemOutcome(
-        item_ref, hex64(item_ref).value, result.value,
-        uuid.uuid4() if result is RegistryItemResult.LOCKED else None, conflict,
-        MatchKind.EXACT if conflict else None, MatchBasis.ASSET if conflict else None,
-        (TokenKind.ASSET,) if conflict else (), case_id, None,
-    )  # fmt: skip
+        item_ref,
+        hex64(item_ref).value,
+        result.value,
+        uuid.uuid4() if result is RegistryItemResult.LOCKED else None,
+        conflict,
+        MatchKind.EXACT if conflict else None,
+        MatchBasis.ASSET if conflict else None,
+        (TokenKind.ASSET,) if conflict else (),
+        case_id,
+        None,
+    )
     return found, StoredResult(result, None)
 
 
@@ -166,9 +183,26 @@ def answer(
     """A 201 answer to the request carrying these outcomes."""
     body: Mapping[str, JsonValue] = {"as_of_seq": as_of_seq, "items": len(outcomes)}
     return RegistryAnswer(
-        201, False, uuid.uuid4(), uuid.uuid4(), planned_request.kind, planned_request.key_version, as_of_seq,
-        uuid.uuid4(), tuple(outcomes), body,
-    )  # fmt: skip
+        201,
+        False,
+        uuid.uuid4(),
+        uuid.uuid4(),
+        planned_request.kind,
+        planned_request.key_version,
+        as_of_seq,
+        uuid.uuid4(),
+        tuple(outcomes),
+        body,
+    )
+
+
+GENUINE_SUMMARY: Mapping[str, JsonValue] = {
+    "checked": 1,
+    "locked": 1,
+    "held": 0,
+    "released": 0,
+    "rejected": 0,
+}
 
 
 class CertificateChanges(TypedDict, total=False):
@@ -187,14 +221,27 @@ def certificate(
     failure = changes.get("failure")
     signature = changes.get("signature", "c2lnbmF0dXJl")
     received = changes.get("received", T0)
-    delivered = changes.get("body", {"certificate": "genuine"})
+    genuine: Mapping[str, JsonValue] = {"certificate": "genuine", "summary": dict(GENUINE_SUMMARY)}
+    delivered = changes.get("body", genuine)
     digest = delivered_sha256(delivered)
     assert digest is not None, "a canonical body"
     return Certificate(
-        uuid.uuid4(), certificate_id or uuid.uuid4(), request_id, uuid.uuid4(), TapeKind.PLEDGE, 7,
+        uuid.uuid4(),
+        certificate_id or uuid.uuid4(),
+        request_id,
+        uuid.uuid4(),
+        TapeKind.PLEDGE,
+        7,
         StorableTimestamp(T0),
-        delivered, hex64("claimed"), signature, "registry-1", failure, received, received, Sha256Hex(digest),
-    )  # fmt: skip
+        delivered,
+        hex64("claimed"),
+        signature,
+        "registry-1",
+        failure,
+        received,
+        received,
+        Sha256Hex(digest),
+    )
 
 
 def checkpoint(
@@ -207,10 +254,19 @@ def checkpoint(
 ) -> Checkpoint:
     """A received checkpoint with the bank's verdict."""
     return Checkpoint(
-        uuid.uuid4(), seq, seq * 10, hex64((seq, head)), StorableTimestamp(T0), signature, "registry-1",
+        uuid.uuid4(),
+        seq,
+        seq * 10,
+        hex64((seq, head)),
+        StorableTimestamp(T0),
+        signature,
+        "registry-1",
         {"checkpoint_seq": seq},
-        received, received, failure, 3 if failure is CheckpointFailure.CHAIN_BREAK else None,
-    )  # fmt: skip
+        received,
+        received,
+        failure,
+        3 if failure is CheckpointFailure.CHAIN_BREAK else None,
+    )
 
 
 def quarantined(

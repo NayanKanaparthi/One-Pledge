@@ -213,10 +213,18 @@ def test_a_release_instruction_is_resolved_by_loan_id_within_the_facility(world:
     submission = uuid.uuid4()
     loan_ids = [str(locked.loan_id), str(foreign.loan_id), "not-a-uuid"]
     facts = TapeFacts(
-        submission, world.facility.facility_id, TapeKind.RELEASE, TapeSource.API_INSTRUCTION,
-        "release-instruction.json", "a" * 64, "b" * 64, date(2026, 11, 12), 3, uuid.uuid4(),
+        submission,
+        world.facility.facility_id,
+        TapeKind.RELEASE,
+        TapeSource.API_INSTRUCTION,
+        "release-instruction.json",
+        "a" * 64,
+        "b" * 64,
+        date(2026, 11, 12),
+        3,
+        uuid.uuid4(),
         world.clock.now(),
-    )  # fmt: skip
+    )
     world.store.state.tapes[submission] = TapeSubmission.receive(facts)
     world.store.state.layouts[submission] = TapeLayout(False, "loan_id\n", ("loan_id",), "")
     world.store.state.raw_rows[submission] = [

@@ -72,14 +72,19 @@ def broken_report() -> IntegrityReport:
     return IntegrityReport(
         NOW,
         NOW,
-        RegistryChainSection(BROKEN, 3, 2, None, (
-            CheckpointProblem(CHECKPOINT, 2, CheckpointFailure.HEAD_MISMATCH, 5, NOW),
-        )),
-        CertificateSection(BROKEN, 3, 1, (
-            CertificateProblem(OPEN_CERT, CertificateFinding.BAD_SIGNATURE),
-            CertificateProblem(MISSING_CERT, CertificateFinding.CERTIFICATE_MISSING),
-            CertificateProblem(RECOVERED_CERT, CertificateFinding.BODY_HASH_MISMATCH, recovered=True),
-        )),
+        RegistryChainSection(
+            BROKEN, 3, 2, None, (CheckpointProblem(CHECKPOINT, 2, CheckpointFailure.HEAD_MISMATCH, 5, NOW),)
+        ),
+        CertificateSection(
+            BROKEN,
+            3,
+            1,
+            (
+                CertificateProblem(OPEN_CERT, CertificateFinding.BAD_SIGNATURE),
+                CertificateProblem(MISSING_CERT, CertificateFinding.CERTIFICATE_MISSING),
+                CertificateProblem(RECOVERED_CERT, CertificateFinding.BODY_HASH_MISMATCH, recovered=True),
+            ),
+        ),
         AuditChainSection(BROKEN, 40, 41, 17),
         RawDataSection(BROKEN, 2, 30, (SUBMISSION,)),
         ControlsSection(
@@ -88,13 +93,17 @@ def broken_report() -> IntegrityReport:
             VIOLATIONS,
         ),
         RegistryMessagesSection(BROKEN, 2, MESSAGES, OutboxView(NOW, True, NOW, "STORE_UNAVAILABLE")),
-        EvidenceSection(BROKEN, (
-            EvidenceProblem("certificates", str(ROW), EvidenceProblemKind.ROW_MISSING),
-            EvidenceProblem("checkpoints_seen", "9", EvidenceProblemKind.SEQUENCE_GAP),
-            EvidenceProblem("local_checks", str(SUBMISSION), EvidenceProblemKind.DIGEST_MISMATCH,
-                            TapeStatus.CHECKED),
-        )),
-    )  # fmt: skip
+        EvidenceSection(
+            BROKEN,
+            (
+                EvidenceProblem("certificates", str(ROW), EvidenceProblemKind.ROW_MISSING),
+                EvidenceProblem("checkpoints_seen", "9", EvidenceProblemKind.SEQUENCE_GAP),
+                EvidenceProblem(
+                    "local_checks", str(SUBMISSION), EvidenceProblemKind.DIGEST_MISMATCH, TapeStatus.CHECKED
+                ),
+            ),
+        ),
+    )
 
 
 def rendered(report: IntegrityReport, *, as_json: bool) -> tuple[str, int]:
@@ -157,7 +166,8 @@ def test_open_and_recovered_failures_are_listed_apart_and_every_open_one_is_list
 def test_an_ok_report_lists_no_failures_and_exits_zero() -> None:
     report = broken_report()
     ok = IntegrityReport(
-        NOW, NOW,
+        NOW,
+        NOW,
         RegistryChainSection(SectionStatus.OK, 0, 0, None, ()),
         CertificateSection(SectionStatus.OK, 0, 0, ()),
         AuditChainSection(SectionStatus.OK, 40, 40, None),
@@ -165,7 +175,7 @@ def test_an_ok_report_lists_no_failures_and_exits_zero() -> None:
         ControlsSection(SectionStatus.OK, tuple((c, True) for c, _ in report.database_controls.controls)),
         RegistryMessagesSection(SectionStatus.OK, 0),
         EvidenceSection(SectionStatus.OK, ()),
-    )  # fmt: skip
+    )
     text, code = rendered(ok, as_json=False)
     assert (ok.status, code) == (IntegrityRunStatus.OK, 0)
     assert "Open failures" not in text and "Recovered (evidence kept)" not in text
@@ -205,8 +215,10 @@ def json_findings(document: dict[str, Any]) -> list[Row]:
         bad = p["first_bad_event_seq"]
         where = f"seq {p['checkpoint_seq']}" + (f", first bad event {bad}" if bad is not None else "")
         found.append(("registry_chain", p["checkpoint_id"], p["failure_reason"], where))
-    found += [("certificates", p["certificate_id"], p["failure_reason"], "")
-              for p in document["certificates"]["failures"]]  # fmt: skip
+    found += [
+        ("certificates", p["certificate_id"], p["failure_reason"], "")
+        for p in document["certificates"]["failures"]
+    ]
     if document["audit_log"]["first_bad_seq"] is not None:
         found.append(("audit_log", str(document["audit_log"]["first_bad_seq"]), "CHAIN_BREAK", ""))
     found += [
@@ -218,8 +230,10 @@ def json_findings(document: dict[str, Any]) -> list[Row]:
     ]
     found += [("database_controls", v["object"] or "", v["code"], "") for v in controls["violations"]]
     messages = document["registry_messages"]
-    found += [("registry_messages", m["quarantine_id"], m["reason"], m["message_type"])
-              for m in messages["messages"]]  # fmt: skip
+    found += [
+        ("registry_messages", m["quarantine_id"], m["reason"], m["message_type"])
+        for m in messages["messages"]
+    ]
     outbox = messages["outbox"]
     if outbox["blind"]:
         since = f"since {outbox['blind_since'] or 'the start'}"
@@ -231,8 +245,10 @@ def json_findings(document: dict[str, Any]) -> list[Row]:
                 since + (f", {outbox['reason']}" if outbox["reason"] else ""),
             )
         )
-    found += [("evidence", p["row_id"] or "", p["problem"], f"stage {p['stage']}" if p["stage"] else "")
-              for p in document["evidence"]["problems"]]  # fmt: skip
+    found += [
+        ("evidence", p["row_id"] or "", p["problem"], f"stage {p['stage']}" if p["stage"] else "")
+        for p in document["evidence"]["problems"]
+    ]
     return found
 
 
@@ -279,15 +295,21 @@ def test_long_lists_are_capped_at_200_newest_first_in_both_forms_with_their_tota
     )
     capped = replace(
         report,
-        database_controls=replace(report.database_controls, violations=tuple(
-            ControlViolation(ROLE_CONTROL, "ROLE_HAS_EXTRA_GRANT", f"table_{n}") for n in range(many)
-        )),
+        database_controls=replace(
+            report.database_controls,
+            violations=tuple(
+                ControlViolation(ROLE_CONTROL, "ROLE_HAS_EXTRA_GRANT", f"table_{n}") for n in range(many)
+            ),
+        ),
         registry_messages=replace(report.registry_messages, quarantined=many, messages=messages),
-        evidence=replace(report.evidence, problems=tuple(
-            EvidenceProblem("loans", str(uuid.UUID(int=n)), EvidenceProblemKind.DERIVATION_MISMATCH)
-            for n in range(many)
-        )),
-    )  # fmt: skip
+        evidence=replace(
+            report.evidence,
+            problems=tuple(
+                EvidenceProblem("loans", str(uuid.UUID(int=n)), EvidenceProblemKind.DERIVATION_MISMATCH)
+                for n in range(many)
+            ),
+        ),
+    )
     text, document = both_forms(capped)
     assert sorted(text_findings(text)) == sorted(json_findings(document))
     controls, messages_json = document["database_controls"], document["registry_messages"]

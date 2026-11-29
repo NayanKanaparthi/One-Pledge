@@ -15,7 +15,7 @@ import pytest
 
 from onepledge_bank_agent.infrastructure.binding import BindOutcome, BindProbe, outcome_of
 from onepledge_bank_agent.infrastructure.operator_errors import OperatorError
-from onepledge_bank_agent.infrastructure.settings import ServeSettings
+from onepledge_bank_agent.infrastructure.serve_settings import ServeSettings
 
 pytestmark = pytest.mark.unit
 

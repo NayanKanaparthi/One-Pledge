@@ -126,8 +126,15 @@ def test_a_key_version_that_does_not_fit_an_int_column_is_malformed() -> None:
 
     def answer(request: httpx.Request) -> httpx.Response:
         sent = json.loads(request.content)
-        return httpx.Response(200, json={"request_id": sent["request_id"], "holder_id": "kh1",
-                                         "key_version": 2**31, "elements": [point]})  # fmt: skip
+        return httpx.Response(
+            200,
+            json={
+                "request_id": sent["request_id"],
+                "holder_id": "kh1",
+                "key_version": 2**31,
+                "elements": [point],
+            },
+        )
 
     client = KeyHolderHttpClient(caller(answer, "key_holder_1", []), "key_holder_1", CountingIds())
     with pytest.raises(KeyHolderRejectedError) as raised:

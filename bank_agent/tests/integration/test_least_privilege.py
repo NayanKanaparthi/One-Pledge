@@ -252,8 +252,10 @@ def test_every_connection_carries_the_bank_agents_own_session_parameters(bank_db
 
 
 def test_the_owner_check_says_whether_the_role_or_a_table_is_wrong(bank_db: BankDatabase) -> None:
-    run_as_superuser(bank_db, "CREATE TABLE public.optest_foreign (i int); "
-                              "ALTER TABLE public.optest_foreign OWNER TO {app}")  # fmt: skip
+    run_as_superuser(
+        bank_db,
+        "CREATE TABLE public.optest_foreign (i int); ALTER TABLE public.optest_foreign OWNER TO {app}",
+    )
     owner, app = make_engine(bank_db.owner_url), make_engine(bank_db.app_url, inspecting=True)
     try:
         with pytest.raises(OperatorError) as foreign:

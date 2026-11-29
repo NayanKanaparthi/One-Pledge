@@ -17,11 +17,11 @@ from datetime import UTC, datetime, timedelta
 from typing import Self
 
 import httpx
-import oprf
 from fastapi import FastAPI
 
 from onepledge_contract_fakes.key_holder.config import KeyHolderConfig
 from onepledge_contract_fakes.members import api_key_sha256
+from onepledge_contract_fakes.oprf_library import oprf
 from onepledge_contract_fakes.registry.config import RegistryConfig
 from onepledge_contract_fakes.settings import MemberCredential
 

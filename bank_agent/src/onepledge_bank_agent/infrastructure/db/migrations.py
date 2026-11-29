@@ -24,6 +24,7 @@ from sqlalchemy.exc import DBAPIError, OperationalError
 
 from onepledge_bank_agent.application.events import LogEvent
 from onepledge_bank_agent.application.ports import OperationalLog
+from onepledge_bank_agent.domain.errors import NotReadyError
 from onepledge_bank_agent.infrastructure.db.connection_settings import connect_options
 from onepledge_bank_agent.infrastructure.db.engines import sqlalchemy_url
 from onepledge_bank_agent.infrastructure.db.failures import (
@@ -218,3 +219,18 @@ class SchemaInspector:
                 "run the program that matches the database.",
                 SCHEMA_NOT_CURRENT,
             )
+
+
+class Readiness:
+    """`/readyz` (SPEC 18): the database answers and is at the head revision; `NotReadyError` otherwise,
+    whatever the reason, so a probe learns nothing about the database's configuration."""
+
+    def __init__(self, schema: SchemaInspector) -> None:
+        self._schema = schema
+
+    def __call__(self) -> None:
+        """Pass, or raise `NotReadyError`."""
+        try:
+            self._schema.require_head()
+        except (OperatorError, DBAPIError):
+            raise NotReadyError from None

@@ -148,7 +148,7 @@ class OutboxLedgerRepository(Protocol):
         ...
 
     def save(self, entry: LedgerEntry) -> None:
-        """Insert or update the row; the guard keeps id, type and first sight, and the outcome set once."""
+        """Insert or change the row; the guard keeps id, type and first sight, and the outcome once given."""
         ...
 
     def applied_late(self) -> set[uuid.UUID]:
@@ -165,6 +165,21 @@ class OutboxStateRepository(Protocol):
 
     def save(self, state: OutboxState) -> None:
         """Replace the state."""
+        ...
+
+
+class OutboxStores(Protocol):
+    """What the bank keeps of the registry outbox (SPEC_DECISIONS 101): a row per message and the state of
+    the syncs. Operational records, not evidence."""
+
+    @property
+    def ledger(self) -> OutboxLedgerRepository:
+        """`registry_outbox_messages`."""
+        ...
+
+    @property
+    def state(self) -> OutboxStateRepository:
+        """`registry_outbox_state`."""
         ...
 
 

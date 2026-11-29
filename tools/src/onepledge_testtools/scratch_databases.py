@@ -28,11 +28,12 @@ from datetime import UTC, datetime, timedelta
 import psycopg
 from psycopg import sql
 
+from onepledge_testtools import settings
+
 PREFIX = "optest_"
 MAX_IDENTIFIER = 63
 SESSION_SWEEP_AGE = timedelta(hours=2)
 CLOCK_SKEW = timedelta(minutes=5)
-DEFAULT_ADMIN_URL = "postgresql://postgres@localhost:55432/postgres"
 _STAMP = "%Y%m%d%H%M%S"
 _TIMESTAMP = re.compile(r"^optest_([0-9]{14})_")
 
@@ -41,7 +42,7 @@ type Warn = Callable[[str], None]
 
 def admin_url() -> str:
     """The superuser URL of the test server: PG_ADMIN_URL, or the local development default."""
-    return os.environ.get("PG_ADMIN_URL", DEFAULT_ADMIN_URL)
+    return settings.admin_url()
 
 
 @dataclass

@@ -26,6 +26,7 @@ from collections.abc import Mapping, Sequence
 from typing import Final, TextIO
 
 from onepledge_bank_agent.domain.canonical_json import JsonValue
+from onepledge_bank_agent.interface.cli.reader_safe import ReaderSafeStream
 
 HASH_PREFIX = 12
 WIDTH = 100
@@ -118,7 +119,7 @@ class Output:
         as_json: bool = False,
         wide: bool = False,
     ) -> None:
-        self._out = out if out is not None else sys.stdout
+        self._out = ReaderSafeStream(out if out is not None else sys.stdout)
         self._err = err if err is not None else sys.stderr
         self.as_json = as_json
         self.wide = wide

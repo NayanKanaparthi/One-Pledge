@@ -13,16 +13,15 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
-from pathlib import Path
 from types import TracebackType
 from typing import Protocol, Self
 
+from onepledge_bank_agent.application.access_ports import AccessStores
 from onepledge_bank_agent.application.evidence_ports import (
     AlertRepository,
     EvidenceStores,
     HistoryReader,
-    OutboxLedgerRepository,
-    OutboxStateRepository,
+    OutboxStores,
     RegistryRequestRepository,
 )
 from onepledge_bank_agent.domain.audit import AuditDraft
@@ -275,13 +274,8 @@ class UnitOfWork(Protocol):
         ...
 
     @property
-    def outbox_ledger(self) -> OutboxLedgerRepository:
-        """Every registry outbox message seen, how it was handled and acknowledged."""
-        ...
-
-    @property
-    def outbox_state(self) -> OutboxStateRepository:
-        """Whether the outbox syncs are complete, and since when the bank is blind."""
+    def outbox(self) -> OutboxStores:
+        """Every registry outbox message seen and how it was handled, and the state of the syncs."""
         ...
 
     @property
@@ -292,6 +286,11 @@ class UnitOfWork(Protocol):
     @property
     def history(self) -> HistoryReader:
         """The audit log and the stored forms of every tape, read for deep verification."""
+        ...
+
+    @property
+    def access(self) -> AccessStores:
+        """The bank's users and every sign-in attempt."""
         ...
 
     def __enter__(self) -> Self:
@@ -376,21 +375,4 @@ class OperationalLog(Protocol):
 
     def failure(self, event: str, error: BaseException, *, error_code: str, **fields: LogValue) -> None:
         """An unexpected error: its code, type and frame locations only (SPEC_DECISIONS 66)."""
-        ...
-
-
-@dataclass(frozen=True)
-class ReferenceData:
-    """One bank's lenders and facilities, as read from a reference data file, and that file's SHA-256."""
-
-    lenders: tuple[Lender, ...]
-    facilities: tuple[Facility, ...]
-    source_sha256: str
-
-
-class ReferenceSource(Protocol):
-    """Reads one bank's reference data from the file datagen writes for seeding."""
-
-    def load(self, data_dir: Path, bank_code: str) -> ReferenceData:
-        """The lenders and facilities of one bank; raises `ReferenceDataError` when the file is unusable."""
         ...

@@ -322,12 +322,15 @@ class Finding:
 def _checkpoint_findings(chain: RegistryChainSection) -> list[Finding]:
     return [
         Finding(
-            "registry_chain", "checkpoint", str(p.checkpoint_id), p.failure_reason.value,
+            "registry_chain",
+            "checkpoint",
+            str(p.checkpoint_id),
+            p.failure_reason.value,
             f"seq {p.checkpoint_seq}"
             + (f", first bad event {p.first_bad_event_seq}" if p.first_bad_event_seq is not None else ""),
         )
         for p in chain.failures
-    ]  # fmt: skip
+    ]
 
 
 def all_findings(report: IntegrityReport) -> tuple[list[Finding], list[Finding]]:

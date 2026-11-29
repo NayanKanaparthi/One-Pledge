@@ -77,7 +77,7 @@ def poison_of(error: Exception) -> Poison:
 
 def ledger_entry(unit: UnitOfWork, message: OutboxMessage, at: datetime) -> LedgerEntry:
     """The message's ledger row as stored, or a new one first seen at `at`."""
-    found = unit.outbox_ledger.get(message.message_id)
+    found = unit.outbox.ledger.get(message.message_id)
     return (
         found if found is not None else LedgerEntry.first_seen(message.message_id, message.message_type, at)
     )
@@ -97,7 +97,7 @@ class PoisonRecorder:
         self._log.warning(LogEvent.OUTBOX_MESSAGE_DEFERRED, kind=message.message_type, reason=reason)
         now = self._clock.now()
         with self._units() as unit:  # StoreUnavailableError ends the sync: the message comes back anyway
-            unit.outbox_ledger.save(ledger_entry(unit, message, now).deferred(reason, now))
+            unit.outbox.ledger.save(ledger_entry(unit, message, now).deferred(reason, now))
             unit.commit()
 
     def failed(self, message: OutboxMessage, error: Exception) -> Poison:
@@ -117,16 +117,20 @@ class PoisonRecorder:
         evidence = message.evidence
         held = QuarantinedPayload(poison.reason, evidence.payload, evidence.payload_sha256, evidence.withheld)
         row = QuarantinedMessage(
-            self._ids.new_id(), message.message_id, message.position, message.message_type, held,
+            self._ids.new_id(),
+            message.message_id,
+            message.position,
+            message.message_type,
+            held,
             self._clock.now(),
-        )  # fmt: skip
+        )
         with self._units() as unit:
             stored = unit.evidence.quarantine.add(row)
             if stored:
                 unit.record(message_quarantined(row, poison.sqlstate))
             entry = ledger_entry(unit, message, row.received_at)
             if not entry.handled:
-                unit.outbox_ledger.save(entry.handled_as(OutboxOutcome.QUARANTINED, row.received_at))
+                unit.outbox.ledger.save(entry.handled_as(OutboxOutcome.QUARANTINED, row.received_at))
             unit.commit()
         if stored:
             self._log.warning(

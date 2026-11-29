@@ -107,6 +107,7 @@ plan is [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 | `outside_records/` | The title, payment and contract records service the bank agent calls |
 | `bank_agent/` | The program that runs inside one bank |
 | `contracts/` | OpenAPI drafts, examples, test vectors, the contract checker, and test doubles of the key holder and registry |
+| `evaluation/` | `onepledge-eval`: the `.env` file, the local stack launcher, replay, the scorecard and the demo |
 | `tools/` | Shared test tooling: scratch databases, unit isolation, repository rules |
 | `docs/` | The team build plan and the layer 1 specification |
 
@@ -114,7 +115,7 @@ plan is [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 
 | Layer | State |
 |---|---|
-| 1: bank side and data | Core built and tested; HTTP API and stack tooling in progress |
+| 1: bank side and data | Built and tested: data generator, outside records, bank agent with its HTTP API, test doubles, and the evaluation harness with the demo and the scorecard |
 | 2: key holders, registry, ledger verifier | Starting |
 | 3: console, infra, end to end | Starting |
 | Shared contracts | Draft, awaiting Shreyas and Vedant's approval |
@@ -122,23 +123,25 @@ plan is [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 Layer 1 today:
 
 - `datagen/` generates data sets and verifies them by regenerating and comparing.
-- `outside_records/` serves title and payment lookups.
-- `bank_agent/` runs the whole pipeline from the command line: intake, clean, check,
-  tokenise, submit, certificate and checkpoint verification, alerts and case updates,
-  release, and the integrity report.
-- `contracts/fakes/` runs test doubles of the key holder and registry, so the bank side
-  can be exercised end to end before layer 2 exists.
+- `outside_records/` serves title, payment and contract lookups.
+- `bank_agent/` runs the whole pipeline (intake, clean, check, tokenise, submit, certificate
+  and checkpoint verification, alerts and case updates, release, the integrity report) and
+  serves the HTTP API of `contracts/bank_agent.yaml` (`onepledge-bank serve`); the console can
+  be built against it.
+- `contracts/fakes/` runs test doubles of the key holder and registry, so the bank side can be
+  exercised end to end before layer 2 exists.
+- `evaluation/` (`onepledge-eval`) writes `.env`, provisions the databases, starts the local
+  stack of seven services without Docker, replays a data set through the bank APIs, grades
+  every row against the answer key, and runs the demo.
 
-In progress in layer 1:
-
-- The bank agent's HTTP API from `contracts/bank_agent.yaml`, with login, users and the
-  permission matrix. Until it lands, the console can be built against the contract and
-  its examples.
-- The evaluation scorecard, demo runner, stack launcher, Docker Compose for the whole
-  stack, and the layer 1 threat model.
-
-Last full run (`make ci`): lint, mypy strict, the contract check and 4,828 tests pass,
-with 96 to 98 percent coverage per package.
+Last full run, on a fresh clone of commit `47d8ee1` on the build machine (two CPUs): `make ci`
+passes lint, mypy strict, the contract check and 5,473 tests (0 failed, 0 skipped) in 37 minutes,
+with coverage of 97% for the bank agent's domain and application, 96% for the doubles, 97% for
+datagen, 97% for outside records and 88% for the evaluation scorecard (its end to end runs happen
+in child processes, which coverage does not measure). `make demo` takes 2 minutes 47 seconds and
+passes all eight scenes and all eight gates. `make scorecard` on the full data set (5,273 tape
+rows, measured on `e0bb809`) finds every planted case as expected, with 0 false alarms, 0 false
+holds and 0 raw values in the doubles' traffic or the service logs.
 
 ## For Shreyas (layer 2)
 
@@ -156,44 +159,160 @@ with 96 to 98 percent coverage per package.
 ## For Vedant (layer 3)
 
 - The console talks to the bank agent through `contracts/bank_agent.yaml` and to the
-  registry read endpoints in `contracts/registry.yaml`. Build against the examples in
-  `contracts/examples/` until the bank agent's HTTP API lands.
-- `outside_records/` and `contracts/fakes/` each have a Dockerfile. The stack compose
-  file belongs in `infra/`.
+  registry read endpoints in `contracts/registry.yaml`. The bank agent's HTTP API is built;
+  `make up` starts three of them on ports 8101 to 8103 with the demo logins below.
+- `docker-compose.layer1.yml` at the root runs layer 1 with Docker (see Getting started). It
+  is a stopgap for teammates' laptops; the stack compose files in `infra/` supersede it.
 
 ## Getting started
 
-Needs Python 3.12 or later and PostgreSQL 16.
+Layer 1 runs on one machine without Docker: seven processes (three bank agents, outside records,
+the two key holder doubles and the registry double) on local ports, four PostgreSQL databases on
+one server, and `onepledge-eval`, which sets them up, replays a synthetic data set and grades it.
+
+Needs Python 3.12 or later and either a PostgreSQL 16 server you can reach with a superuser URL,
+or Docker for the server only.
+
+### From a fresh clone to the demo
+
+1. Clone and enter the repository.
+
+   ```bash
+   git clone https://github.com/NayanKanaparthi/One-Pledge.git && cd One-Pledge
+   ```
+
+2. Make a new virtual environment and install every package at the pinned versions. `make setup`
+   also writes `.env` with fresh secrets (`make env`) when there is none.
+
+   ```bash
+   python3 -m venv .venv && . .venv/bin/activate
+   make setup
+   ```
+
+3. Point `.env` at your PostgreSQL server. The defaults are `PG_ADMIN_URL=postgresql://postgres@localhost:55432/postgres`,
+   `PG_HOST=localhost` and `PG_PORT=55432`, which is the server of the build machine. Without a
+   server of your own, `make db-up DOCKER=1` starts PostgreSQL 16 in Docker on `PG_PORT`
+   (`docker compose -f docker-compose.layer1.yml up -d postgres`) and creates the databases.
+
+4. Run the demo. It starts from fresh databases, generates the `full` data set for seed
+   20261117, seeds it, starts the stack, runs scenes 1 to 5 and 7 to 9, prints the scorecard and
+   stops the stack. It exits 0 only when every scene and every gate passes.
+
+   ```bash
+   make demo
+   ```
+
+5. Score the same data set on its own, or another seed and profile.
+
+   ```bash
+   make scorecard
+   onepledge-eval scorecard --seed 4242 --profile small
+   ```
+
+`make demo` and `make scorecard` drop and recreate only the four databases and eight roles of
+`ONEPLEDGE_DB_PREFIX` (default `onepledge`) on the server.
+
+### Make targets
+
+| Target | What it does |
+|---|---|
+| `make setup` | Install every package editable with its dev tools, pinned by `constraints.txt`; write `.env` if missing |
+| `make env` | Write `.env` from `.env.example` with fresh secrets (`FORCE=1` replaces it) |
+| `make db-up` | Create the four databases and their roles (`DOCKER=1` starts the PostgreSQL container first) |
+| `make migrate` | Migrate the four databases to head as their owner roles |
+| `make db-reset` | Drop only this prefix's databases and roles, then create and migrate them |
+| `make data` | Generate the data set for `SEED` and `PROFILE` into `var/data/PROFILE-SEED` |
+| `make seed` | Load outside records, the outside records clients, reference data and demo users of that data set |
+| `make up`, `make down`, `make status` | Start, stop and list the seven services of the local stack |
+| `make demo` | From fresh databases: data, seed, stack, the scenes, then the scorecard |
+| `make scorecard` | From fresh databases: replay every tape and print the scorecard |
+| `make test-fast`, `make test`, `make ci` | Unit and contract tests; every test with coverage gates; lint, types, contracts and every test |
+| `make help` | Every target with one line each |
+
+`SEED` (default 20261117) and `PROFILE` (`full`, or `small` for a quick run) apply to `data`,
+`seed`, `demo` and `scorecard`. To bring the stack up by hand: `make db-reset`, `make data`,
+`make seed`, `make up`; `make status` then lists every service.
+
+### Where things go
+
+- `var/data/PROFILE-SEED/`: the generated data set (tapes, outside records, timeline, answer key).
+- `var/log/<service>.jsonl`: one JSON log per service of the stack.
+- `var/run/<service>.pid`: the pid of each running service.
+- `var/reports/`: `scorecard.md` and `scorecard.json` of the last scorecard, and
+  `demo_report.md` and `demo_report.json` of the last demo.
+
+### Demo logins
+
+Each bank has three users, created by `make seed`: `analyst@harbor.example` (ANALYST),
+`officer@harbor.example` (CREDIT_OFFICER) and `admin@harbor.example` (ADMIN), and the same for
+`northgate` and `calder`. They share one password, the value of `DEMO_USER_PASSWORD` in `.env`.
+The bank agents listen on ports 8101 (HARBOR), 8102 (NORTHGATE) and 8103 (CALDER) at the default
+`ONEPLEDGE_PORT_BASE` of 8000. `make demo` stops the stack at the end; `make up` afterwards
+starts it again on the same databases, for a console.
+
+### A second stack side by side
+
+Each working directory has its own `.env` and `var/`. Clone the repository a second time, run
+`make setup` there, and in its `.env` set another `ONEPLEDGE_DB_PREFIX` (for example `onepledge2`)
+and another `ONEPLEDGE_PORT_BASE` (for example `9000`). Both stacks then share the PostgreSQL
+server without touching each other's databases, roles or ports.
+
+### When something is wrong
+
+Each expected failure is one sentence on stderr and exit code 1:
+
+- `There is no .env in this directory; run make env first.` Run `make env` in the repository root.
+- `PostgreSQL is not reachable at PG_ADMIN_URL; start the server, or correct PG_ADMIN_URL, PG_HOST and PG_PORT in .env.`
+  Start the server (step 3), or set the three variables to your server.
+- `Port 8101 for bank-harbor is in use by another program; stop it or set another ONEPLEDGE_PORT_BASE in .env.`
+  Stop that program, or move the whole stack with `ONEPLEDGE_PORT_BASE`.
+
+A service that does not come up is named with the last lines of its log; the whole log is in
+`var/log/`.
+
+### Tests
+
+Tests need a PostgreSQL superuser URL in the environment variable `PG_ADMIN_URL` (default
+`postgresql://postgres@localhost:55432/postgres`; export it when your server is elsewhere). They
+create and drop their own `optest_` databases.
 
 ```bash
-git clone https://github.com/NayanKanaparthi/One-Pledge.git && cd One-Pledge
-python3 -m venv .venv && . .venv/bin/activate
-make setup            # every package editable, with its dev tools, at the pinned versions
-make data             # generate a data set into var/data (SEED and PROFILE optional)
-make help             # every target
-```
-
-Use a new virtual environment as above, not an interpreter that already has packages installed:
-`make setup` installs every package with `pip install -c constraints.txt`, and the pins only hold
-for what it installs. `constraints.txt` holds the exact version of every runtime and dev
-dependency, transitive ones included, that `make ci` passes with, so a fresh install gets the
-tested set instead of whatever PyPI holds that day. The `pyproject.toml` files keep ranges.
-To move to newer versions, run `make constraints` (it resolves the ranges afresh in
-`var/constraints-venv` and rewrites the file), then `make setup` and `make ci` in a new virtual
-environment, and commit the file only when they pass.
-
-Tests need a PostgreSQL superuser URL in `PG_ADMIN_URL` (default
-`postgresql://postgres@localhost:55432/postgres`). They create and drop their own
-`optest_` databases.
-
-```bash
-export PG_ADMIN_URL=postgresql://postgres@localhost:5432/postgres
 make test-fast        # unit and contract tests
 make ci               # lint, typecheck, contract check, every test with coverage gates
 ```
 
+Use a new virtual environment as in step 2, not an interpreter that already has packages
+installed: `make setup` installs every package with `pip install -c constraints.txt`, and the
+pins only hold for what it installs. `constraints.txt` holds the exact version of every runtime
+and dev dependency, transitive ones included, that `make ci` passes with. The `pyproject.toml`
+files keep ranges. To move to newer versions, run `make constraints` (it resolves the ranges
+afresh in `var/constraints-venv` and rewrites the file), then `make setup` and `make ci` in a new
+virtual environment, and commit the file only when they pass.
+
 Each package README explains how to run it by hand: `datagen/README.md`,
-`outside_records/README.md`, `bank_agent/README.md` and `contracts/fakes/README.md`.
+`outside_records/README.md`, `bank_agent/README.md`, `contracts/fakes/README.md` and
+`evaluation/README.md`.
+
+### With Docker
+
+`docker-compose.layer1.yml` runs the whole layer 1 slice in containers: PostgreSQL, a one-shot
+job that creates, migrates and seeds the databases, the three doubles, outside records and the
+three bank agents, all configured from `.env`: `make env`, then
+`docker compose -f docker-compose.layer1.yml up -d`. It was written for teammates' laptops and
+was not run on the build machine, which has no Docker daemon; only its syntax was checked there. The stack compose files in `infra/` (layer 3)
+supersede it.
+
+### Further reading
+
+- [docs/layer1/ARCHITECTURE.md](docs/layer1/ARCHITECTURE.md): components, the path of one tape,
+  the layering rule, the tables, how to extend.
+- [docs/layer1/THREAT_MODEL_L1.md](docs/layer1/THREAT_MODEL_L1.md): each threat, its control,
+  where it is implemented and what proves it.
+- [docs/layer1/KNOWN_LIMITATIONS.md](docs/layer1/KNOWN_LIMITATIONS.md) and SPEC section 23: what
+  layer 1 does not do. Among them: failed checkpoints, quarantined messages and evidence problems
+  are never removed, so the sections that report them stay BROKEN and (for checkpoints) the halt
+  rule stays active until an operator turns it off. There is no workflow in layer 1 for an
+  authorised person to record that a finding was investigated and accepted (SPEC_DECISIONS 94).
 
 ## Repository rules
 
@@ -214,3 +333,6 @@ Each package README explains how to run it by hand: `datagen/README.md`,
   override earlier ones and the SPEC.
 - `docs/layer1/RUBRIC.md`: the release rubric layer 1 is reviewed against.
 - `docs/layer1/WORK_PACKAGES.md`: the build order.
+- `docs/layer1/KNOWN_LIMITATIONS.md`: what is known and not fixed now, with severity,
+  reproduction and reason (decision 139.3), including notes for layer 3 on how the console
+  reaches the bank agent and how it pages the audit log.

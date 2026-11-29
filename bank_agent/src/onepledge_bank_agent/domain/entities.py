@@ -1,4 +1,7 @@
-"""Entities without a state machine of their own (SPEC 8.2): reference data, users and registry proofs."""
+"""Entities without a state machine of their own (SPEC 8.2): reference data and registry proofs.
+
+`User` is in `users.py` with the rules on its email, password and changes.
+"""
 
 from __future__ import annotations
 
@@ -14,7 +17,6 @@ from onepledge_bank_agent.domain.enums import (
     CheckpointFailure,
     FacilityStatus,
     RequestOrigin,
-    Role,
     TapeKind,
 )
 from onepledge_bank_agent.domain.errors import InvalidValueError
@@ -74,27 +76,6 @@ class FacilityWithLender:
 
     facility: Facility
     lender: Lender
-
-
-@dataclass(frozen=True, repr=False)
-class User:
-    """A bank user. The password hash never appears in a repr."""
-
-    user_id: uuid.UUID
-    email: str
-    display_name: str
-    role: Role
-    active: bool
-    token_version: int
-
-    def __post_init__(self) -> None:
-        """Emails are stored lower case."""
-        if self.email != self.email.lower():
-            raise InvalidValueError("email", "PATTERN_MISMATCH")
-
-    def __repr__(self) -> str:
-        """Identifier and role only."""
-        return f"User(user_id={self.user_id}, role={self.role.value})"
 
 
 @dataclass(frozen=True)

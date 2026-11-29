@@ -109,18 +109,34 @@ def requests(session: Session, request_ids: Sequence[uuid.UUID]) -> list[DigestR
         statement = select(item).where(item.request_id == request_id).order_by(item.position)
         held = [
             row(
-                i.item_ref, i.position, i.loan_id, i.result, i.already_held, i.match_kind, i.match_basis,
-                i.kinds_matched, i.registry_case_id, i.lock_id, i.reason,
+                i.item_ref,
+                i.position,
+                i.loan_id,
+                i.result,
+                i.already_held,
+                i.match_kind,
+                i.match_basis,
+                i.kinds_matched,
+                i.registry_case_id,
+                i.lock_id,
+                i.reason,
             )
             for i in session.execute(statement).scalars()
-        ]  # fmt: skip
+        ]
         found.append(
             row(
-                request.idempotency_key, request.key_version, request.item_count, request.response_status,
-                request.responded_at, request.registry_submission_id, request.as_of_seq,
-                request.certificate_id, body_sha256(request.response_body), held,
+                request.idempotency_key,
+                request.key_version,
+                request.item_count,
+                request.response_status,
+                request.responded_at,
+                request.registry_submission_id,
+                request.as_of_seq,
+                request.certificate_id,
+                body_sha256(request.response_body),
+                held,
             )
-        )  # fmt: skip
+        )
     return found
 
 
@@ -141,9 +157,15 @@ def reference(session: Session) -> dict[str, list[DigestRow]]:
     lender, facility = LenderRow, FacilityRow
     lenders = select(lender.lender_id, lender.legal_name, lender.lei).order_by(lender.lender_id)
     facilities = select(
-        facility.facility_id, facility.lender_id, facility.code, facility.name, facility.credit_limit_cents,
-        facility.advance_rate_bps, facility.status, facility.opened_on,
-    ).order_by(facility.facility_id)  # fmt: skip
+        facility.facility_id,
+        facility.lender_id,
+        facility.code,
+        facility.name,
+        facility.credit_limit_cents,
+        facility.advance_rate_bps,
+        facility.status,
+        facility.opened_on,
+    ).order_by(facility.facility_id)
     return {
         "lenders": [row(*found) for found in session.execute(lenders)],
         "facilities": [row(*found) for found in session.execute(facilities)],
@@ -168,7 +190,12 @@ def loan_values(session: Session) -> dict[uuid.UUID, DigestRow]:
     """Each loan's vin, borrower, origination date, amount, balance and lender loan number."""
     loan = LoanRow
     statement = select(
-        loan.loan_id, loan.vin, loan.borrower_ref, loan.origination_date, loan.original_amount_cents,
-        loan.current_balance_cents, loan.lender_loan_number,
-    )  # fmt: skip
+        loan.loan_id,
+        loan.vin,
+        loan.borrower_ref,
+        loan.origination_date,
+        loan.original_amount_cents,
+        loan.current_balance_cents,
+        loan.lender_loan_number,
+    )
     return {found[0]: row(*found[1:]) for found in session.execute(statement)}

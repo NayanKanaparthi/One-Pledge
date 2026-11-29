@@ -75,4 +75,5 @@ class LoginAttemptRow(Base):
     email_sha256: Mapped[str] = hash_column()
     client_addr: Mapped[str] = mapped_column(INET)
     succeeded: Mapped[bool] = mapped_column(Boolean)
+    rate_limited: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     at: Mapped[datetime] = timestamp()

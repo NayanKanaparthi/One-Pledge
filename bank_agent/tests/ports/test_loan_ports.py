@@ -215,8 +215,12 @@ class TestLoanAndCheckRefusals:
         (made,) = ports.loans(tape.submission_id, vins(1))
         released = Loan(replace(made.record, state=LoanState.RELEASED))
         refused(ports, "OP002", lambda unit: unit.loans.save(released))
-        other = LoanTerms(Vin(vins(1, 500)[0]), made.terms.borrower_ref, made.terms.origination_date,
-                          made.terms.original_amount)  # fmt: skip
+        other = LoanTerms(
+            Vin(vins(1, 500)[0]),
+            made.terms.borrower_ref,
+            made.terms.origination_date,
+            made.terms.original_amount,
+        )
         refused(ports, "OP003", lambda unit: unit.loans.save(Loan(replace(made.record, terms=other))))
         assert reread(ports, made).record == made.record
 
@@ -240,8 +244,12 @@ class TestLoanAndCheckRefusals:
     def test_a_loan_is_created_pending_and_a_live_vin_only_once(self, ports: PortWorld) -> None:
         tape = ports.tape(at(1))
         (made,) = ports.loans(tape.submission_id, vins(1))
-        held = Loan(replace(loan(ports.facility.facility_id, tape.submission_id, vins(1, 300)[0]).record,
-                            state=LoanState.HELD_LOCAL))  # fmt: skip
+        held = Loan(
+            replace(
+                loan(ports.facility.facility_id, tape.submission_id, vins(1, 300)[0]).record,
+                state=LoanState.HELD_LOCAL,
+            )
+        )
         refused(ports, "OP002", lambda unit: unit.loans.add_many([held]))
         twin = loan(ports.facility.facility_id, tape.submission_id, made.terms.vin.value)
         refused(ports, "UNIQUE", lambda unit: unit.loans.add_many([twin]))

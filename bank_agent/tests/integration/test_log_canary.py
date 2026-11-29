@@ -305,8 +305,12 @@ def drive_registry_failures(banks: ThreeBanks, data: Path) -> None:
             if down == REGISTRY_URL:
                 agent.release(facility, [loan], date(2026, 11, 18))
             else:
-                agent.ingest(data / "tapes/NORTHGATE/S03_NORTHGATE-SUMMIT_BACK_BOOK.csv", "NORTHGATE-SUMMIT",
-                             TapeKind.PLEDGE, date(2026, 11, 18))  # fmt: skip
+                agent.ingest(
+                    data / "tapes/NORTHGATE/S03_NORTHGATE-SUMMIT_BACK_BOOK.csv",
+                    "NORTHGATE-SUMMIT",
+                    TapeKind.PLEDGE,
+                    date(2026, 11, 18),
+                )
             for _ in range(3):
                 agent.run_worker()
                 clock.advance(3600)
@@ -316,8 +320,12 @@ def drive_registry_failures(banks: ThreeBanks, data: Path) -> None:
         agent.release(facility, [loan], date(2026, 11, 18))
         agent.run_worker()
     with banks.agent_with("HARBOR", environment={"KEY_HOLDER_1_API_KEY": "khk_" + "w" * 43}) as agent:
-        agent.ingest(data / "tapes/HARBOR/S13_HARBOR-SUMMIT_PLEDGE.csv", "HARBOR-SUMMIT", TapeKind.BACK_BOOK,
-                     date(2026, 11, 19))  # fmt: skip
+        agent.ingest(
+            data / "tapes/HARBOR/S13_HARBOR-SUMMIT_PLEDGE.csv",
+            "HARBOR-SUMMIT",
+            TapeKind.BACK_BOOK,
+            date(2026, 11, 19),
+        )
         agent.run_worker()
     latest = banks.doubles.checkpoints()[-1]["body"]
     banks.doubles.forge_checkpoint("HARBOR", {**latest, "head_hash": "f" * 64})

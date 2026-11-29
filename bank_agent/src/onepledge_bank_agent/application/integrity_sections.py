@@ -129,8 +129,8 @@ def messages_section(reads: SectionReads, now: datetime, blind_after: timedelta)
         ("registry_messages",),
         lambda unit: (
             unit.evidence.quarantine.all(),
-            unit.outbox_ledger.applied_late(),
-            unit.outbox_state.get(),
+            unit.outbox.ledger.applied_late(),
+            unit.outbox.state.get(),
         ),
     )
     if found is None:
@@ -150,8 +150,13 @@ def quarantine_findings(
     """Each quarantined message as the report lists it (SPEC_DECISIONS 108)."""
     return [
         QuarantineFinding(
-            m.quarantine_id, m.message_id, m.message_type, m.quarantined.reason.value, m.received_at,
-            m.quarantined.withheld, m.message_id is None or m.message_id not in late,
+            m.quarantine_id,
+            m.message_id,
+            m.message_type,
+            m.quarantined.reason.value,
+            m.received_at,
+            m.quarantined.withheld,
+            m.message_id is None or m.message_id not in late,
         )
         for m in messages
-    ]  # fmt: skip
+    ]

@@ -131,8 +131,8 @@ def test_a_registry_that_refuses_the_credentials_is_dependency_rejected(
     """A permanent dependency failure is DEPENDENCY_REJECTED with its fixed sentence (SPEC_DECISIONS 54)."""
     monkeypatch.setenv("REGISTRY_API_KEY", "opk_" + "x" * 43)
     sentence = (
-        "A service this action depends on refused the request. Nothing was changed. "
-        "Check the service credentials and configuration."
+        "A service this action depends on refused the request, so nothing was changed; "
+        "check the service credentials and configuration."
     )
     refused = cli("registry", "sync", "--json")
     assert refused.code == 1

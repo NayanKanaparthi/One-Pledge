@@ -16,7 +16,12 @@ from collections.abc import Callable
 import oprf
 
 from onepledge_bank_agent.application.registry_ports import Blinded
+from onepledge_bank_agent.infrastructure.crypto.library_copy import remove_rbcl_copy
 from onepledge_bank_agent.infrastructure.encodings import canonical_base64
+
+# `import oprf` has loaded rbcl's libsodium from a file rbcl wrote into the temporary directory;
+# the file is no longer needed once loaded (library_copy.py, SPEC_DECISIONS 152).
+remove_rbcl_copy()
 
 POINT_BYTES = 32
 ENCODED_POINT_LENGTH = 44

@@ -87,9 +87,18 @@ class Halt:
 def upload(world: World, facility: uuid.UUID, minutes: int) -> uuid.UUID:
     submission = uuid.uuid4()
     facts = TapeFacts(
-        submission, facility, TapeKind.PLEDGE, TapeSource.FILE_UPLOAD, "t.csv", uuid.uuid4().hex * 2,
-        "b" * 64, date(2026, 10, 15), 1, uuid.uuid4(), world.clock.now() + timedelta(minutes=minutes),
-    )  # fmt: skip
+        submission,
+        facility,
+        TapeKind.PLEDGE,
+        TapeSource.FILE_UPLOAD,
+        "t.csv",
+        uuid.uuid4().hex * 2,
+        "b" * 64,
+        date(2026, 10, 15),
+        1,
+        uuid.uuid4(),
+        world.clock.now() + timedelta(minutes=minutes),
+    )
     with world.units() as unit:
         unit.tapes.add(TapeSubmission.receive(facts), SUMMIT_LAYOUT)
         unit.commit()

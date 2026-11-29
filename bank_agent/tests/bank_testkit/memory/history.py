@@ -53,9 +53,17 @@ class MemoryHistory:
         )
         facts = tape.facts
         return StoredTape(
-            facts.submission_id, facts.source, facts.kind, facts.facility_id, facts.as_of_date,
-            facts.file_sha256, facts.rows_sha256, facts.row_count, layout, rows,
-        )  # fmt: skip
+            facts.submission_id,
+            facts.source,
+            facts.kind,
+            facts.facility_id,
+            facts.as_of_date,
+            facts.file_sha256,
+            facts.rows_sha256,
+            facts.row_count,
+            layout,
+            rows,
+        )
 
     def stage_rows(self, submission_id: uuid.UUID, part: StagePart) -> list[DigestRow]:
         items = sorted(self._state.items.get(submission_id, []), key=lambda i: i.row_number)
@@ -114,12 +122,18 @@ class MemoryHistory:
             answer = self._state.answers.get(request_id)
             found.append(
                 row(
-                    request.idempotency_key.value, str(request.key_version), request.item_count,
-                    request.response_status, self._state.responded.get(request_id),
-                    request.registry_submission_id, request.as_of_seq, request.certificate_id,
-                    body_sha256(answer.body if answer is not None else None), held,
+                    request.idempotency_key.value,
+                    str(request.key_version),
+                    request.item_count,
+                    request.response_status,
+                    self._state.responded.get(request_id),
+                    request.registry_submission_id,
+                    request.as_of_seq,
+                    request.certificate_id,
+                    body_sha256(answer.body if answer is not None else None),
+                    held,
                 )
-            )  # fmt: skip
+            )
         return found
 
     def reference_rows(self) -> dict[str, list[DigestRow]]:
@@ -152,7 +166,7 @@ class MemoryHistory:
                 key: (alert.status.value, alert.record.case_status.value)
                 for key, alert in self._state.alerts.items()
             }
-        return {key: (role, str(active).lower()) for key, (role, active) in self._state.users.items()}
+        return {key: (user.role.value, str(user.active).lower()) for key, user in self._state.users.items()}
 
     def loan_values(self) -> dict[uuid.UUID, DigestRow]:
         found = {}
@@ -160,7 +174,11 @@ class MemoryHistory:
             terms, record = loan.terms, loan.record
             amount, balance = terms.original_amount.cents, record.current_balance.cents
             found[key] = row(
-                terms.vin.value, terms.borrower_ref.value, terms.origination_date, amount, balance,
+                terms.vin.value,
+                terms.borrower_ref.value,
+                terms.origination_date,
+                amount,
+                balance,
                 record.lender_loan_number.value,
-            )  # fmt: skip
+            )
         return found

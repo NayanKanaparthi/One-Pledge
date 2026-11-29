@@ -8,12 +8,14 @@ FORCE ?=
 
 # Installable packages, in dependency order: the test tools first, since every package's dev extra
 # declares them (SPEC_DECISIONS 117).
-PACKAGES := tools contracts/fakes datagen outside_records bank_agent
+PACKAGES := tools contracts/fakes datagen outside_records bank_agent evaluation
 # The exact versions `make ci` last passed with, transitive dependencies included (SPEC_DECISIONS 136).
 CONSTRAINTS := $(CURDIR)/constraints.txt
 CONSTRAINTS_VENV := var/constraints-venv
 # Import name of each package, used for the per package coverage gates.
 COVERAGE_PACKAGES := onepledge_contract_fakes onepledge_datagen onepledge_outside_records
+# The evaluation gate covers its scorecard, the code that grades the run (SPEC 2.2).
+EVALUATION_SCORECARD := */onepledge_evaluation/scorecard/*
 # The bank agent gate covers its domain and application layers combined (SPEC 2.2).
 BANK_CORE := */onepledge_bank_agent/domain/*,*/onepledge_bank_agent/application/*
 COVERAGE_MIN := 85
@@ -25,7 +27,12 @@ TEST_PATHS := $(foreach p,$(PACKAGES),$(p)/tests)
 DATA_DIR := var/data/$(PROFILE)-$(SEED)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup constraints lint format typecheck contracts-check test test-fast test-sweep ci data clean
+# The harness reads .env in this directory; FORCE=1 lets `make env` replace it.
+EVAL := onepledge-eval
+FORCE_FLAG := $(if $(FORCE),--force,)
+
+.PHONY: help setup constraints lint format typecheck contracts-check test test-fast test-sweep ci data clean \
+	env db-up migrate db-reset seed up down status demo scorecard
 
 help: ## List the targets with one line each
 	@echo "OnePledge layer 1 targets:"
@@ -36,6 +43,7 @@ setup: ## Install every package editable with its dev tools, pinned by constrain
 		echo "setup: installing $$p"; \
 		$(PYTHON) -m pip install --quiet $(PIP_FLAGS) -c $(CONSTRAINTS) -e "$$p[dev]" || exit 1; \
 	done
+	@if [ ! -f .env ]; then $(MAKE) --no-print-directory env; fi
 	@echo "setup: done"
 
 # A new virtual environment without the constraints, so pip resolves the declared ranges afresh;
@@ -82,6 +90,8 @@ typecheck: ## Run mypy in strict mode over every source and test tree
 	@$(MYPY) outside_records/src outside_records/tests outside_records/migrations
 	@echo "typecheck: bank_agent"
 	@MYPYPATH=outside_records/src:contracts/fakes/src $(MYPY) bank_agent/src bank_agent/tests bank_agent/migrations
+	@echo "typecheck: evaluation"
+	@$(MYPY) evaluation/src evaluation/tests
 	@echo "typecheck: key_holder"
 	@MYPYPATH=bank_agent/src $(MYPY) key_holder/src key_holder/tests key_holder/migrations
 	@echo "typecheck: registry"
@@ -111,7 +121,7 @@ test: ## Run every test of every package with its coverage gate, then the bank u
 	@echo "test: pytest with coverage"
 	@$(PYTHON) -m coverage erase
 	@$(PYTHON) -m pytest $(TEST_PATHS) -q $(foreach m,$(COVERAGE_PACKAGES),--cov=$(m)) \
-		--cov=onepledge_bank_agent --cov-branch --cov-report=
+		--cov=onepledge_bank_agent --cov=onepledge_evaluation --cov-branch --cov-report=
 	@echo "test: coverage gate for onepledge_bank_agent domain and application (minimum $(COVERAGE_MIN)%)"
 	@$(PYTHON) -m coverage report --include="$(BANK_CORE)" --fail-under=$(COVERAGE_MIN) --format=total \
 		| awk '{print "test: onepledge_bank_agent domain and application coverage " $$0 "%"}'
@@ -122,6 +132,10 @@ test: ## Run every test of every package with its coverage gate, then the bank u
 			| awk -v m="$$m" '{print "test: " m " coverage " $$0 "%"}'; \
 		$(PYTHON) -m coverage report --include="*/$$m/*" --fail-under=$(COVERAGE_MIN) > /dev/null || exit 1; \
 	done
+	@echo "test: coverage gate for onepledge_evaluation.scorecard (minimum $(COVERAGE_MIN)%)"
+	@$(PYTHON) -m coverage report --include="$(EVALUATION_SCORECARD)" --fail-under=$(COVERAGE_MIN) --format=total \
+		| awk '{print "test: onepledge_evaluation.scorecard coverage " $$0 "%"}'
+	@$(PYTHON) -m coverage report --include="$(EVALUATION_SCORECARD)" --fail-under=$(COVERAGE_MIN) > /dev/null || exit 1
 	$(call bank_unit_gate,test)
 
 test-fast: ## Run only the unit and contract tests, then the bank unit coverage gate
@@ -146,6 +160,40 @@ data: ## Generate the data set for SEED and PROFILE into var/data (FORCE=1 regen
 		echo "data: generating profile $(PROFILE) with seed $(SEED) into $(DATA_DIR)"; \
 		onepledge-datagen generate --seed "$(SEED)" --profile "$(PROFILE)" --out "$(DATA_DIR)" --force; \
 	fi
+
+env: ## Write .env from .env.example with fresh secrets (FORCE=1 replaces it)
+	@$(EVAL) env init $(FORCE_FLAG)
+
+db-up: ## Create the four databases and their roles (DOCKER=1 starts postgres first)
+	@if [ -n "$(DOCKER)" ]; then \
+		echo "db-up: docker compose -f docker-compose.layer1.yml up -d postgres"; \
+		docker compose -f docker-compose.layer1.yml up -d postgres || exit 1; \
+	fi
+	@$(EVAL) db up
+
+migrate: ## Migrate the four databases to head as their owner roles
+	@$(EVAL) db migrate
+
+db-reset: ## Drop only this prefix's four databases and roles, then db-up and migrate
+	@$(EVAL) db reset
+
+seed: ## Load outside records, reference data and demo users of var/data/PROFILE-SEED
+	@$(EVAL) seed --data-dir "$(DATA_DIR)"
+
+up: ## Start the seven services of the local stack, without Docker
+	@$(EVAL) stack up
+
+down: ## Stop every service of the local stack
+	@$(EVAL) stack down
+
+status: ## One line per service: name, pid, port, up or down
+	@$(EVAL) stack status
+
+demo: ## From fresh databases: data, seed, stack, scenes 1-5, 7-9, then the scorecard
+	@$(EVAL) demo --seed "$(SEED)" --profile "$(PROFILE)"
+
+scorecard: ## From fresh databases: replay every tape and print the scorecard
+	@$(EVAL) scorecard --seed "$(SEED)" --profile "$(PROFILE)"
 
 clean: ## Remove var/, caches and build artefacts (databases are not touched)
 	@echo "clean: removing var/, caches and build artefacts"

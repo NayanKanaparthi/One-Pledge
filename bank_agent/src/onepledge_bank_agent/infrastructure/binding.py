@@ -1,6 +1,6 @@
 """Checking BIND_HOST and PORT before the bank agent serves (SPEC_DECISIONS 73).
 
-`ServeSettings.check_binding()` runs at `serve` start, before anything else is opened: a
+`ServeSettings.check_binding()` (`serve_settings.py`) runs at `serve` start, before anything else is opened: a
 socket of the literal's family is bound to `(BIND_HOST, 0)` and closed, then
 `(BIND_HOST, PORT)` is tried the same way. Every socket call, creating the socket included,
 is inside the guarded section, so no socket error reaches the last resort handler. The
