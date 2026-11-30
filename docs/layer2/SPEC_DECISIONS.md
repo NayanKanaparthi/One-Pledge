@@ -217,3 +217,11 @@ Precedence for layer 2:
 **Decision.** Shreyas relayed Nayan's request and approved it: "in key_holder, don't import oprf directly, it leaves a 2.7MB file in /tmp every time. We fixed that in decision 152, so load it the way contracts/fakes/oprf_library.py does." `key_holder` gets `infrastructure/library_copy.py`, which is the layer 1 rule copied (the key holder may import neither the doubles nor the bank, `SPEC.md` section 3), and `infrastructure/oprf_library.py`, the only module of the package that imports `oprf`, which calls `remove_rbcl_copy()` once. `scalar_keyring.py`, every test and the README's setup one-liners take `oprf` from it. `tests/test_library_copy.py` holds layer 1's tests (a bare import leaves one file, loading the key holder leaves none and still evaluates, nothing else is removed), and `tests/test_architecture.py` fails if any other file imports `oprf`.
 
 **Affects.** `key_holder/` (src, tests, README). The registry and the verifier do not import `oprf`.
+
+## 26. The layer 1 constraints test lists the three layer 2 packages
+
+**Question.** Decision 24 added `key_holder`, `registry` and `ledger_verifier` to `PACKAGES`. `tools/tests/test_constraints.py::test_the_constraints_file_pins_every_declared_dependency_of_every_package` compares the package names read from `PACKAGES` with a fixed list of the six layer 1 packages, so `make ci` failed: "Left contains 3 more items, first extra item: 'key_holder'". With all nine packages, `constraint_problems` returns no problems; only the fixed list is out of date.
+
+**Decision.** Shreyas approved the fix ("yes, fix it"): the test's expected list gains `key_holder`, `registry` and `ledger_verifier`, in `PACKAGES` order, on one added line. Nothing else in the test or in `constraints.txt` changes. Commit 88bf174 made the same kind of change when `evaluation` joined `PACKAGES`. The test belongs to layer 1, so Nayan is told about the change.
+
+**Affects.** `tools/tests/test_constraints.py` (the expected list only).
