@@ -34,6 +34,12 @@ _DATABASE_SCHEMES = frozenset({"postgresql", "postgresql+psycopg"})
 _KEY_ID = re.compile(r"[a-z0-9-]{1,64}")
 _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 _DIGITS = re.compile(r"[0-9]{1,10}")
+# `KeyVersion` of registry.yaml: `<holder 1 key version>.<holder 2 key version>`, for example `1.1`.
+_KEY_VERSION = re.compile(r"[1-9][0-9]{0,9}\.[1-9][0-9]{0,9}")
+# Each part of a key version is stored as an `int` (the double's bound, SPEC_DECISIONS 100 of layer 1).
+MAX_INT = 2_147_483_647
+# The layer 1 double's default (decision 11); the SPEC gives no number.
+DEFAULT_DAILY_ITEM_CAP = 1_000_000
 _TRIMMED = " \t\r\n"
 
 
@@ -183,17 +189,57 @@ def read_signing_key_id(environ: Mapping[str, str]) -> str:
     return text
 
 
+def read_key_version(environ: Mapping[str, str]) -> str:
+    """ACTIVE_KEY_VERSION: the active pair `<holder 1>.<holder 2>`, each part 1 to 2,147,483,647."""
+    text = _required(environ, "ACTIVE_KEY_VERSION")
+    if not _KEY_VERSION.fullmatch(text) or any(int(part) > MAX_INT for part in text.split(".")):
+        raise ConfigurationError(
+            "ACTIVE_KEY_VERSION",
+            "must be two whole numbers from 1 to 2,147,483,647 joined by a point, for example 1.1",
+        )
+    return text
+
+
+def read_daily_item_cap(environ: Mapping[str, str]) -> int:
+    """DAILY_ITEM_CAP: BACK_BOOK and PLEDGE items one member may submit per UTC day, default 1,000,000."""
+    text = _value(environ, "DAILY_ITEM_CAP")
+    if text is None:
+        return DEFAULT_DAILY_ITEM_CAP
+    number = int(text) if _DIGITS.fullmatch(text) else None
+    if number is None or not 1 <= number <= MAX_INT:
+        raise ConfigurationError(
+            "DAILY_ITEM_CAP", f"must be a whole number from 1 to {MAX_INT:,} in ASCII digits"
+        )
+    return number
+
+
 @dataclass(frozen=True)
 class ServeSettings:
-    """What `serve` needs: where to listen."""
+    """What `serve` needs: where to listen, the app role's database, the signing key, the policy.
+
+    The seed and the database URL are secrets and never appear in the `repr`.
+    """
 
     bind_host: str
     port: int
+    database_url: str = field(repr=False)
+    signing_seed: bytes = field(repr=False)
+    signing_key_id: str
+    active_key_version: str
+    daily_item_cap: int
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> ServeSettings:
-        """Read and check every variable of `serve`."""
-        return cls(bind_host=read_bind_host(environ), port=read_port(environ))
+        """Read and check every variable of `serve`, in the order the README lists them."""
+        return cls(
+            bind_host=read_bind_host(environ),
+            port=read_port(environ),
+            database_url=read_database_url(environ, "DATABASE_URL"),
+            signing_seed=read_signing_seed(environ),
+            signing_key_id=read_signing_key_id(environ),
+            active_key_version=read_key_version(environ),
+            daily_item_cap=read_daily_item_cap(environ),
+        )
 
 
 @dataclass(frozen=True)

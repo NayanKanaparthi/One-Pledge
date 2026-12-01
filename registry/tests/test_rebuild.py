@@ -183,13 +183,20 @@ def test_a_checkpoint_naming_the_wrong_head_hash_cannot_be_replayed() -> None:
     assert isinstance(error, ReplayError) and error.problem is ReplayProblem.CHECKPOINT_HEAD
 
 
-@pytest.mark.parametrize(
-    "event_type", [t for t in EventType if t not in (EventType.MEMBER_JOINED, EventType.CHECKPOINT_SIGNED)]
-)
-def test_an_event_type_this_version_does_not_write_is_refused_by_seq(event_type: EventType) -> None:
-    [error] = replayed((EventType.MEMBER_JOINED, {"member_id": M1}), (event_type, {"anything": 1}))
+def test_key_rotated_is_reserved_and_refused_by_seq() -> None:
+    [error] = replayed((EventType.MEMBER_JOINED, {"member_id": M1}), (EventType.KEY_ROTATED, {"anything": 1}))
     assert isinstance(error, ReplayError) and (error.seq, error.problem) == (2, ReplayProblem.NOT_REPLAYED)
     assert error.sentence == (
         "The ledger cannot be replayed at seq 2: "
         "this version of the registry does not replay events of this type."
     )
+
+
+@pytest.mark.parametrize(
+    "event_type", [t for t in EventType if t not in (EventType.MEMBER_JOINED, EventType.KEY_ROTATED)]
+)
+def test_an_event_of_a_written_type_with_another_payload_shape_is_refused_by_seq(
+    event_type: EventType,
+) -> None:
+    [error] = replayed((EventType.MEMBER_JOINED, {"member_id": M1}), (event_type, {"anything": 1}))
+    assert isinstance(error, ReplayError) and (error.seq, error.problem) == (2, ReplayProblem.PAYLOAD_SHAPE)

@@ -8,6 +8,7 @@ afterwards with its roles.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import copy
 import hashlib
@@ -21,15 +22,29 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import httpx
 import psycopg
 import pytest
+import structlog
+from fastapi import FastAPI
+from onepledge_registry.application.authenticate_member import AuthenticateMember
+from onepledge_registry.application.issue_certificate import IssueCertificate
+from onepledge_registry.application.open_case import OpenCase
+from onepledge_registry.application.record_genesis import RecordGenesis
+from onepledge_registry.application.release_locks import ReleaseLocks
+from onepledge_registry.application.sign_checkpoint import SignCheckpoint
+from onepledge_registry.application.submit_batch import DecisionSteps, SubmissionPolicy, SubmitBatch
 from onepledge_registry.domain.checkpoint import SignedCheckpoint
 from onepledge_registry.domain.ledger import EMPTY_HEAD, ChainHead, LedgerEvent, StoredEvent
 from onepledge_registry.domain.members import JoinedMember, MemberCredential
 from onepledge_registry.domain.outbox import OutboxMessage
-from onepledge_registry.domain.replay import CheckpointReference
+from onepledge_registry.domain.replay import CertificateReference, CheckpointReference, ReplayedLedger
 from onepledge_registry.infrastructure.db.engines import DatabaseTarget
+from onepledge_registry.infrastructure.db.migrations import MigrationRunner
 from onepledge_registry.infrastructure.db.provisioning import DatabaseProvisioner
+from onepledge_registry.infrastructure.db.store import SqlUnitOfWork
+from onepledge_registry.infrastructure.signing import Ed25519Signer
+from onepledge_registry.interface.http import UseCases, create_app
 from sqlalchemy.engine import make_url
 
 from onepledge_testtools.scratch_databases import admin_url, deferred_signals, new_name
@@ -149,9 +164,13 @@ class MemoryTransaction:
         """Add a members row."""
         self.state.members.append(member)
 
-    def replace_members(self, members: Sequence[JoinedMember]) -> None:
-        """Replace the members rows."""
-        self.state.members = list(members)
+    def replace_projections(self, state: ReplayedLedger) -> None:
+        """Replace the members rows (the memory store keeps no locks or cases)."""
+        self.state.members = list(state.members)
+
+    def stored_certificates(self) -> tuple[CertificateReference, ...]:
+        """The memory store keeps no certificates."""
+        return ()
 
     def last_checkpoint_seq(self) -> int:
         """Highest checkpoint seq."""
@@ -211,6 +230,7 @@ class ScratchDatabase:
     target: DatabaseTarget
     members: tuple[MemberCredential, ...]
     seed: bytes
+    api_keys: tuple[str, ...] = ()
 
     def environment(self, **extra: str) -> dict[str, str]:
         """The variables the command line reads for this database, on top of PATH."""
@@ -235,10 +255,12 @@ class ScratchDatabase:
             make_url(self.admin_url).set(database=self.target.database).render_as_string(hide_password=False)
         )
 
-    def rows(self, statement: str, role: str = "owner") -> list[tuple[Any, ...]]:
-        """Every row of a query, run as the owner, the app role or the superuser (`admin`)."""
+    def rows(
+        self, statement: str, role: str = "owner", params: Sequence[object] = ()
+    ) -> list[tuple[Any, ...]]:
+        """Every row of a `%s` parameterised query, as the owner, the app role or the superuser (`admin`)."""
         with psycopg.connect(self._url(role)) as connection:
-            return connection.execute(statement.encode()).fetchall()
+            return connection.execute(statement.encode(), params).fetchall()
 
     def execute(self, statement: str, role: str = "owner", replica: bool = False) -> None:
         """One statement, committed. `replica` (superuser only) runs it with ordinary triggers off."""
@@ -255,13 +277,16 @@ def new_database(members: int = 2) -> ScratchDatabase:
     server = f"{admin.host or 'localhost'}:{admin.port or 5432}"
     owner_url = f"postgresql://{name}_owner:{secrets.token_hex(12)}@{server}/{name}"
     app_url = f"postgresql://{name}_app:{secrets.token_hex(12)}@{server}/{name}"
+    keys = tuple("opk_" + secrets.token_urlsafe(32) for _ in range(members))
+    credentials = tuple(MemberCredential(str(uuid.uuid4()), sha256_hex(key)) for key in keys)
     return ScratchDatabase(
         admin_url(),
         owner_url,
         app_url,
         DatabaseTarget.from_urls(owner_url, app_url),
-        new_members(members),
+        credentials,
         new_seed(),
+        keys,
     )
 
 
@@ -299,3 +324,110 @@ def ids() -> CountingIds:
 def memory() -> MemoryUnitOfWork:
     """An empty in-memory registry store."""
     return MemoryUnitOfWork()
+
+
+class InProcessApi:
+    """Calls an ASGI app in-process through httpx (no network, no server)."""
+
+    def __init__(self, app: FastAPI) -> None:
+        self._runner = asyncio.Runner()
+        transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+        self._client = httpx.AsyncClient(transport=transport, base_url="http://testserver")
+
+    def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        content: bytes | None = None,
+        headers: Sequence[tuple[str, str]] = (),
+    ) -> httpx.Response:
+        """One request; pairs of headers may repeat a name."""
+        return self._runner.run(self._client.request(method, url, content=content, headers=list(headers)))
+
+    def close(self) -> None:
+        """Close the client and the event loop."""
+        self._runner.run(self._client.aclose())
+        self._runner.close()
+
+
+@dataclass
+class Registry:
+    """A migrated registry database with its genesis, served in process as the app role."""
+
+    database: ScratchDatabase
+    clock: FixedClock
+    ids: CountingIds
+    unit_of_work: SqlUnitOfWork
+    api: InProcessApi
+    submit: SubmitBatch
+
+    @property
+    def member_ids(self) -> tuple[str, ...]:
+        """Member ids in join order."""
+        return tuple(m.member_id for m in self.database.members)
+
+    def post(
+        self,
+        member: int,
+        body: object,
+        key: str | None = None,
+        headers: Sequence[tuple[str, str]] = (),
+        url: str = "/v1/submissions",
+    ) -> httpx.Response:
+        """`POST /v1/submissions` as member `member` with a JSON body and a new or given Idempotency-Key."""
+        content = body if isinstance(body, bytes) else json.dumps(body).encode("utf-8")
+        sent = [
+            ("X-API-Key", self.database.api_keys[member]),
+            ("Content-Type", "application/json"),
+            ("Idempotency-Key", key or secrets.token_hex(32)),
+            *headers,
+        ]
+        return self.api.request("POST", url, content=content, headers=sent)
+
+    def rows(self, statement: str, params: Sequence[object] = ()) -> list[tuple[Any, ...]]:
+        """Rows of a query with `%s` parameters, as the owner."""
+        return self.database.rows(statement, params=params)
+
+    def event_types(self, after: int = 0) -> list[str]:
+        """Event types with seq greater than `after`, ascending."""
+        rows = self.rows("SELECT event_type FROM ledger_events WHERE seq > %s ORDER BY seq", (after,))
+        return [str(row[0]) for row in rows]
+
+    def head_seq(self) -> int:
+        """The newest seq."""
+        return int(self.rows("SELECT coalesce(max(seq), 0) FROM ledger_events")[0][0])
+
+
+def build_registry(database: ScratchDatabase, cap: int, clock: FixedClock, ids: CountingIds) -> Registry:
+    """Migrate, write the genesis, and serve the app as the app role, all through the package's code."""
+    MigrationRunner(database.owner_url).upgrade()
+    signer = Ed25519Signer(database.seed, KEY_ID)
+    owner = SqlUnitOfWork.for_command(database.owner_url, "The genesis failed.")
+    try:
+        RecordGenesis(owner, SignCheckpoint(signer, ids), clock).run(database.members)
+    finally:
+        owner.dispose()
+    serving = SqlUnitOfWork.for_serving(database.app_url)
+    steps = DecisionSteps(
+        ReleaseLocks(ids), OpenCase(ids), IssueCertificate(signer), SignCheckpoint(signer, ids)
+    )
+    submit = SubmitBatch(serving, steps, SubmissionPolicy("1.1", cap), clock, ids)
+    app = create_app(UseCases(AuthenticateMember(serving.credentials()), submit), structlog.get_logger())
+    return Registry(database, clock, ids, serving, InProcessApi(app), submit)
+
+
+@pytest.fixture
+def make_registry(make_database: Callable[..., ScratchDatabase]) -> Iterator[Callable[..., Registry]]:
+    """Registries on fresh databases (dropped afterwards), with a fixed clock and counting ids."""
+    made: list[Registry] = []
+
+    def build(members: int = 2, cap: int = 1_000_000, start: datetime = START) -> Registry:
+        registry = build_registry(make_database(members), cap, FixedClock(start), CountingIds())
+        made.append(registry)
+        return registry
+
+    yield build
+    for registry in made:
+        registry.api.close()
+        registry.unit_of_work.dispose()

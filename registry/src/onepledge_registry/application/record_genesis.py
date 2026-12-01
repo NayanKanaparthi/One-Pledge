@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from onepledge_registry.application.ports import Clock, UnitOfWork
+from onepledge_registry.application.ports import Clock, GenesisTransaction, UnitOfWork
 from onepledge_registry.application.sign_checkpoint import SignCheckpoint
 from onepledge_registry.domain.checkpoint import SignedCheckpoint
 from onepledge_registry.domain.errors import MemberListChangedError
@@ -42,7 +42,9 @@ class GenesisOutcome:
 class RecordGenesis:
     """Writes the genesis events on an empty ledger and keeps the member credentials current."""
 
-    def __init__(self, unit_of_work: UnitOfWork, sign_checkpoint: SignCheckpoint, clock: Clock) -> None:
+    def __init__(
+        self, unit_of_work: UnitOfWork[GenesisTransaction], sign_checkpoint: SignCheckpoint, clock: Clock
+    ) -> None:
         self._unit_of_work = unit_of_work
         self._sign_checkpoint = sign_checkpoint
         self._clock = clock

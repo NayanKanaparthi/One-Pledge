@@ -41,19 +41,20 @@ def test_provision_migrate_and_rebuild_print_what_they_did(
     migrate = run([PROGRAM, "db", "migrate"], environment)
     assert (migrate.returncode, migrate.stderr) == (0, "")
     assert migrate.stdout == (
-        "Migrated the registry database to revision 0003_grants. Genesis recorded: 2 MEMBER_JOINED events "
-        "(seq 1 to 2), checkpoint 1 over seq 2, CHECKPOINT_SIGNED at seq 3. Active member credentials: 2.\n"
+        "Migrated the registry database to revision 0004_submission_counts. "
+        "Genesis recorded: 2 MEMBER_JOINED events (seq 1 to 2), checkpoint 1 over seq 2, "
+        "CHECKPOINT_SIGNED at seq 3. Active member credentials: 2.\n"
     )
     again = run([PROGRAM, "db", "migrate"], environment)
     assert again.stdout == (
-        "Migrated the registry database to revision 0003_grants. The ledger already holds 3 events; "
-        "no genesis event was appended. Active member credentials: 2.\n"
+        "Migrated the registry database to revision 0004_submission_counts. "
+        "The ledger already holds 3 events; no genesis event was appended. Active member credentials: 2.\n"
     )
     rebuild = run([PROGRAM, "db", "rebuild"], environment)
     assert (rebuild.returncode, rebuild.stderr) == (0, "")
     assert rebuild.stdout == (
-        "The hash chain holds from seq 1 to 3. Rebuilt members (2) from the ledger; "
-        "1 checkpoint rows match their CHECKPOINT_SIGNED events.\n"
+        "The hash chain holds from seq 1 to 3. Rebuilt from the ledger: 2 members, 0 active locks, 0 cases. "
+        "1 checkpoint rows and 0 certificate rows match their ledger events.\n"
     )
     assert database.environment()["REGISTRY_SIGNING_SEED_B64"] not in provision.stdout + migrate.stdout
 

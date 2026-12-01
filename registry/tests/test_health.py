@@ -4,14 +4,26 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator
+from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
+import structlog
 import yaml
+from fastapi import FastAPI
 from jsonschema import Draft202012Validator
-from onepledge_registry.interface.http import create_app
+from onepledge_registry.application.authenticate_member import AuthenticateMember
+from onepledge_registry.application.issue_certificate import IssueCertificate
+from onepledge_registry.application.open_case import OpenCase
+from onepledge_registry.application.ports import SubmissionTransaction
+from onepledge_registry.application.release_locks import ReleaseLocks
+from onepledge_registry.application.sign_checkpoint import SignCheckpoint
+from onepledge_registry.application.submit_batch import DecisionSteps, SubmissionPolicy, SubmitBatch
+from onepledge_registry.infrastructure.signing import Ed25519Signer
+from onepledge_registry.infrastructure.system import RandomIds, SystemClock
+from onepledge_registry.interface.http import UseCases, create_app
 
 pytestmark = [pytest.mark.unit, pytest.mark.contract]
 
@@ -19,12 +31,31 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 CONTRACT = REPOSITORY / "contracts" / "registry.yaml"
 
 
+class NoDatabase:
+    """Health reads no database: any call here fails the test."""
+
+    def member_for(self, key_sha256: str) -> str | None:
+        raise AssertionError(key_sha256)
+
+    def begin(self) -> AbstractContextManager[SubmissionTransaction]:
+        raise AssertionError
+
+
+def health_app() -> FastAPI:
+    signer, ids, store = Ed25519Signer(bytes(range(1, 33)), "registry-test-1"), RandomIds(), NoDatabase()
+    steps = DecisionSteps(
+        ReleaseLocks(ids), OpenCase(ids), IssueCertificate(signer), SignCheckpoint(signer, ids)
+    )
+    submit = SubmitBatch(store, steps, SubmissionPolicy("1.1", 10), SystemClock(), ids)
+    return create_app(UseCases(AuthenticateMember(store), submit), structlog.get_logger())
+
+
 class InProcessApi:
     """Calls the ASGI app in-process through httpx (no network, no server)."""
 
     def __init__(self) -> None:
         self._runner = asyncio.Runner()
-        transport = httpx.ASGITransport(app=create_app(), raise_app_exceptions=False)
+        transport = httpx.ASGITransport(app=health_app(), raise_app_exceptions=False)
         self._client = httpx.AsyncClient(transport=transport, base_url="http://testserver")
 
     def request(self, method: str, url: str) -> httpx.Response:

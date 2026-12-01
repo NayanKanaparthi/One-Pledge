@@ -5,10 +5,62 @@ The registry receives 64 hex tokens from member banks, never raw loan values. It
 one active lock per asset token, and it records every decision in an insert-only, hash-chained
 ledger. It is the bank's `REGISTRY_URL`. The default port is 8400.
 
-Status after WP4: the database, its two roles, the insert-only ledger, the empty projection
-tables, the genesis events with signed checkpoint 1, and the rebuild command. `serve` still
-answers only `GET /healthz`. Submissions arrive in WP5. The bank has not submitted a loan yet; what
-it can already verify is the genesis chain.
+Status after WP5: the database, its two roles, the insert-only ledger, the genesis, the rebuild
+command, and `POST /v1/submissions`, decided in one transaction with Rules A, B and C, release and
+idempotency. The certificate, checkpoint and outbox rows are written by that transaction; their
+read and ack routes arrive in WP6, the other reads, case resolution (`SPEC_DECISIONS.md` decision
+22), the access log and the 404 and 405 envelopes in WP7.
+
+## Submissions
+
+`POST /v1/submissions` is what the bank's `RegistryHttpClient.submit` sends: `X-API-Key`,
+`Idempotency-Key` (64 lower case hex), `Content-Type: application/json`, and a `SubmissionRequest`
+body. The checks run in the layer 1 double's order, and every refusal is the contract's
+`ErrorResponse` with the double's status, code, fixed message and details (decision 11):
+
+| Check | Refusal |
+|---|---|
+| `X-API-Key` missing, unknown, switched off or repeated | 401 `UNAUTHENTICATED` |
+| Body over 1 MiB | 413 `PAYLOAD_TOO_LARGE` |
+| `Content-Type` not `application/json`; body not one bounded JSON object | 422 `Content-Type` `INVALID_VALUE`; `body` `INVALID_JSON` |
+| An unknown body field or query parameter, reported alone | 422 `body` `UNKNOWN_FIELD`, `query` `UNKNOWN_PARAMETER` |
+| Every schema problem together, then `Idempotency-Key` missing, malformed or repeated | 422, for example `items[0].asset_token` `PATTERN_MISMATCH`, `Idempotency-Key` `REQUIRED` |
+| A stored response for this member's key and another body | 409 `IDEMPOTENCY_KEY_REUSED` |
+| A repeated `asset_token` or `item_ref`; `field_tokens` on a RELEASE or missing on a lock request | 422 `DUPLICATE_ASSET_TOKEN`, `DUPLICATE`, `INVALID_VALUE`, `REQUIRED` |
+| `key_version` other than `ACTIVE_KEY_VERSION` | 409 `KEY_VERSION_MISMATCH` |
+| BACK_BOOK or PLEDGE items over the member's daily cap | 429 `RATE_LIMITED` with `Retry-After`, the seconds to the next UTC midnight |
+| The database does not answer | 503 `SERVICE_UNAVAILABLE` |
+
+A refused request writes nothing and counts nothing. The same key with the same body (compared by
+the SHA-256 of its canonical JSON) returns the stored bytes with 200 and `Idempotent-Replay: true`
+and appends no event; a key is scoped to its member. `X-Request-ID` is echoed and never
+deduplicates (decision 2).
+
+Then one transaction, holding the ledger's write lock, decides the items in request order, as the
+double's `matching.py` and `submissions.py` do:
+
+- Rule A: the caller holds the active lock. `LOCKED`, `already_held` true, no event.
+- Rule B: another member holds it. `CONFLICT`, basis `ASSET`, `EXACT` when BORROWER, AMOUNT_EXACT and
+  DATE_DAY all equal the lock's, otherwise `LIKELY`.
+- Rule C: the asset is free and another member's active lock has the same BORROWER and one of
+  (AMOUNT_EXACT, DATE_DAY), (AMOUNT_EXACT, DATE_MONTH), (AMOUNT_100, DATE_DAY). `CONFLICT`, basis
+  `FIELDS`, `LIKELY`. The most equal kinds win, a tie goes to the oldest lock, the caller's own locks
+  and a (claimant asset token, lock) pair cleared `CLEARED_DATA_ERROR` are skipped.
+- A new conflict appends `CONFLICT_DETECTED` (a `match_candidates` row) and `CASE_OPENED`, and queues
+  one `ALERT` per party with that party's own asset token. The same claimant, asset and lock reuse
+  the OPEN case: no event, no alert, and the result carries this item's own match.
+- Otherwise `LOCKED`, `already_held` false, `LOCK_ACQUIRED`.
+- A RELEASE by the holder: `RELEASED`, `LOCK_RELEASED`, and every OPEN case on the lock becomes
+  `CLEARED_LATE_RELEASE` with `CASE_RESOLVED` and one `CASE_UPDATE` per party. By anyone else:
+  `REJECTED`, reason `NOT_HOLDER`, nothing changes.
+
+After the items: `CERTIFICATE_ISSUED` (its seq is `as_of_seq`) with a certificate signed over its
+canonical body, then a checkpoint over the head, `CHECKPOINT_SIGNED`, and one `CHECKPOINT` message
+per member. The response is the `SubmissionResult` as the double writes it,
+`json.dumps(result, separators=(",", ":"))`, stored with the body hash, the kind and the item count
+(decision 23). Every event of one submission carries one whole-second time. The advisory lock
+serializes submissions, and the unique index on an active `asset_token` backs it, so two
+concurrent submits of one asset end with one lock.
 
 `GET /healthz` needs no key. It returns exactly the contract's `Health` fields. `test_double` is
 absent, because this is not the layer 1 double (`SPEC_DECISIONS.md` decision 11):
@@ -77,37 +129,40 @@ one owner transaction that holds the ledger's write lock:
    the first broken seq, for example
    `The ledger chain is broken at seq 2: payload_hash does not match the payload.`, exit 1, and
    nothing is written.
-2. `members` is rewritten from the `MEMBER_JOINED` events.
+2. `members`, `pledge_locks`, `lock_field_tokens`, `match_candidates` and `conflict_cases` are
+   rewritten from `MEMBER_JOINED`, `LOCK_ACQUIRED`, `LOCK_RELEASED`, `CONFLICT_DETECTED`,
+   `CASE_OPENED` and `CASE_RESOLVED`. A case keeps the parties' positions stored beside it.
 3. Every `checkpoints` row must say what its `CHECKPOINT_SIGNED` event says (`checkpoint_seq`,
-   `last_event_seq`, `head_hash`), with none missing or extra, and each checkpoint's `head_hash`
-   must be the `event_hash` of its `last_event_seq`. The row is checked, not rewritten, because its
-   signature is not in the ledger.
+   `last_event_seq`, `head_hash`), and every `certificates` row what its `CERTIFICATE_ISSUED` event
+   says (member, submission, `body_hash`, `as_of_seq`), with none missing or extra; each
+   checkpoint's `head_hash` must be the `event_hash` of its `last_event_seq`. These rows are
+   checked, not rewritten, because signatures are not in the ledger.
 
 `api_credentials`, `submissions`, `outbox`, `access_log`, certificate bodies and every signature
-are records kept beside the ledger and are not replayed. This version writes only `MEMBER_JOINED`
-and `CHECKPOINT_SIGNED`, and the rebuild refuses by seq any other event type rather than skip it;
-WP5 extends the replay to locks, field tokens, candidates and cases.
+are records kept beside the ledger and are not replayed. An event whose payload does not have the
+fields of its type, or that does not fit the locks and cases before it, stops the rebuild at its
+seq. `KEY_ROTATED` is reserved and refused by seq rather than skipped (`SPEC.md` N4).
 
 ## What is stored
 
 | Table | Columns | Written by |
 |---|---|---|
-| `ledger_events` | decision 5, above | `db migrate` (genesis); `serve` from WP5 |
+| `ledger_events` | decision 5, above | `db migrate` (genesis), `serve` (submissions) |
 | `members` | `member_id`, `joined_seq` | `db migrate`, `db rebuild` |
 | `api_credentials` | `credential_id`, `member_id`, `key_sha256`, `active` | `db migrate` |
-| `checkpoints` | `checkpoint_seq`, `last_event_seq`, `head_hash`, `signed_at`, `signature`, `signing_key_id` | `db migrate` |
-| `outbox` | `message_id`, `member_id`, `position` (per member, from 1), `type`, `created_at`, `payload`, `acked_at` | `db migrate` |
-| `submissions` | `submission_id`, `member_id`, `idempotency_key`, `body_sha256`, `response`, `received_at`; unique `(member_id, idempotency_key)` | empty until WP5 |
-| `pledge_locks` | `lock_id`, `member_id`, `asset_token`, `state`, `acquired_seq`, `released_seq`, `submission_id`; unique `asset_token` where `state = 'LOCKED'` | empty until WP5 |
-| `lock_field_tokens` | `lock_id`, `token_kind`, `token` | empty until WP5 |
-| `match_candidates` | `detected_seq`, `submission_id`, `claimant_member_id`, `claimant_asset_token`, `lock_id`, `match_kind`, `match_basis`, `kinds_matched` | empty until WP5 |
-| `conflict_cases` | `case_id`, `lock_id`, `holder_member_id`, `claimant_member_id`, `claimant_asset_token`, `match_kind`, `match_basis`, `kinds_matched`, `status`, `opened_seq`, `resolved_seq`, `holder_position`, `claimant_position` | empty until WP5 |
-| `certificates` | `certificate_id`, `member_id`, `submission_id`, `as_of_seq`, `body`, `body_hash`, `signature`, `signing_key_id` | empty until WP5 |
+| `checkpoints` | `checkpoint_seq`, `last_event_seq`, `head_hash`, `signed_at`, `signature`, `signing_key_id` | `db migrate`, `serve` |
+| `outbox` | `message_id`, `member_id`, `position` (per member, from 1), `type`, `created_at`, `payload`, `acked_at` | `db migrate`, `serve` |
+| `submissions` | `submission_id`, `member_id`, `idempotency_key`, `body_sha256`, `response`, `received_at`, `kind`, `item_count`; unique `(member_id, idempotency_key)` | `serve` |
+| `pledge_locks` | `lock_id`, `member_id`, `asset_token`, `state`, `acquired_seq`, `released_seq`, `submission_id`; unique `asset_token` where `state = 'LOCKED'` | `serve`, `db rebuild` |
+| `lock_field_tokens` | `lock_id`, `token_kind`, `token` | `serve`, `db rebuild` |
+| `match_candidates` | `detected_seq`, `submission_id`, `claimant_member_id`, `claimant_asset_token`, `lock_id`, `match_kind`, `match_basis`, `kinds_matched` | `serve`, `db rebuild` |
+| `conflict_cases` | `case_id`, `lock_id`, `holder_member_id`, `claimant_member_id`, `claimant_asset_token`, `match_kind`, `match_basis`, `kinds_matched`, `status`, `opened_seq`, `resolved_seq`, `holder_position`, `claimant_position` | `serve`, `db rebuild` (positions from WP7) |
+| `certificates` | `certificate_id`, `member_id`, `submission_id`, `as_of_seq`, `body`, `body_hash`, `signature`, `signing_key_id` | `serve` |
 | `access_log` | `access_id`, `route` (the template, decision 6), `status`, `credential_id`, `at` | empty until WP7 |
 
 There is no `facility_ref` (decision 4), and no column for a VIN, a name, an amount, a date, an
 API key or the signing seed. The owner role (`{database}_owner`) owns the tables and runs
-`db migrate` and `db rebuild`. The app role (`{database}_app`), which `serve` will use, may select
+`db migrate` and `db rebuild`. The app role (`{database}_app`), which `serve` uses, may select
 and insert `ledger_events`, only select `members` and `api_credentials`, and gets select, insert
 and, where SPEC 5.2 needs it, update on the other tables (migration `0003_grants`). It has no
 DELETE or TRUNCATE on any table.
@@ -119,23 +174,26 @@ registry/
   pyproject.toml  README.md  Dockerfile  alembic.ini  .env.example
   migrations/
     env.py          # Alembic environment: owner role URL, psycopg driver
-    versions/       # 0001_schema, 0002_ledger_guard, 0003_grants
+    versions/       # 0001_schema, 0002_ledger_guard, 0003_grants, 0004_submission_counts
   src/
     onepledge_registry/
       domain/
         canonical_json  ledger  checkpoint  members  outbox  replay  errors
+        tokens  locks  matching  cases  submission  certificate  daily_window
       application/
-        ports                # Clock, IdSource, CheckpointSigner, UnitOfWork
-        sign_checkpoint      # SignCheckpoint
+        ports                # Clock, IdSource, CheckpointSigner, CredentialDirectory, units of work
+        authenticate_member  # AuthenticateMember: X-API-Key by SHA-256
+        submit_batch         # SubmitBatch: POST /v1/submissions, one transaction
+        open_case  release_locks  issue_certificate  sign_checkpoint  recording
         record_genesis       # RecordGenesis: db migrate's genesis
         rebuild_projections  # RebuildProjections: db rebuild
       infrastructure/
         settings             # the one module that reads the environment
-        signing  system      # Ed25519Signer, SystemClock, RandomIds
+        signing  system  logging_setup
         db/                  # engines, provisioning, migrations, store (the unit of work)
       interface/
-        http                 # create_app: GET /healthz
-        cli                  # onepledge-registry
+        http  wire  plumbing # create_app, the request rules, the envelope and the middleware
+        composition  cli     # wiring, onepledge-registry
   tests/
 ```
 
@@ -145,8 +203,11 @@ registry/
 onepledge-registry db provision   create the roles and the database (needs PG_ADMIN_URL)
 onepledge-registry db migrate     run the migrations, write the genesis once, record the key hashes
 onepledge-registry db rebuild     check the hash chain and rebuild the ledger-derived tables
-onepledge-registry serve          serve the API on BIND_HOST:PORT
+onepledge-registry serve          serve the API on BIND_HOST:PORT as the app role
 ```
+
+`serve` refuses to start, with exit 1, when `DATABASE_URL` is not reachable, has no registry
+tables, or holds no genesis yet.
 
 `db provision` creates `{database}_owner`, `{database}_app` and the database, as the PostgreSQL
 superuser, and is safe to repeat. Every command exits 1 with one sentence on stderr when a
@@ -159,12 +220,14 @@ list changed. The sentence names the variable or the seq, never a value. A usage
 |---|---|---|
 | `PORT` | `serve` | TCP port, 1 to 65535 in ASCII digits. Default 8400. |
 | `BIND_HOST` | `serve` | An IPv4 or IPv6 literal. A name such as `localhost` is refused. Default `127.0.0.1`, and `0.0.0.0` in the container. |
-| `DATABASE_URL` | `db provision` | Required by it. Secret. `postgresql://{database}_app:PASSWORD@HOST:PORT/{database}`, the app role. |
+| `DATABASE_URL` | `serve`, `db provision` | Required by those. Secret. `postgresql://{database}_app:PASSWORD@HOST:PORT/{database}`, the app role. |
 | `MIGRATION_DATABASE_URL` | `db provision`, `db migrate`, `db rebuild`, Alembic `env.py` | Required by those. Secret. `postgresql://{database}_owner:PASSWORD@HOST:PORT/{database}`, the owner role. |
 | `PG_ADMIN_URL` | `db provision` | Required by it. Secret. A PostgreSQL superuser URL. |
 | `REGISTRY_MEMBERS` | `db migrate` | Required by it. A non-empty JSON list of `{"member_id": ..., "api_key_sha256": ...}` objects, in join order: a lower case UUID and the SHA-256 hex of that member's API key, no id or hash twice. The registry is never given a key itself. |
-| `REGISTRY_SIGNING_SEED_B64` | `db migrate` | Required by it. Secret. The standard base64 of the 32 byte Ed25519 seed that signs checkpoints. Refused when it is not 32 bytes, is all zeros, or is the published seed of `contracts/examples/vectors/signatures.json` (decision 21). |
-| `REGISTRY_SIGNING_KEY_ID` | `db migrate` | Required by it. The `signing_key_id` of every signature, 1 to 64 lower case letters, digits or hyphens. |
+| `REGISTRY_SIGNING_SEED_B64` | `serve`, `db migrate` | Required by those. Secret. The standard base64 of the 32 byte Ed25519 seed that signs certificates and checkpoints. Refused when it is not 32 bytes, is all zeros, or is the published seed of `contracts/examples/vectors/signatures.json` (decision 21). |
+| `REGISTRY_SIGNING_KEY_ID` | `serve`, `db migrate` | Required by those. The `signing_key_id` of every signature, 1 to 64 lower case letters, digits or hyphens. |
+| `ACTIVE_KEY_VERSION` | `serve` | Required. The active key version pair of the two holders, `<holder 1>.<holder 2>`, for example `1.1`, each part 1 to 2,147,483,647. A submission with another `key_version` is 409 `KEY_VERSION_MISMATCH`. |
+| `DAILY_ITEM_CAP` | `serve` | BACK_BOOK and PLEDGE items one member may submit per UTC day, 1 to 2,147,483,647. Default 1,000,000 (the double's). |
 
 Every value is trimmed of ASCII space, tab, CR and LF at both ends. An empty value counts as
 absent. A database URL carries no query parameters. `.env.example` lists every variable, the
@@ -202,9 +265,16 @@ MIGRATION_DATABASE_URL=$REGISTRY_OWNER_URL onepledge-registry db migrate
 MIGRATION_DATABASE_URL=$REGISTRY_OWNER_URL onepledge-registry db rebuild
 psql "$REGISTRY_OWNER_URL" -c "SELECT seq, event_type, event_hash FROM ledger_events ORDER BY seq"
 psql "$REGISTRY_OWNER_URL" -c "SELECT last_event_seq, head_hash, signature FROM checkpoints"
-PORT=8400 onepledge-registry serve &
+DATABASE_URL=$REGISTRY_APP_URL ACTIVE_KEY_VERSION=1.1 PORT=8400 onepledge-registry serve &
 curl -s http://127.0.0.1:8400/healthz
+curl -s -i -X POST http://127.0.0.1:8400/v1/submissions -H "X-API-Key: $A_KEY" \
+  -H "Idempotency-Key: $(python3 -c 'import secrets;print(secrets.token_hex(32))')" \
+  -H "Content-Type: application/json" --data-binary @contracts/examples/registry/submission.pledge.request.json
 ```
+
+The bank is pointed at it with `REGISTRY_URL=http://127.0.0.1:8400`, `REGISTRY_API_KEY` set to its
+member's key, `REGISTRY_MEMBER_ID` to its member id, and `REGISTRY_PUBLIC_KEYS` to
+`{"<REGISTRY_SIGNING_KEY_ID>": "<the exported public key>"}`.
 
 Demo traffic has no TLS. A real deployment puts TLS in front of the registry (`SPEC.md` N6).
 
@@ -223,13 +293,27 @@ databases.
   chain check fails at the first broken seq for a gap, a non-zero `prev_hash` at seq 1, a
   `payload_hash` that does not match, and a header changed without its `event_hash`.
 - `test_genesis.py`: the genesis events, checkpoint, signature and outbox, the repeat that appends
-  nothing, the refused member list, and the byte for byte comparison with `RegistryDouble`, the
-  only file that imports `onepledge_contract_fakes`.
+  nothing, the refused member list, and the byte for byte comparison with `RegistryDouble`.
 - `test_rebuild.py`: the replay and the rebuild, including checkpoint rows that disagree.
 - `test_database.py`: on real PostgreSQL, the tables and columns, the genesis rows, `UPDATE`,
   `DELETE` and `TRUNCATE` on `ledger_events` failing as the owner, as the app role and (by trigger)
   as the superuser, an insert that does not extend the head, the app role's privileges, two
   concurrent migrations writing one genesis, and forced edits that fail the rebuild.
 - `test_cli.py`: `db provision`, `db migrate` and `db rebuild` as processes and their sentences.
+- `test_matching.py`: Rules A, B and C, the tie to the oldest lock, the exemption, the semantic
+  checks, the certificate body, the daily window, and the result fields against `registry.yaml`.
+- `test_submissions.py`: every WP5 edge case over HTTP on real PostgreSQL as the app role: replay
+  with `Idempotent-Replay: true`, the same key with another body (409), a duplicate asset token
+  (422), Rule A, exact and likely Rule B, Rule C (each pair, the tie to the oldest lock, the
+  `CLEARED_DATA_ERROR` exemption), release by the holder and by a non-holder, two concurrent submits
+  of one asset (one lock, ten rounds), a RELEASE under a full daily cap, `KEY_VERSION_MISMATCH`, the
+  wire checks in the double's order, the certificate signature, and the rebuild of every derived
+  table. Every body is validated against the schemas of `registry.yaml`.
+- `test_oracle_double.py` (`RUBRIC.md` "Test against Nayan"): the contract's pledge and release
+  examples, a Rule C pair and a reused key through the registry and through `RegistryDouble` with
+  the same members, seed, clock and ids. Every response has the same bytes, and the ledgers,
+  checkpoints, certificates and outboxes are equal. It and `test_genesis.py` are the only files
+  that import `onepledge_contract_fakes`.
 - `test_settings.py`, `test_health.py`, `test_serve.py`, `test_migrations.py`, `test_architecture.py`:
-  the settings, the health body, the process, the Alembic layout and the layer rules.
+  the settings, the health body, the process (it serves the contract's pledge example over TCP),
+  the Alembic layout and the layer rules.

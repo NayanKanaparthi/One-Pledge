@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from onepledge_registry.application.ports import CheckpointSigner, IdSource, RegistryTransaction
+from onepledge_registry.application.ports import CheckpointSigner, IdSource, LedgerTransaction
 from onepledge_registry.domain.checkpoint import CheckpointBody, SignedCheckpoint
 from onepledge_registry.domain.ledger import EventType, HashChain, whole_second
 from onepledge_registry.domain.outbox import MessageType, OutboxMessage
@@ -22,7 +22,7 @@ class SignCheckpoint:
         self._signer = signer
         self._ids = ids
 
-    def within(self, transaction: RegistryTransaction, chain: HashChain, now: datetime) -> SignedCheckpoint:
+    def within(self, transaction: LedgerTransaction, chain: HashChain, now: datetime) -> SignedCheckpoint:
         """Sign checkpoint n+1 over `chain`'s head and record it in `transaction`, all at one whole second."""
         now = whole_second(now)
         body = CheckpointBody.over(chain.head, transaction.last_checkpoint_seq() + 1, now)

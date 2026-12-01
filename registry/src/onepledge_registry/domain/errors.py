@@ -6,6 +6,7 @@ never a payload value.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import StrEnum
 
 
@@ -49,6 +50,8 @@ class ReplayProblem(StrEnum):
     MEMBER_REPEATED = "MEMBER_REPEATED"
     CHECKPOINT_SEQ = "CHECKPOINT_SEQ"
     CHECKPOINT_HEAD = "CHECKPOINT_HEAD"
+    LOCK_STATE = "LOCK_STATE"
+    CASE_STATE = "CASE_STATE"
     NOT_REPLAYED = "NOT_REPLAYED"
 
 
@@ -57,6 +60,8 @@ _REPLAY_SENTENCES = {
     ReplayProblem.MEMBER_REPEATED: "the member already joined at an earlier seq",
     ReplayProblem.CHECKPOINT_SEQ: "checkpoint_seq does not follow the previous checkpoint",
     ReplayProblem.CHECKPOINT_HEAD: "head_hash is not the event_hash of event last_event_seq",
+    ReplayProblem.LOCK_STATE: "the event does not fit the locks recorded before it",
+    ReplayProblem.CASE_STATE: "the event does not fit the cases recorded before it",
     ReplayProblem.NOT_REPLAYED: "this version of the registry does not replay events of this type",
 }
 
@@ -94,3 +99,47 @@ class MemberListChangedError(Exception):
 
     def __init__(self) -> None:
         super().__init__(self.sentence)
+
+
+class SubmissionError(Exception):
+    """Base class of the errors a submission is answered with (`registry.yaml` `ErrorResponse` codes)."""
+
+
+@dataclass(frozen=True)
+class ErrorDetail:
+    """`ErrorDetail`: a field name or pointer and an issue code. Never a value."""
+
+    field: str
+    issue: str
+
+
+class UnauthenticatedError(SubmissionError):
+    """The API key is missing, repeated, unknown or switched off (401 UNAUTHENTICATED)."""
+
+
+class InvalidSubmissionError(SubmissionError):
+    """The request breaks a rule of `registry.yaml` (422 VALIDATION_ERROR). `details` never hold a value."""
+
+    def __init__(self, details: tuple[ErrorDetail, ...]) -> None:
+        super().__init__("VALIDATION_ERROR")
+        self.details = details
+
+
+class IdempotencyKeyReusedError(SubmissionError):
+    """The member's idempotency key was used with another body (409 IDEMPOTENCY_KEY_REUSED)."""
+
+
+class KeyVersionMismatchError(SubmissionError):
+    """The submission's key version is not the active pair (409 KEY_VERSION_MISMATCH)."""
+
+
+class RateLimitedError(SubmissionError):
+    """The member's daily item cap would be passed (429 RATE_LIMITED, with Retry-After)."""
+
+    def __init__(self, retry_after_seconds: int) -> None:
+        super().__init__("RATE_LIMITED")
+        self.retry_after_seconds = retry_after_seconds
+
+
+class ServiceUnavailableError(SubmissionError):
+    """The registry database did not answer; nothing was decided or stored (503 SERVICE_UNAVAILABLE)."""

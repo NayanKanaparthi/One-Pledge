@@ -4,9 +4,9 @@
 migrations as the owner role and then, on an empty ledger only, writes the genesis events and
 signs checkpoint 1 (SPEC_DECISIONS 18); it also makes `api_credentials` equal to the members'
 key hashes. `db rebuild` checks the hash chain and rebuilds the ledger-derived tables
-(SPEC_DECISIONS 19). `serve` serves the API. A setting that is missing or malformed, a database
-that is not ready, a broken chain or a changed member list is one sentence on stderr and exit 1;
-a usage error is exit 2. No sentence repeats a value.
+(SPEC_DECISIONS 19). `serve` serves `POST /v1/submissions` as the app role. A setting that is
+missing or malformed, a database that is not ready, a broken chain or a changed member list is
+one sentence on stderr and exit 1; a usage error is exit 2. No sentence repeats a value.
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from onepledge_registry.infrastructure.db.engines import DatabaseTarget, Operato
 from onepledge_registry.infrastructure.db.migrations import MigrationRunner
 from onepledge_registry.infrastructure.db.provisioning import DatabaseProvisioner
 from onepledge_registry.infrastructure.db.store import SqlUnitOfWork
+from onepledge_registry.infrastructure.logging_setup import SERVICE_STARTED, configure_logging, get_logger
 from onepledge_registry.infrastructure.settings import (
     ConfigurationError,
     load_migrate_settings,
@@ -40,7 +41,8 @@ from onepledge_registry.infrastructure.settings import (
 )
 from onepledge_registry.infrastructure.signing import Ed25519Signer
 from onepledge_registry.infrastructure.system import RandomIds, SystemClock
-from onepledge_registry.interface.http import create_app
+from onepledge_registry.interface.composition import build_app
+from onepledge_registry.interface.http import SERVICE
 
 GENESIS_FAILURE = (
     "The database of MIGRATION_DATABASE_URL refused the genesis events or the member key hashes; "
@@ -93,7 +95,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser(
         "serve",
         help="serve the API on BIND_HOST:PORT",
-        description="Serve the registry API (PORT, BIND_HOST).",
+        description="Serve the registry API as the app role (PORT, BIND_HOST, DATABASE_URL, "
+        "REGISTRY_SIGNING_SEED_B64, REGISTRY_SIGNING_KEY_ID, ACTIVE_KEY_VERSION, DAILY_ITEM_CAP).",
         allow_abbrev=False,
     )
     return parser
@@ -138,7 +141,7 @@ def _migrate() -> str:
     settings = load_migrate_settings()
     revision = MigrationRunner(settings.migration_url).upgrade()
     ids = RandomIds()
-    unit_of_work = SqlUnitOfWork(settings.migration_url, GENESIS_FAILURE)
+    unit_of_work = SqlUnitOfWork.for_command(settings.migration_url, GENESIS_FAILURE)
     try:
         sign = SignCheckpoint(Ed25519Signer(settings.signing_seed, settings.signing_key_id), ids)
         outcome = RecordGenesis(unit_of_work, sign, SystemClock()).run(settings.members)
@@ -152,20 +155,30 @@ def _migrate() -> str:
 
 def _rebuild() -> str:
     settings = load_rebuild_settings()
-    unit_of_work = SqlUnitOfWork(settings.migration_url, REBUILD_FAILURE)
+    unit_of_work = SqlUnitOfWork.for_command(settings.migration_url, REBUILD_FAILURE)
     try:
         report = RebuildProjections(unit_of_work).run()
     finally:
         unit_of_work.dispose()
     return (
-        f"The hash chain holds from seq 1 to {report.head_seq}. Rebuilt members ({report.members}) "
-        f"from the ledger; {report.checkpoints} checkpoint rows match their CHECKPOINT_SIGNED events."
+        f"The hash chain holds from seq 1 to {report.head_seq}. Rebuilt from the ledger: "
+        f"{report.members} members, {report.active_locks} active locks, {report.cases} cases. "
+        f"{report.checkpoints} checkpoint rows and {report.certificates} certificate rows match their "
+        "ledger events."
     )
 
 
 def _serve() -> None:
     settings = load_serve_settings()
-    build_server(create_app(), settings.bind_host, settings.port).run()
+    unit_of_work = SqlUnitOfWork.for_serving(settings.database_url)
+    try:
+        unit_of_work.require_genesis()
+        configure_logging()
+        app = build_app(settings, unit_of_work)
+        get_logger(SERVICE).info(SERVICE_STARTED)
+        build_server(app, settings.bind_host, settings.port).run()
+    finally:
+        unit_of_work.dispose()
 
 
 def main(argv: Sequence[str] | None = None) -> int:

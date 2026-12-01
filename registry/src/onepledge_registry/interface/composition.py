@@ -1,0 +1,36 @@
+"""Wiring: the use cases of the serving process from its settings and its database."""
+
+from __future__ import annotations
+
+from fastapi import FastAPI
+
+from onepledge_registry.application.authenticate_member import AuthenticateMember
+from onepledge_registry.application.issue_certificate import IssueCertificate
+from onepledge_registry.application.open_case import OpenCase
+from onepledge_registry.application.release_locks import ReleaseLocks
+from onepledge_registry.application.sign_checkpoint import SignCheckpoint
+from onepledge_registry.application.submit_batch import DecisionSteps, SubmissionPolicy, SubmitBatch
+from onepledge_registry.infrastructure.db.store import SqlUnitOfWork
+from onepledge_registry.infrastructure.logging_setup import get_logger
+from onepledge_registry.infrastructure.settings import ServeSettings
+from onepledge_registry.infrastructure.signing import Ed25519Signer
+from onepledge_registry.infrastructure.system import RandomIds, SystemClock
+from onepledge_registry.interface.http import SERVICE, UseCases, create_app
+
+
+def build_app(settings: ServeSettings, unit_of_work: SqlUnitOfWork) -> FastAPI:
+    """The registry app: its signing key in memory, its database behind the app role."""
+    signer = Ed25519Signer(settings.signing_seed, settings.signing_key_id)
+    ids = RandomIds()
+    steps = DecisionSteps(
+        release=ReleaseLocks(ids),
+        open_case=OpenCase(ids),
+        issue_certificate=IssueCertificate(signer),
+        sign_checkpoint=SignCheckpoint(signer, ids),
+    )
+    policy = SubmissionPolicy(settings.active_key_version, settings.daily_item_cap)
+    use_cases = UseCases(
+        authenticate=AuthenticateMember(unit_of_work.credentials()),
+        submit=SubmitBatch(unit_of_work, steps, policy, SystemClock(), ids),
+    )
+    return create_app(use_cases, get_logger(SERVICE))

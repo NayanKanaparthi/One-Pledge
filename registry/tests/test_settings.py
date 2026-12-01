@@ -19,19 +19,64 @@ from onepledge_registry.infrastructure.settings import (
 pytestmark = pytest.mark.unit
 
 
+SERVE_SEED = base64.b64encode(bytes(range(1, 33))).decode("ascii")
+SERVE_ENVIRONMENT = {
+    "DATABASE_URL": "postgresql://registry_app:pw@localhost:55432/registry",
+    "REGISTRY_SIGNING_SEED_B64": SERVE_SEED,
+    "REGISTRY_SIGNING_KEY_ID": "registry-1",
+    "ACTIVE_KEY_VERSION": "1.1",
+}
+
+
+def serve(**changes: str) -> ServeSettings:
+    return ServeSettings.from_env({**SERVE_ENVIRONMENT, **changes})
+
+
 def test_the_registry_defaults_to_port_8400_on_the_loopback_address() -> None:
-    assert ServeSettings.from_env({}) == ServeSettings("127.0.0.1", 8400)
+    settings = serve()
+    assert (settings.bind_host, settings.port, settings.daily_item_cap) == ("127.0.0.1", 8400, 1_000_000)
+    assert (settings.active_key_version, settings.signing_key_id) == ("1.1", "registry-1")
+    assert settings.signing_seed == bytes(range(1, 33))
+    assert SERVE_SEED not in repr(settings) and "pw@" not in repr(settings)
 
 
 def test_explicit_values_are_read_and_trimmed() -> None:
-    assert ServeSettings.from_env({"PORT": " 9400\n", "BIND_HOST": "\t0.0.0.0 "}) == ServeSettings(
-        "0.0.0.0",  # noqa: S104 - a value under test, nothing is bound here
-        9400,
+    settings = serve(
+        PORT=" 9400\n", BIND_HOST="\t0.0.0.0 ", DAILY_ITEM_CAP=" 3 ", ACTIVE_KEY_VERSION=" 2.7\n"
     )
+    assert (settings.bind_host, settings.port) == ("0.0.0.0", 9400)  # noqa: S104 - a value under test
+    assert (settings.daily_item_cap, settings.active_key_version) == (3, "2.7")
 
 
 def test_an_empty_value_counts_as_absent() -> None:
-    assert ServeSettings.from_env({"PORT": "", "BIND_HOST": "  "}) == ServeSettings("127.0.0.1", 8400)
+    settings = serve(PORT="", BIND_HOST="  ", DAILY_ITEM_CAP="")
+    assert (settings.bind_host, settings.port, settings.daily_item_cap) == ("127.0.0.1", 8400, 1_000_000)
+
+
+@pytest.mark.parametrize("version", ["1", "1.0", "0.1", "1.1.1", "01.1", "1,1", "2147483648.1", "a.b"])
+def test_an_active_key_version_outside_the_contract_pattern_is_refused(version: str) -> None:
+    with pytest.raises(ConfigurationError) as raised:
+        serve(ACTIVE_KEY_VERSION=version)
+    assert raised.value.sentence == (
+        "ACTIVE_KEY_VERSION must be two whole numbers from 1 to 2,147,483,647 joined by a point, "
+        "for example 1.1."
+    )
+
+
+@pytest.mark.parametrize("cap", ["0", "-1", "2147483648", "1e3", "ten"])
+def test_a_daily_item_cap_outside_its_range_is_refused(cap: str) -> None:
+    with pytest.raises(ConfigurationError) as raised:
+        serve(DAILY_ITEM_CAP=cap)
+    assert raised.value.variable == "DAILY_ITEM_CAP"
+
+
+@pytest.mark.parametrize(
+    "name", ["DATABASE_URL", "REGISTRY_SIGNING_SEED_B64", "REGISTRY_SIGNING_KEY_ID", "ACTIVE_KEY_VERSION"]
+)
+def test_serve_requires_its_database_key_and_version(name: str) -> None:
+    with pytest.raises(ConfigurationError) as raised:
+        serve(**{name: ""})
+    assert raised.value.sentence == f"{name} is required."
 
 
 @pytest.mark.parametrize(
@@ -49,7 +94,7 @@ def test_an_empty_value_counts_as_absent() -> None:
 )
 def test_a_bad_value_is_refused_by_name_without_echoing_it(values: dict[str, str], sentence: str) -> None:
     with pytest.raises(ConfigurationError) as raised:
-        ServeSettings.from_env(values)
+        serve(**values)
     assert raised.value.sentence.startswith(sentence)
     for value in values.values():
         assert value not in raised.value.sentence

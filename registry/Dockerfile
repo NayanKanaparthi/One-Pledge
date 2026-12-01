@@ -1,5 +1,6 @@
 # OnePledge registry (SPEC section 3). Build context: registry.
-# Every value (PORT, BIND_HOST) comes from the environment at run time and no secret is
+# Every value (PORT, BIND_HOST, DATABASE_URL, the signing seed and key id, ACTIVE_KEY_VERSION)
+# comes from the environment at run time and no secret is
 # in any image layer. For example:
 #   docker run -p 8400:8400 IMAGE
 FROM python:3.12-slim

@@ -2,28 +2,45 @@
 
 `begin` opens a transaction and takes the ledger's transaction-scoped advisory lock before
 anything else, so no other unit of work can append between the head this transaction reads and
-the event it inserts, and a rebuild reads a ledger nobody is extending. (A table lock stronger
-than ROW EXCLUSIVE would need UPDATE, DELETE or TRUNCATE on `ledger_events`, which no role holds.)
-A writer that skips the lock still cannot break the chain: the insert trigger and the primary
-key on `seq` refuse an event that does not extend the head. A database that refuses a statement
-is OperatorError with nothing written; a business error raised inside the transaction rolls it
-back and reaches the caller unchanged. No statement here has a parameter that holds a key.
+the event it inserts, a submission's decisions read the locks and cases no other submission is
+changing, and a rebuild reads a ledger nobody is extending. (A table lock stronger than ROW
+EXCLUSIVE would need UPDATE, DELETE or TRUNCATE on `ledger_events`, which no role holds.) A
+writer that skips the lock still cannot break the chain: the insert trigger and the primary key
+on `seq` refuse an event that does not extend the head, and the unique index on an active
+`asset_token` refuses a second lock.
+
+A database that refuses a statement is the exception `failure` builds, with nothing written; a
+business error raised inside the transaction rolls it back and reaches the caller unchanged. No
+statement here has a parameter that holds a key.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from datetime import datetime
+from typing import Any
 
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from onepledge_registry.application.ports import StoredSubmission, SubmissionRecord
 from onepledge_registry.domain.canonical_json import canonical_json
+from onepledge_registry.domain.cases import ConflictCase
+from onepledge_registry.domain.certificate import SignedCertificate
 from onepledge_registry.domain.checkpoint import SignedCheckpoint
+from onepledge_registry.domain.errors import ServiceUnavailableError
 from onepledge_registry.domain.ledger import EMPTY_HEAD, ChainHead, LedgerEvent, StoredEvent
+from onepledge_registry.domain.locks import PledgeLock
 from onepledge_registry.domain.members import JoinedMember, MemberCredential
 from onepledge_registry.domain.outbox import OutboxMessage
-from onepledge_registry.domain.replay import CheckpointReference
+from onepledge_registry.domain.replay import (
+    CertificateReference,
+    CheckpointReference,
+    MatchCandidate,
+    ReplayedLedger,
+)
+from onepledge_registry.domain.tokens import FIELD_KINDS, CaseStatus, MatchBasis, MatchKind
 from onepledge_registry.infrastructure.db.engines import OperatorError, make_engine
 
 # One fixed key for the ledger's write lock: the bytes of "OPLEDGER" read as a signed 64 bit integer.
@@ -45,7 +62,6 @@ _JOINED = text(
 )
 _MEMBER_IDS = text("SELECT member_id::text FROM members ORDER BY joined_seq")
 _ADD_MEMBER = text("INSERT INTO members (member_id, joined_seq) VALUES (:member_id, :joined_seq)")
-_CLEAR_MEMBERS = text("DELETE FROM members")
 _LAST_CHECKPOINT = text("SELECT coalesce(max(checkpoint_seq), 0) FROM checkpoints")
 _ADD_CHECKPOINT = text(
     "INSERT INTO checkpoints "
@@ -67,6 +83,114 @@ _UPSERT_CREDENTIAL = text(
     "VALUES (gen_random_uuid(), :member_id, :key_sha256, true) "
     "ON CONFLICT (key_sha256) DO UPDATE SET member_id = EXCLUDED.member_id, active = true"
 )
+_MEMBER_OF_KEY = text("SELECT member_id::text FROM api_credentials WHERE key_sha256 = :key_sha256 AND active")
+_STORED_SUBMISSION = text(
+    "SELECT body_sha256, response FROM submissions WHERE member_id = :member_id AND idempotency_key = :key"
+)
+_ITEMS_COUNTED = text(
+    "SELECT coalesce(sum(item_count), 0) FROM submissions WHERE member_id = :member_id "
+    "AND kind IN ('BACK_BOOK', 'PLEDGE') AND received_at >= :start AND received_at < :end"
+)
+_ADD_SUBMISSION = text(
+    "INSERT INTO submissions "
+    "(submission_id, member_id, idempotency_key, body_sha256, response, received_at, kind, item_count) "
+    "VALUES (:submission_id, :member_id, :idempotency_key, :body_sha256, :response, :received_at, :kind, "
+    ":item_count)"
+)
+_LOCK_ON = text(
+    "SELECT l.lock_id::text, l.member_id::text, l.asset_token, l.acquired_seq, l.submission_id::text "
+    "FROM pledge_locks l WHERE l.asset_token = :asset AND l.state = 'LOCKED'"
+)
+_LOCKS_WITH_BORROWER = text(
+    "SELECT l.lock_id::text, l.member_id::text, l.asset_token, l.acquired_seq, l.submission_id::text "
+    "FROM pledge_locks l JOIN lock_field_tokens f "
+    "ON f.lock_id = l.lock_id AND f.token_kind = 'BORROWER' AND f.token = :borrower "
+    "WHERE l.state = 'LOCKED' ORDER BY l.acquired_seq"
+)
+_FIELD_TOKENS = text(
+    "SELECT lock_id::text, token_kind, token FROM lock_field_tokens WHERE lock_id = ANY(CAST(:ids AS uuid[]))"
+)
+_ADD_LOCK = text(
+    "INSERT INTO pledge_locks "
+    "(lock_id, member_id, asset_token, state, acquired_seq, released_seq, submission_id) "
+    "VALUES (:lock_id, :member_id, :asset_token, :state, :acquired_seq, :released_seq, :submission_id)"
+)
+_ADD_FIELD_TOKEN = text(
+    "INSERT INTO lock_field_tokens (lock_id, token_kind, token) VALUES (:lock_id, :token_kind, :token)"
+)
+_RELEASE_LOCK = text(
+    "UPDATE pledge_locks SET state = 'RELEASED', released_seq = :released_seq "
+    "WHERE lock_id = :lock_id AND state = 'LOCKED'"
+)
+_OPEN_CASE_FOR = text(
+    "SELECT c.case_id::text, c.lock_id::text, c.holder_member_id::text, l.asset_token, "
+    "c.claimant_member_id::text, c.claimant_asset_token, c.match_kind, c.match_basis, c.kinds_matched, "
+    "c.opened_seq, c.status, c.resolved_seq "
+    "FROM conflict_cases c JOIN pledge_locks l ON l.lock_id = c.lock_id "
+    "WHERE c.status = 'OPEN' AND c.claimant_member_id = :member_id AND c.claimant_asset_token = :asset "
+    "AND c.lock_id = :lock_id"
+)
+_OPEN_CASES_ON = text(
+    "SELECT c.case_id::text, c.lock_id::text, c.holder_member_id::text, l.asset_token, "
+    "c.claimant_member_id::text, c.claimant_asset_token, c.match_kind, c.match_basis, c.kinds_matched, "
+    "c.opened_seq, c.status, c.resolved_seq "
+    "FROM conflict_cases c JOIN pledge_locks l ON l.lock_id = c.lock_id "
+    "WHERE c.status = 'OPEN' AND c.lock_id = :lock_id ORDER BY c.opened_seq"
+)
+_IS_EXEMPT = text(
+    "SELECT 1 FROM conflict_cases WHERE claimant_asset_token = :asset AND lock_id = :lock_id "
+    "AND status = 'CLEARED_DATA_ERROR' LIMIT 1"
+)
+_ADD_CANDIDATE = text(
+    "INSERT INTO match_candidates (detected_seq, submission_id, claimant_member_id, claimant_asset_token, "
+    "lock_id, match_kind, match_basis, kinds_matched) VALUES (:detected_seq, :submission_id, "
+    ":claimant_member_id, :claimant_asset_token, :lock_id, :match_kind, :match_basis, :kinds_matched)"
+)
+_ADD_CASE = text(
+    "INSERT INTO conflict_cases (case_id, lock_id, holder_member_id, claimant_member_id, "
+    "claimant_asset_token, match_kind, match_basis, kinds_matched, status, opened_seq, resolved_seq, "
+    "holder_position, claimant_position) VALUES (:case_id, :lock_id, :holder_member_id, "
+    ":claimant_member_id, :claimant_asset_token, :match_kind, :match_basis, :kinds_matched, :status, "
+    ":opened_seq, :resolved_seq, :holder_position, :claimant_position)"
+)
+_RESOLVE_CASE = text(
+    "UPDATE conflict_cases SET status = :status, resolved_seq = :resolved_seq "
+    "WHERE case_id = :case_id AND status = 'OPEN'"
+)
+_ADD_CERTIFICATE = text(
+    "INSERT INTO certificates (certificate_id, member_id, submission_id, as_of_seq, body, body_hash, "
+    "signature, signing_key_id) VALUES (:certificate_id, :member_id, :submission_id, :as_of_seq, :body, "
+    ":body_hash, :signature, :signing_key_id)"
+)
+_CERTIFICATES = text(
+    "SELECT certificate_id::text, member_id::text, submission_id::text, body_hash, as_of_seq "
+    "FROM certificates"
+)
+_POSITIONS = text("SELECT case_id::text, holder_position, claimant_position FROM conflict_cases")
+_CLEAR_DERIVED = (
+    text("DELETE FROM lock_field_tokens"),
+    text("DELETE FROM match_candidates"),
+    text("DELETE FROM conflict_cases"),
+    text("DELETE FROM pledge_locks"),
+    text("DELETE FROM members"),
+)
+
+
+def _case(row: Sequence[Any]) -> ConflictCase:
+    return ConflictCase(
+        case_id=str(row[0]),
+        lock_id=str(row[1]),
+        holder_member_id=str(row[2]),
+        holder_asset_token=str(row[3]),
+        claimant_member_id=str(row[4]),
+        claimant_asset_token=str(row[5]),
+        match_kind=MatchKind(row[6]),
+        match_basis=MatchBasis(row[7]),
+        kinds_matched=tuple(str(kind) for kind in row[8]),
+        opened_seq=int(row[9]),
+        status=CaseStatus(row[10]),
+        resolved_seq=None if row[11] is None else int(row[11]),
+    )
 
 
 class SqlRegistryTransaction:
@@ -74,6 +198,8 @@ class SqlRegistryTransaction:
 
     def __init__(self, connection: Connection) -> None:
         self._connection = connection
+
+    # The ledger, members, checkpoints, the outbox and the credentials (WP4).
 
     def head(self) -> ChainHead:
         """The newest event's seq and hash, or the empty head."""
@@ -126,12 +252,6 @@ class SqlRegistryTransaction:
             _ADD_MEMBER, {"member_id": member.member_id, "joined_seq": member.joined_seq}
         )
 
-    def replace_members(self, members: Sequence[JoinedMember]) -> None:
-        """Make the `members` table hold exactly these rows."""
-        self._connection.execute(_CLEAR_MEMBERS)
-        for member in members:
-            self.add_member(member)
-
     def last_checkpoint_seq(self) -> int:
         """The highest stored `checkpoint_seq`, 0 when none is stored."""
         return int(self._connection.execute(_LAST_CHECKPOINT).scalar_one())
@@ -181,13 +301,254 @@ class SqlRegistryTransaction:
             )
         return len(members)
 
+    # Submissions, locks, cases and certificates (WP5).
+
+    def stored_submission(self, member_id: str, idempotency_key: str) -> StoredSubmission | None:
+        """The stored response of this member's key, if any."""
+        row = self._connection.execute(
+            _STORED_SUBMISSION, {"member_id": member_id, "key": idempotency_key}
+        ).first()
+        return None if row is None else StoredSubmission(str(row.body_sha256), bytes(row.response))
+
+    def items_counted(self, member_id: str, start: datetime, end: datetime) -> int:
+        """BACK_BOOK and PLEDGE items of the member's submissions received in [start, end)."""
+        counted = self._connection.execute(
+            _ITEMS_COUNTED, {"member_id": member_id, "start": start, "end": end}
+        )
+        return int(counted.scalar_one())
+
+    def add_submission(self, record: SubmissionRecord) -> None:
+        """Insert one `submissions` row."""
+        self._connection.execute(
+            _ADD_SUBMISSION,
+            {
+                "submission_id": record.submission_id,
+                "member_id": record.member_id,
+                "idempotency_key": record.idempotency_key,
+                "body_sha256": record.body_sha256,
+                "response": record.response,
+                "received_at": record.received_at,
+                "kind": record.kind,
+                "item_count": record.item_count,
+            },
+        )
+
+    def _with_field_tokens(self, rows: Sequence[Sequence[Any]]) -> tuple[PledgeLock, ...]:
+        if not rows:
+            return ()
+        tokens: dict[str, dict[str, str]] = {str(row[0]): {} for row in rows}
+        for lock_id, kind, token in self._connection.execute(_FIELD_TOKENS, {"ids": list(tokens)}):
+            tokens[str(lock_id)][str(kind)] = str(token)
+        return tuple(
+            PledgeLock(str(row[0]), str(row[1]), str(row[2]), tokens[str(row[0])], int(row[3]), str(row[4]))
+            for row in rows
+        )
+
+    def lock_on(self, asset_token: str) -> PledgeLock | None:
+        """The active lock on an asset token, if any."""
+        locks = self._with_field_tokens(list(self._connection.execute(_LOCK_ON, {"asset": asset_token})))
+        return locks[0] if locks else None
+
+    def locks_with_borrower(self, borrower_token: str) -> tuple[PledgeLock, ...]:
+        """Active locks whose BORROWER token is this one, oldest first."""
+        rows = list(self._connection.execute(_LOCKS_WITH_BORROWER, {"borrower": borrower_token}))
+        return self._with_field_tokens(rows)
+
+    def add_lock(self, lock: PledgeLock) -> None:
+        """Insert one active lock and its field tokens."""
+        self._insert_lock(lock, None)
+
+    def _insert_lock(self, lock: PledgeLock, released_seq: int | None) -> None:
+        self._connection.execute(
+            _ADD_LOCK,
+            {
+                "lock_id": lock.lock_id,
+                "member_id": lock.member_id,
+                "asset_token": lock.asset_token,
+                "state": "LOCKED" if released_seq is None else "RELEASED",
+                "acquired_seq": lock.acquired_seq,
+                "released_seq": released_seq,
+                "submission_id": lock.submission_id,
+            },
+        )
+        self._add_field_tokens(lock.lock_id, lock.field_tokens)
+
+    def _add_field_tokens(self, lock_id: str, field_tokens: Mapping[str, str]) -> None:
+        for kind in FIELD_KINDS:
+            self._connection.execute(
+                _ADD_FIELD_TOKEN, {"lock_id": lock_id, "token_kind": kind, "token": field_tokens[kind]}
+            )
+
+    def release_lock(self, lock_id: str, released_seq: int) -> None:
+        """Mark a lock released at this seq."""
+        self._connection.execute(_RELEASE_LOCK, {"lock_id": lock_id, "released_seq": released_seq})
+
+    def open_case_for(
+        self, claimant_member_id: str, claimant_asset_token: str, lock_id: str
+    ) -> ConflictCase | None:
+        """The OPEN case of this claimant member and asset token against this lock, if any."""
+        row = self._connection.execute(
+            _OPEN_CASE_FOR,
+            {"member_id": claimant_member_id, "asset": claimant_asset_token, "lock_id": lock_id},
+        ).first()
+        return None if row is None else _case(row)
+
+    def open_cases_on(self, lock_id: str) -> tuple[ConflictCase, ...]:
+        """OPEN cases against one lock, oldest first."""
+        return tuple(_case(row) for row in self._connection.execute(_OPEN_CASES_ON, {"lock_id": lock_id}))
+
+    def is_exempt(self, claimant_asset_token: str, lock_id: str) -> bool:
+        """Whether a case of this pair was cleared `CLEARED_DATA_ERROR`."""
+        found = self._connection.execute(
+            _IS_EXEMPT, {"asset": claimant_asset_token, "lock_id": lock_id}
+        ).first()
+        return found is not None
+
+    def add_candidate(self, candidate: MatchCandidate) -> None:
+        """Insert one `match_candidates` row."""
+        self._connection.execute(
+            _ADD_CANDIDATE,
+            {
+                "detected_seq": candidate.detected_seq,
+                "submission_id": candidate.submission_id,
+                "claimant_member_id": candidate.claimant_member_id,
+                "claimant_asset_token": candidate.claimant_asset_token,
+                "lock_id": candidate.lock_id,
+                "match_kind": candidate.match_kind.value,
+                "match_basis": candidate.match_basis.value,
+                "kinds_matched": list(candidate.kinds_matched),
+            },
+        )
+
+    def add_case(self, case: ConflictCase) -> None:
+        """Insert one OPEN case; no party has recorded a position yet."""
+        self._insert_case(case, (None, None))
+
+    def _insert_case(self, case: ConflictCase, positions: tuple[str | None, str | None]) -> None:
+        self._connection.execute(
+            _ADD_CASE,
+            {
+                "case_id": case.case_id,
+                "lock_id": case.lock_id,
+                "holder_member_id": case.holder_member_id,
+                "claimant_member_id": case.claimant_member_id,
+                "claimant_asset_token": case.claimant_asset_token,
+                "match_kind": case.match_kind.value,
+                "match_basis": case.match_basis.value,
+                "kinds_matched": list(case.kinds_matched),
+                "status": case.status.value,
+                "opened_seq": case.opened_seq,
+                "resolved_seq": case.resolved_seq,
+                "holder_position": positions[0],
+                "claimant_position": positions[1],
+            },
+        )
+
+    def resolve_case(self, case_id: str, status: CaseStatus, resolved_seq: int) -> None:
+        """Close one case at this seq."""
+        self._connection.execute(
+            _RESOLVE_CASE, {"case_id": case_id, "status": status.value, "resolved_seq": resolved_seq}
+        )
+
+    def add_certificate(self, certificate: SignedCertificate) -> None:
+        """Insert one `certificates` row; the body is stored as its canonical JSON."""
+        self._connection.execute(
+            _ADD_CERTIFICATE,
+            {
+                "certificate_id": certificate.certificate_id,
+                "member_id": certificate.member_id,
+                "submission_id": certificate.submission_id,
+                "as_of_seq": certificate.as_of_seq,
+                "body": canonical_json(certificate.body).decode("utf-8"),
+                "body_hash": certificate.body_hash,
+                "signature": certificate.signature,
+                "signing_key_id": certificate.signing_key_id,
+            },
+        )
+
+    # The rebuild (SPEC_DECISIONS 19).
+
+    def stored_certificates(self) -> tuple[CertificateReference, ...]:
+        """What each `certificates` row says about its ledger event."""
+        return tuple(
+            CertificateReference(str(row[0]), str(row[1]), str(row[2]), str(row[3]), int(row[4]))
+            for row in self._connection.execute(_CERTIFICATES)
+        )
+
+    def replace_projections(self, state: ReplayedLedger) -> None:
+        """Rewrite the ledger-derived tables; a case keeps the positions stored beside the ledger."""
+        positions = {str(row[0]): (row[1], row[2]) for row in self._connection.execute(_POSITIONS)}
+        for statement in _CLEAR_DERIVED:
+            self._connection.execute(statement)
+        for member in state.members:
+            self.add_member(member)
+        for lock in state.locks:
+            active = PledgeLock(
+                lock.lock_id,
+                lock.member_id,
+                lock.asset_token,
+                lock.field_tokens,
+                lock.acquired_seq,
+                lock.submission_id,
+            )
+            self._insert_lock(active, lock.released_seq)
+        for candidate in state.candidates:
+            self.add_candidate(candidate)
+        for case in state.cases:
+            self._insert_case(case, positions.get(case.case_id, (None, None)))
+
+
+class SqlCredentialDirectory:
+    """`api_credentials`, looked up by the SHA-256 of the presented key, as the app role."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def member_for(self, key_sha256: str) -> str | None:
+        """The member id of an active credential, or None. ServiceUnavailableError when the database fails."""
+        try:
+            with self._engine.connect() as connection:
+                member_id: str | None = connection.execute(
+                    _MEMBER_OF_KEY, {"key_sha256": key_sha256}
+                ).scalar()
+        except SQLAlchemyError:
+            raise ServiceUnavailableError from None
+        return member_id
+
 
 class SqlUnitOfWork:
     """Transactions on the registry database through one engine."""
 
-    def __init__(self, url: str, failure: str) -> None:
+    def __init__(self, url: str, failure: Callable[[], Exception]) -> None:
         self._engine: Engine = make_engine(url)
         self._failure = failure
+
+    @classmethod
+    def for_command(cls, url: str, sentence: str) -> SqlUnitOfWork:
+        """A command's unit of work: a refused statement is OperatorError with this sentence."""
+        return cls(url, lambda: OperatorError(sentence))
+
+    @classmethod
+    def for_serving(cls, url: str) -> SqlUnitOfWork:
+        """The serving process's unit of work: a refused statement is ServiceUnavailableError (503)."""
+        return cls(url, ServiceUnavailableError)
+
+    def require_genesis(self) -> None:
+        """Refuse to serve a database that is not reachable, has no tables, or holds no genesis yet."""
+        try:
+            with self._engine.connect() as connection:
+                head = connection.execute(_HEAD).first()
+        except SQLAlchemyError:
+            raise OperatorError(
+                "The database of DATABASE_URL is not reachable or has no registry tables; "
+                "run db provision and db migrate first, or fix the URL."
+            ) from None
+        if head is None:
+            raise OperatorError("The ledger of DATABASE_URL holds no genesis event; run db migrate first.")
+
+    def credentials(self) -> SqlCredentialDirectory:
+        """The credential lookup on the same engine."""
+        return SqlCredentialDirectory(self._engine)
 
     @contextmanager
     def begin(self) -> Iterator[SqlRegistryTransaction]:
@@ -197,7 +558,7 @@ class SqlUnitOfWork:
                 connection.execute(_LOCK)
                 yield SqlRegistryTransaction(connection)
         except SQLAlchemyError:
-            raise OperatorError(self._failure) from None
+            raise self._failure() from None
 
     def dispose(self) -> None:
         """Close every pooled connection."""

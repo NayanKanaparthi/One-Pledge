@@ -17,8 +17,9 @@ def test_alembic_ini_points_at_the_migrations_beside_src() -> None:
     script = ScriptDirectory.from_config(Config(str(PACKAGE / "alembic.ini")))
     assert Path(script.dir).resolve() == (PACKAGE / "migrations").resolve()
     assert (Path(script.dir) / "env.py").is_file()
-    assert script.get_heads() == ["0003_grants"]
+    assert script.get_heads() == ["0004_submission_counts"]
     assert [r.revision for r in script.walk_revisions()] == [
+        "0004_submission_counts",
         "0003_grants",
         "0002_ledger_guard",
         "0001_schema",

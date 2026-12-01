@@ -202,6 +202,22 @@ Precedence for layer 2:
 
 **Affects.** WP4 (`registry/` settings), WP6 (the signature vector test).
 
+## 22. Case resolution is built in WP7; WP5 honours the exemption (BUILD_INSTRUCTIONS C1)
+
+**Question.** `registry.yaml` defines `POST /v1/cases/{case_id}/resolution`, and the bank calls it (`RegistryHttpClient.record_position`). `SPEC.md` section 7's route list, WP6 and WP7 never name it, and decision 7 puts case resolution in WP6 to WP8. WP5's edge case "a `CLEARED_DATA_ERROR` exemption" needs a case in `CLEARED_DATA_ERROR`, which `registry.yaml` reaches only when both parties record `DATA_ERROR` on that route.
+
+**Decision.** At WP5, Shreyas chose the option labelled "WP7 (Recommended)". That option read: "WP7 already builds the remaining member routes, cases included. In WP5, Rule C honours the exemption, and its test produces a real CLEARED_DATA_ERROR resolution by appending a CASE_RESOLVED event through the package's own store (test code only, no product branch). WP7 adds ResolveCase and the route, and re-runs the exemption through HTTP." So WP5's Rule C skips a `(claimant asset_token, lock_id)` pair whose case is `CLEARED_DATA_ERROR`, as `matching.py` does. WP5 builds no resolution route and no `ResolveCase`. WP7 builds both.
+
+**Affects.** WP5 (Rule C exemption and its test), WP7 (`ResolveCase`, `POST /v1/cases/{case_id}/resolution`).
+
+## 23. The daily item cap counts from two `submissions` columns
+
+**Question.** The per member daily item cap (429 `RATE_LIMITED`, `BACK_BOOK` and `PLEDGE` items only, a `RELEASE` never refused) needs a count per member and UTC day that lasts across restarts. `SPEC.md` section 5.2 lists no table for it. The WP4 `submissions` table holds `submission_id`, `member_id`, `idempotency_key`, `body_sha256`, `response`, `received_at`.
+
+**Decision.** At WP5, Shreyas chose the option labelled "Two submissions columns (Recommended)". That option read: "Migration 0004 adds kind and item_count to submissions (both are facts of SubmissionResult: kind and the length of results). The cap is the sum of item_count for the member's BACK_BOOK and PLEDGE submissions whose received_at falls in today's UTC day, read inside the submission's locked transaction. No new table." So a refused request (409, 422, 429) stores no row and counts nothing, and a replay counts nothing.
+
+**Affects.** WP5 (`registry/` migration 0004, `SubmitBatch`).
+
 ## 24. `make ci` installs and tests the three layer 2 packages
 
 **Question.** `BUILD_INSTRUCTIONS.md` section 3 lets the `Makefile` change only when a package says so, and WP1 said not to change `PACKAGES`. So `make setup` did not install `key_holder`, `registry` or `ledger_verifier`, and `make ci` (the merge gate, root `README.md` "Repository rules") never ran their tests.

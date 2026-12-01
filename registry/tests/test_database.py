@@ -62,7 +62,7 @@ def record_genesis(
     database: ScratchDatabase, members: tuple[MemberCredential, ...] | None = None
 ) -> GenesisOutcome:
     """The second step of `db migrate`. Alembic's context is process global, so threads race only this."""
-    unit_of_work = SqlUnitOfWork(database.owner_url, "The genesis failed.")
+    unit_of_work = SqlUnitOfWork.for_command(database.owner_url, "The genesis failed.")
     try:
         sign = SignCheckpoint(Ed25519Signer(database.seed, KEY_ID), RandomIds())
         return RecordGenesis(unit_of_work, sign, SystemClock()).run(members or database.members)
@@ -71,7 +71,7 @@ def record_genesis(
 
 
 def rebuild(database: ScratchDatabase) -> RebuildReport:
-    unit_of_work = SqlUnitOfWork(database.owner_url, "The rebuild failed.")
+    unit_of_work = SqlUnitOfWork.for_command(database.owner_url, "The rebuild failed.")
     try:
         return RebuildProjections(unit_of_work).run()
     finally:
@@ -127,6 +127,8 @@ def test_the_tables_are_those_of_spec_5_with_the_ledger_columns_of_decision_5(
         "body_sha256",
         "response",
         "received_at",
+        "kind",
+        "item_count",
     ]
     assert columns["access_log"] == ["access_id", "route", "status", "credential_id", "at"]
     every_column = {column for names in columns.values() for column in names}
