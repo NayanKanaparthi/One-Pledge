@@ -257,3 +257,35 @@ Precedence for layer 2:
 **Decision.** At WP7, Shreyas chose the option labelled "Every routed request (Recommended)". That option read: "One row per request that matched a route template, /healthz included, written after the response; a 401 row has no credential. An unknown path or a pre-routing refusal gets no row; the JSON log line still records it with route 'unmatched'. A failed row write never changes the response; it writes one warning log line." So each request whose path matched a route (a 405 included) gets one `access_log` row with the template, the status, the `credential_id` of the key that authenticated it (none when no key did) and the time.
 
 **Affects.** WP7 (`registry/` interface plumbing, `RecordAccess`).
+
+## 29. The verifier's tests run the registry by its command line (BUILD_INSTRUCTIONS C3)
+
+**Question.** WP8's tests need a real registry database to verify and to tamper copies of. `ledger_verifier`'s dev dependencies (decision 14) do not include `onepledge-registry`, and `SPEC.md` section 8 says the verifier does not import the registry write path.
+
+**Decision.** At WP8, Shreyas chose the option labelled "Registry CLI, no import (Recommended)". That option read: "Add onepledge-registry as a dev-only dependency of ledger_verifier. Tests run the registry as child processes (db provision, db migrate, serve) and pledge over HTTP; they never import onepledge_registry, so no Makefile change. The architecture test forbids src from importing onepledge_registry." So `ledger_verifier/pyproject.toml` declares `onepledge-registry` under the `dev` extra only, no file of `ledger_verifier/` imports `onepledge_registry`, and `tests/test_architecture.py` fails if `src/` does.
+
+**Affects.** WP8 (`ledger_verifier/pyproject.toml`, `ledger_verifier/tests/`).
+
+## 30. A verifier test calls the bank's signature check (BUILD_INSTRUCTIONS C3)
+
+**Question.** WP8 "Test against Nayan": on a clean ledger the bank's certificate check would accept the same checkpoint, with the public key shared by configuration, not by an edit to the bank.
+
+**Decision.** At WP8, Shreyas chose the option labelled "Call the bank's verifier (Recommended)". That option read: "onepledge-bank-agent becomes a dev-only dependency of ledger_verifier, as decision 16 did for key_holder. A test passes the same REGISTRY_PUBLIC_KEYS value to the bank's Ed25519SignatureVerifier and checks that it accepts our checkpoint. One Makefile line changes: the ledger_verifier typecheck line gets MYPYPATH=bank_agent/src, as decision 17 did. No bank file changes." So `ledger_verifier/pyproject.toml` declares `onepledge-bank-agent` under the `dev` extra only; only `ledger_verifier/tests/test_registry_database.py` imports `onepledge_bank_agent` (its `SettingReader`, `Ed25519SignatureVerifier`, `signature_failure` and `verify_proof`); the `Makefile`'s ledger_verifier typecheck line becomes `@MYPYPATH=bank_agent/src $(MYPY) ledger_verifier/src ledger_verifier/tests`, and nothing else in the `Makefile` changes.
+
+**Affects.** WP8 (`ledger_verifier/pyproject.toml`, `ledger_verifier/tests/test_registry_database.py`, `Makefile` typecheck target, the ledger_verifier line only).
+
+## 31. The verifier reads the bank's REGISTRY_PUBLIC_KEYS and refuses the vector key
+
+**Question.** How does the verifier get the registry's public key, and does it refuse the published test vector key of `contracts/examples/vectors/signatures.json`, whose seed is public? The bank refuses that key (`TEST_VECTOR_PUBLIC_KEYS`) and the registry refuses its seed (decision 21).
+
+**Decision.** At WP8, Shreyas chose the option labelled "Bank's variable, refuse vector (Recommended)". That option read: "REGISTRY_PUBLIC_KEYS, the bank's own variable and format: a JSON object of signing key id to the base64 of a 32 byte Ed25519 key. The verifier never reads a key from the database. The published vector key is refused at startup, as the bank refuses it. A signature under an unknown key id fails."
+
+**Affects.** WP8 (`ledger_verifier/` settings, keys, README).
+
+## 32. The verifier reads the database only
+
+**Question.** `SPEC.md` section 8: the verifier reads the registry database as a reader, or reads an exported event list. No contract defines an export file that holds checkpoints and certificates with their signatures.
+
+**Decision.** At WP8, Shreyas chose the option labelled "Database only (Recommended)". That option read: "DATABASE_URL, any role that can SELECT ledger_events, checkpoints and certificates (the app role or the owner). Everything is read in one READ ONLY, REPEATABLE READ transaction, so the verifier cannot write and sees one moment. No export format is invented."
+
+**Affects.** WP8 (`ledger_verifier/`).

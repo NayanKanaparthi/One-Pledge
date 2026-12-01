@@ -97,7 +97,7 @@ typecheck: ## Run mypy in strict mode over every source and test tree
 	@echo "typecheck: registry"
 	@$(MYPY) registry/src registry/tests registry/migrations
 	@echo "typecheck: ledger_verifier"
-	@$(MYPY) ledger_verifier/src ledger_verifier/tests
+	@MYPYPATH=bank_agent/src $(MYPY) ledger_verifier/src ledger_verifier/tests
 
 contracts-check: ## Validate the contracts, their examples and the test vectors
 	@echo "contracts-check: onepledge-contracts check"
