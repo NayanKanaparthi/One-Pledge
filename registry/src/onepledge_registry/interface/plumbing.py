@@ -20,13 +20,16 @@ from fastapi.responses import JSONResponse
 from structlog.typing import FilteringBoundLogger
 
 from onepledge_registry.domain.errors import (
+    CertificateNotFoundError,
     ErrorDetail,
     IdempotencyKeyReusedError,
     InvalidSubmissionError,
     KeyVersionMismatchError,
+    NoCheckpointError,
+    OutboxMessageNotFoundError,
     RateLimitedError,
+    RequestError,
     ServiceUnavailableError,
-    SubmissionError,
     UnauthenticatedError,
 )
 from onepledge_registry.infrastructure.logging_setup import HTTP_REQUEST, UNHANDLED_EXCEPTION
@@ -69,7 +72,7 @@ def envelope(error: ApiError, request_id: str, headers: Mapping[str, str] | None
 
 
 # Each business error's contract status and code; the details and Retry-After come from the error.
-_ANSWERS: Mapping[type[SubmissionError], tuple[int, str]] = MappingProxyType(
+_ANSWERS: Mapping[type[RequestError], tuple[int, str]] = MappingProxyType(
     {
         UnauthenticatedError: (401, "UNAUTHENTICATED"),
         InvalidSubmissionError: (422, "VALIDATION_ERROR"),
@@ -77,11 +80,14 @@ _ANSWERS: Mapping[type[SubmissionError], tuple[int, str]] = MappingProxyType(
         KeyVersionMismatchError: (409, "KEY_VERSION_MISMATCH"),
         RateLimitedError: (429, "RATE_LIMITED"),
         ServiceUnavailableError: (503, "SERVICE_UNAVAILABLE"),
+        CertificateNotFoundError: (404, "CERTIFICATE_NOT_FOUND"),
+        OutboxMessageNotFoundError: (404, "OUTBOX_MESSAGE_NOT_FOUND"),
+        NoCheckpointError: (404, "NO_CHECKPOINT"),
     }
 )
 
 
-def api_error(error: SubmissionError) -> ApiError:
+def api_error(error: RequestError) -> ApiError:
     """The contract status and code of a business error."""
     status, code = _ANSWERS.get(type(error), (HTTP_SERVER_ERROR, "INTERNAL_ERROR"))
     details = error.details if isinstance(error, InvalidSubmissionError) else ()

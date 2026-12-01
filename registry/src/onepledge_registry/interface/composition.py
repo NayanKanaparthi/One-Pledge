@@ -5,6 +5,9 @@ from __future__ import annotations
 from fastapi import FastAPI
 
 from onepledge_registry.application.authenticate_member import AuthenticateMember
+from onepledge_registry.application.deliver_outbox import DeliverOutbox
+from onepledge_registry.application.fetch_certificate import FetchCertificate
+from onepledge_registry.application.fetch_latest_checkpoint import FetchLatestCheckpoint
 from onepledge_registry.application.issue_certificate import IssueCertificate
 from onepledge_registry.application.open_case import OpenCase
 from onepledge_registry.application.release_locks import ReleaseLocks
@@ -21,7 +24,7 @@ from onepledge_registry.interface.http import SERVICE, UseCases, create_app
 def build_app(settings: ServeSettings, unit_of_work: SqlUnitOfWork) -> FastAPI:
     """The registry app: its signing key in memory, its database behind the app role."""
     signer = Ed25519Signer(settings.signing_seed, settings.signing_key_id)
-    ids = RandomIds()
+    ids, clock, delivery = RandomIds(), SystemClock(), unit_of_work.delivery()
     steps = DecisionSteps(
         release=ReleaseLocks(ids),
         open_case=OpenCase(ids),
@@ -31,6 +34,9 @@ def build_app(settings: ServeSettings, unit_of_work: SqlUnitOfWork) -> FastAPI:
     policy = SubmissionPolicy(settings.active_key_version, settings.daily_item_cap)
     use_cases = UseCases(
         authenticate=AuthenticateMember(unit_of_work.credentials()),
-        submit=SubmitBatch(unit_of_work, steps, policy, SystemClock(), ids),
+        submit=SubmitBatch(unit_of_work, steps, policy, clock, ids),
+        fetch_certificate=FetchCertificate(delivery),
+        fetch_latest_checkpoint=FetchLatestCheckpoint(delivery),
+        deliver_outbox=DeliverOutbox(delivery, clock),
     )
     return create_app(use_cases, get_logger(SERVICE))

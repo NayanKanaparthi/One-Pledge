@@ -4,6 +4,9 @@ A unit of work is one database transaction that holds the ledger's write lock (a
 from its first statement to its commit, so the head it reads is the head it appends to and two
 submissions are decided one after the other. An exception inside it rolls everything back. Each
 use case names the narrowest transaction it needs.
+
+The reads and the acknowledgement of the delivery routes (`SignedRecords`, `OutboxRecords`) append
+nothing to the ledger, so they do not take its write lock.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ from onepledge_registry.domain.checkpoint import SignedCheckpoint
 from onepledge_registry.domain.ledger import ChainHead, LedgerEvent, StoredEvent
 from onepledge_registry.domain.locks import PledgeLock
 from onepledge_registry.domain.members import JoinedMember, MemberCredential
-from onepledge_registry.domain.outbox import OutboxMessage
+from onepledge_registry.domain.outbox import OutboxMessage, PendingMessage
 from onepledge_registry.domain.replay import (
     CertificateReference,
     CheckpointReference,
@@ -66,6 +69,30 @@ class CredentialDirectory(Protocol):
 
     def member_for(self, key_sha256: str) -> str | None:
         """The member id of an active credential, or None."""
+        ...
+
+
+class SignedRecords(Protocol):
+    """The stored certificates and checkpoints, read as they were signed."""
+
+    def certificate(self, certificate_id: str) -> SignedCertificate | None:
+        """The certificate with this id, if any."""
+        ...
+
+    def latest_checkpoint(self) -> SignedCheckpoint | None:
+        """The checkpoint with the highest `checkpoint_seq`, if any."""
+        ...
+
+
+class OutboxRecords(Protocol):
+    """One member's queued messages and their acknowledgements."""
+
+    def waiting(self, member_id: str, count: int) -> tuple[PendingMessage, ...]:
+        """At most `count` unacknowledged messages of the member, by position ascending."""
+        ...
+
+    def acknowledge(self, member_id: str, message_id: str, at: datetime) -> bool:
+        """Acknowledge the member's message at `at` unless already done; False when it is not the member's."""
         ...
 
 

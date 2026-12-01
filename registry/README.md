@@ -5,11 +5,12 @@ The registry receives 64 hex tokens from member banks, never raw loan values. It
 one active lock per asset token, and it records every decision in an insert-only, hash-chained
 ledger. It is the bank's `REGISTRY_URL`. The default port is 8400.
 
-Status after WP5: the database, its two roles, the insert-only ledger, the genesis, the rebuild
-command, and `POST /v1/submissions`, decided in one transaction with Rules A, B and C, release and
-idempotency. The certificate, checkpoint and outbox rows are written by that transaction; their
-read and ack routes arrive in WP6, the other reads, case resolution (`SPEC_DECISIONS.md` decision
-22), the access log and the 404 and 405 envelopes in WP7.
+Status after WP6: the database, its two roles, the insert-only ledger, the genesis, the rebuild
+command, `POST /v1/submissions` (decided in one transaction with Rules A, B and C, release and
+idempotency, which also writes the certificate, the checkpoint and the outbox rows), and the four
+routes the bank uses after a submission: the certificate, the latest checkpoint, the outbox and its
+acknowledgement. The other reads, case resolution (`SPEC_DECISIONS.md` decision 22), the auditor
+key, the access log and the 404 and 405 envelopes arrive in WP7.
 
 ## Submissions
 
@@ -71,6 +72,42 @@ absent, because this is not the layer 1 double (`SPEC_DECISIONS.md` decision 11)
 
 No answer is a redirect. A path with a trailing slash is an unknown route. No generated
 documentation route (`/docs`, `/redoc`, `/openapi.json`) is served.
+
+## Certificates, checkpoints and the outbox
+
+The bank reads these after a submission (`RegistryHttpClient`), with its member key. Each route
+checks, in the double's order, `X-API-Key` (401 `UNAUTHENTICATED`), a body over 1 MiB (413
+`PAYLOAD_TOO_LARGE`), the query string (422), and then looks the record up. A certificate or message
+of another member is answered exactly like one that does not exist, so its existence is not
+revealed. These routes append nothing to the ledger and do not take its write lock.
+
+| Route | Answer | Refusals |
+|---|---|---|
+| `GET /v1/certificates/{certificate_id}` | 200 `SignedCertificate`: `body`, `body_hash`, `signature`, `signing_key_id`, as signed in the submission | 404 `CERTIFICATE_NOT_FOUND`; any query parameter is 422 `query` `UNKNOWN_PARAMETER` |
+| `GET /v1/checkpoints/latest` | 200 `SignedCheckpoint` with the highest `checkpoint_seq`: `body`, `signature`, `signing_key_id` | 404 `NO_CHECKPOINT` before any checkpoint; any query parameter is 422 |
+| `GET /v1/outbox?limit=` | 200 `OutboxPage`: the caller's unacknowledged messages by `position`, at most `limit` (1 to 200, default 100), and `has_more` | 422 `limit` `INVALID_INTEGER`, `OUT_OF_RANGE` or `DUPLICATE`; another parameter is `query` `UNKNOWN_PARAMETER`, alone |
+| `POST /v1/outbox/{message_id}/ack` | 204, also when the message was already acknowledged; the first acknowledgement time is kept | 404 `OUTBOX_MESSAGE_NOT_FOUND`; any query parameter is 422 |
+
+Signatures (`SPEC.md` section 7, `registry.yaml` "Signatures and hashes"), with canonical JSON
+`json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)`:
+
+- Certificate: `body_hash` is the SHA-256 hex of the canonical `body`; `signature` is Ed25519 over the
+  same bytes, standard base64. Its `as_of_seq` is the seq of its `CERTIFICATE_ISSUED` event. `HELD`
+  is the certificate word for a `CONFLICT`.
+- Checkpoint: `signature` is Ed25519 over the canonical `body`; `head_hash` is the `event_hash` of
+  event `last_event_seq`. The `CHECKPOINT_SIGNED` event follows it, so the next checkpoint covers it.
+
+Delivery is at least once: a message is returned on every poll until its member acknowledges it.
+What is queued, as the double does it: a new case queues one `ALERT` for the holder (role `HOLDER`,
+the lock's asset token) and one for the claimant (role `CLAIMANT`, its own asset token); a resolved
+case queues one `CASE_UPDATE` per party with that party's own asset token; every checkpoint queues
+one `CHECKPOINT` per member whose payload is the `SignedCheckpoint`. A repeated conflict while the
+case is `OPEN` reuses its `case_id` and queues no new alert. No message names a member, and no
+member sees another member's tokens, which is what the bank's outbox sync stores.
+
+The bank verifies with `REGISTRY_PUBLIC_KEYS`, `{"<REGISTRY_SIGNING_KEY_ID>": "<public key>"}`, and
+never fetches a key from the registry. "Configuration" below shows how to export the public key.
+`GET /v1/checkpoints/latest` takes a member key; the auditor key arrives in WP7.
 
 ## The ledger
 
@@ -185,12 +222,13 @@ registry/
         authenticate_member  # AuthenticateMember: X-API-Key by SHA-256
         submit_batch         # SubmitBatch: POST /v1/submissions, one transaction
         open_case  release_locks  issue_certificate  sign_checkpoint  recording
+        fetch_certificate  fetch_latest_checkpoint  deliver_outbox  # the delivery routes
         record_genesis       # RecordGenesis: db migrate's genesis
         rebuild_projections  # RebuildProjections: db rebuild
       infrastructure/
         settings             # the one module that reads the environment
         signing  system  logging_setup
-        db/                  # engines, provisioning, migrations, store (the unit of work)
+        db/                  # engines, provisioning, migrations, store (the unit of work, delivery)
       interface/
         http  wire  plumbing # create_app, the request rules, the envelope and the middleware
         composition  cli     # wiring, onepledge-registry
@@ -309,11 +347,23 @@ databases.
   of one asset (one lock, ten rounds), a RELEASE under a full daily cap, `KEY_VERSION_MISMATCH`, the
   wire checks in the double's order, the certificate signature, and the rebuild of every derived
   table. Every body is validated against the schemas of `registry.yaml`.
+- `test_delivery.py`: every WP6 edge case over HTTP on real PostgreSQL as the app role: the
+  certificate and the latest checkpoint verify with the public key, one flipped signature bit and a
+  changed body fail, a checkpoint whose `head_hash` is not the named event fails, each party's alert
+  carries only its own asset token, the privacy check fails an alert that names another member, an
+  acknowledged message leaves the page and a repeated ack is still 204, another member's certificate
+  or message is 404, `limit` and `has_more`, and the query checks in the double's order. Every body is
+  validated against the schemas of `registry.yaml`.
+- `test_signature_vector.py`: `contracts/examples/vectors/signatures.json` recomputed by the
+  registry's own body builders, canonical JSON and signer with the published seed (which the running
+  registry refuses, decision 21).
+- `test_delivery_use_cases.py`: `FetchCertificate`, `FetchLatestCheckpoint` and `DeliverOutbox` alone.
 - `test_oracle_double.py` (`RUBRIC.md` "Test against Nayan"): the contract's pledge and release
   examples, a Rule C pair and a reused key through the registry and through `RegistryDouble` with
   the same members, seed, clock and ids. Every response has the same bytes, and the ledgers,
-  checkpoints, certificates and outboxes are equal. It and `test_genesis.py` are the only files
-  that import `onepledge_contract_fakes`.
+  checkpoints, certificates and outboxes are equal. The delivery routes then answer what the
+  double's reads answer, before and after the same acknowledgements. It and `test_genesis.py` are
+  the only files that import `onepledge_contract_fakes`.
 - `test_settings.py`, `test_health.py`, `test_serve.py`, `test_migrations.py`, `test_architecture.py`:
   the settings, the health body, the process (it serves the contract's pledge example over TCP),
   the Alembic layout and the layer rules.

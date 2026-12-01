@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterator
 from contextlib import AbstractContextManager
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -15,12 +16,18 @@ import yaml
 from fastapi import FastAPI
 from jsonschema import Draft202012Validator
 from onepledge_registry.application.authenticate_member import AuthenticateMember
+from onepledge_registry.application.deliver_outbox import DeliverOutbox
+from onepledge_registry.application.fetch_certificate import FetchCertificate
+from onepledge_registry.application.fetch_latest_checkpoint import FetchLatestCheckpoint
 from onepledge_registry.application.issue_certificate import IssueCertificate
 from onepledge_registry.application.open_case import OpenCase
 from onepledge_registry.application.ports import SubmissionTransaction
 from onepledge_registry.application.release_locks import ReleaseLocks
 from onepledge_registry.application.sign_checkpoint import SignCheckpoint
 from onepledge_registry.application.submit_batch import DecisionSteps, SubmissionPolicy, SubmitBatch
+from onepledge_registry.domain.certificate import SignedCertificate
+from onepledge_registry.domain.checkpoint import SignedCheckpoint
+from onepledge_registry.domain.outbox import PendingMessage
 from onepledge_registry.infrastructure.signing import Ed25519Signer
 from onepledge_registry.infrastructure.system import RandomIds, SystemClock
 from onepledge_registry.interface.http import UseCases, create_app
@@ -40,14 +47,34 @@ class NoDatabase:
     def begin(self) -> AbstractContextManager[SubmissionTransaction]:
         raise AssertionError
 
+    def certificate(self, certificate_id: str) -> SignedCertificate | None:
+        raise AssertionError(certificate_id)
+
+    def latest_checkpoint(self) -> SignedCheckpoint | None:
+        raise AssertionError
+
+    def waiting(self, member_id: str, count: int) -> tuple[PendingMessage, ...]:
+        raise AssertionError(member_id)
+
+    def acknowledge(self, member_id: str, message_id: str, at: datetime) -> bool:
+        raise AssertionError(message_id)
+
 
 def health_app() -> FastAPI:
     signer, ids, store = Ed25519Signer(bytes(range(1, 33)), "registry-test-1"), RandomIds(), NoDatabase()
     steps = DecisionSteps(
         ReleaseLocks(ids), OpenCase(ids), IssueCertificate(signer), SignCheckpoint(signer, ids)
     )
-    submit = SubmitBatch(store, steps, SubmissionPolicy("1.1", 10), SystemClock(), ids)
-    return create_app(UseCases(AuthenticateMember(store), submit), structlog.get_logger())
+    clock = SystemClock()
+    submit = SubmitBatch(store, steps, SubmissionPolicy("1.1", 10), clock, ids)
+    use_cases = UseCases(
+        AuthenticateMember(store),
+        submit,
+        FetchCertificate(store),
+        FetchLatestCheckpoint(store),
+        DeliverOutbox(store, clock),
+    )
+    return create_app(use_cases, structlog.get_logger())
 
 
 class InProcessApi:

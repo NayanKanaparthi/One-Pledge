@@ -101,8 +101,8 @@ class MemberListChangedError(Exception):
         super().__init__(self.sentence)
 
 
-class SubmissionError(Exception):
-    """Base class of the errors a submission is answered with (`registry.yaml` `ErrorResponse` codes)."""
+class RequestError(Exception):
+    """Base class of the errors a route is answered with (`registry.yaml` `ErrorResponse` codes)."""
 
 
 @dataclass(frozen=True)
@@ -113,11 +113,11 @@ class ErrorDetail:
     issue: str
 
 
-class UnauthenticatedError(SubmissionError):
+class UnauthenticatedError(RequestError):
     """The API key is missing, repeated, unknown or switched off (401 UNAUTHENTICATED)."""
 
 
-class InvalidSubmissionError(SubmissionError):
+class InvalidSubmissionError(RequestError):
     """The request breaks a rule of `registry.yaml` (422 VALIDATION_ERROR). `details` never hold a value."""
 
     def __init__(self, details: tuple[ErrorDetail, ...]) -> None:
@@ -125,15 +125,15 @@ class InvalidSubmissionError(SubmissionError):
         self.details = details
 
 
-class IdempotencyKeyReusedError(SubmissionError):
+class IdempotencyKeyReusedError(RequestError):
     """The member's idempotency key was used with another body (409 IDEMPOTENCY_KEY_REUSED)."""
 
 
-class KeyVersionMismatchError(SubmissionError):
+class KeyVersionMismatchError(RequestError):
     """The submission's key version is not the active pair (409 KEY_VERSION_MISMATCH)."""
 
 
-class RateLimitedError(SubmissionError):
+class RateLimitedError(RequestError):
     """The member's daily item cap would be passed (429 RATE_LIMITED, with Retry-After)."""
 
     def __init__(self, retry_after_seconds: int) -> None:
@@ -141,5 +141,20 @@ class RateLimitedError(SubmissionError):
         self.retry_after_seconds = retry_after_seconds
 
 
-class ServiceUnavailableError(SubmissionError):
+class ServiceUnavailableError(RequestError):
     """The registry database did not answer; nothing was decided or stored (503 SERVICE_UNAVAILABLE)."""
+
+
+class CertificateNotFoundError(RequestError):
+    """No certificate with this id belongs to the caller (404 CERTIFICATE_NOT_FOUND).
+
+    Another member's certificate gives the same answer, so its existence is not revealed.
+    """
+
+
+class OutboxMessageNotFoundError(RequestError):
+    """No outbox message with this id belongs to the caller (404 OUTBOX_MESSAGE_NOT_FOUND)."""
+
+
+class NoCheckpointError(RequestError):
+    """No checkpoint has been signed yet (404 NO_CHECKPOINT)."""

@@ -12,10 +12,16 @@ on `seq` refuse an event that does not extend the head, and the unique index on 
 A database that refuses a statement is the exception `failure` builds, with nothing written; a
 business error raised inside the transaction rolls it back and reaches the caller unchanged. No
 statement here has a parameter that holds a key.
+
+`SqlDeliveryStore` serves the delivery routes (certificates, the latest checkpoint, the outbox and
+its acknowledgements) without the ledger's write lock: none of them appends an event.
 """
 
 from __future__ import annotations
 
+import json
+import re
+import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import datetime
@@ -28,12 +34,12 @@ from onepledge_registry.application.ports import StoredSubmission, SubmissionRec
 from onepledge_registry.domain.canonical_json import canonical_json
 from onepledge_registry.domain.cases import ConflictCase
 from onepledge_registry.domain.certificate import SignedCertificate
-from onepledge_registry.domain.checkpoint import SignedCheckpoint
+from onepledge_registry.domain.checkpoint import CheckpointBody, SignedCheckpoint
 from onepledge_registry.domain.errors import ServiceUnavailableError
 from onepledge_registry.domain.ledger import EMPTY_HEAD, ChainHead, LedgerEvent, StoredEvent
 from onepledge_registry.domain.locks import PledgeLock
 from onepledge_registry.domain.members import JoinedMember, MemberCredential
-from onepledge_registry.domain.outbox import OutboxMessage
+from onepledge_registry.domain.outbox import MessageType, OutboxMessage, PendingMessage
 from onepledge_registry.domain.replay import (
     CertificateReference,
     CheckpointReference,
@@ -166,6 +172,25 @@ _CERTIFICATES = text(
     "SELECT certificate_id::text, member_id::text, submission_id::text, body_hash, as_of_seq "
     "FROM certificates"
 )
+_CERTIFICATE = text(
+    "SELECT certificate_id::text, member_id::text, submission_id::text, as_of_seq, body, body_hash, "
+    "signature, signing_key_id FROM certificates WHERE certificate_id = :certificate_id"
+)
+_LATEST_CHECKPOINT = text(
+    "SELECT checkpoint_seq, last_event_seq, head_hash, signed_at, signature, signing_key_id "
+    "FROM checkpoints ORDER BY checkpoint_seq DESC LIMIT 1"
+)
+_WAITING = text(
+    "SELECT message_id, member_id::text, position, type, created_at, payload FROM outbox "
+    "WHERE member_id = :member_id AND acked_at IS NULL ORDER BY position LIMIT :count"
+)
+# The first acknowledgement time is kept; a repeat matches the row and changes nothing.
+_ACKNOWLEDGE = text(
+    "UPDATE outbox SET acked_at = coalesce(acked_at, :at) "
+    "WHERE message_id = :message_id AND member_id = :member_id RETURNING position"
+)
+# An id column is a UUID; an id in any other spelling names no row (the double compares strings).
+_CANONICAL_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _POSITIONS = text("SELECT case_id::text, holder_position, claimant_position FROM conflict_cases")
 _CLEAR_DERIVED = (
     text("DELETE FROM lock_field_tokens"),
@@ -516,6 +541,77 @@ class SqlCredentialDirectory:
         return member_id
 
 
+class SqlDeliveryStore:
+    """Certificates, checkpoints and the outbox of the delivery routes, as the app role, no ledger lock."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    @contextmanager
+    def _connection(self) -> Iterator[Connection]:
+        try:
+            with self._engine.begin() as connection:
+                yield connection
+        except SQLAlchemyError:
+            raise ServiceUnavailableError from None
+
+    def certificate(self, certificate_id: str) -> SignedCertificate | None:
+        """The certificate with this id, if any; its body is the canonical JSON that was signed."""
+        if not _CANONICAL_UUID.fullmatch(certificate_id):
+            return None
+        with self._connection() as connection:
+            row = connection.execute(_CERTIFICATE, {"certificate_id": certificate_id}).first()
+        if row is None:
+            return None
+        return SignedCertificate(
+            certificate_id=str(row[0]),
+            member_id=str(row[1]),
+            submission_id=str(row[2]),
+            as_of_seq=int(row[3]),
+            body=json.loads(row[4]),
+            body_hash=str(row[5]),
+            signature=str(row[6]),
+            signing_key_id=str(row[7]),
+        )
+
+    def latest_checkpoint(self) -> SignedCheckpoint | None:
+        """The checkpoint with the highest `checkpoint_seq`, if any."""
+        with self._connection() as connection:
+            row = connection.execute(_LATEST_CHECKPOINT).first()
+        if row is None:
+            return None
+        body = CheckpointBody(int(row[0]), int(row[1]), str(row[2]), row[3])
+        return SignedCheckpoint(body, str(row[4]), str(row[5]))
+
+    def waiting(self, member_id: str, count: int) -> tuple[PendingMessage, ...]:
+        """At most `count` unacknowledged messages of the member, by position ascending."""
+        with self._connection() as connection:
+            rows = list(connection.execute(_WAITING, {"member_id": member_id, "count": count}))
+        return tuple(
+            PendingMessage(
+                OutboxMessage(
+                    message_id=uuid.UUID(str(row[0])),
+                    member_id=str(row[1]),
+                    type=MessageType(row[3]),
+                    created_at=row[4],
+                    payload=json.loads(row[5]),
+                ),
+                int(row[2]),
+            )
+            for row in rows
+        )
+
+    def acknowledge(self, member_id: str, message_id: str, at: datetime) -> bool:
+        """Mark the member's message acknowledged unless it already is; False when it is not the member's."""
+        if not _CANONICAL_UUID.fullmatch(message_id):
+            return False
+        with self._connection() as connection:
+            found = connection.execute(
+                _ACKNOWLEDGE, {"at": at, "message_id": message_id, "member_id": member_id}
+            ).first()
+        return found is not None
+
+
 class SqlUnitOfWork:
     """Transactions on the registry database through one engine."""
 
@@ -549,6 +645,10 @@ class SqlUnitOfWork:
     def credentials(self) -> SqlCredentialDirectory:
         """The credential lookup on the same engine."""
         return SqlCredentialDirectory(self._engine)
+
+    def delivery(self) -> SqlDeliveryStore:
+        """The delivery routes' records on the same engine."""
+        return SqlDeliveryStore(self._engine)
 
     @contextmanager
     def begin(self) -> Iterator[SqlRegistryTransaction]:

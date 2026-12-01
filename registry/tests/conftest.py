@@ -28,6 +28,9 @@ import pytest
 import structlog
 from fastapi import FastAPI
 from onepledge_registry.application.authenticate_member import AuthenticateMember
+from onepledge_registry.application.deliver_outbox import DeliverOutbox
+from onepledge_registry.application.fetch_certificate import FetchCertificate
+from onepledge_registry.application.fetch_latest_checkpoint import FetchLatestCheckpoint
 from onepledge_registry.application.issue_certificate import IssueCertificate
 from onepledge_registry.application.open_case import OpenCase
 from onepledge_registry.application.record_genesis import RecordGenesis
@@ -413,7 +416,15 @@ def build_registry(database: ScratchDatabase, cap: int, clock: FixedClock, ids: 
         ReleaseLocks(ids), OpenCase(ids), IssueCertificate(signer), SignCheckpoint(signer, ids)
     )
     submit = SubmitBatch(serving, steps, SubmissionPolicy("1.1", cap), clock, ids)
-    app = create_app(UseCases(AuthenticateMember(serving.credentials()), submit), structlog.get_logger())
+    delivery = serving.delivery()
+    use_cases = UseCases(
+        AuthenticateMember(serving.credentials()),
+        submit,
+        FetchCertificate(delivery),
+        FetchLatestCheckpoint(delivery),
+        DeliverOutbox(delivery, clock),
+    )
+    app = create_app(use_cases, structlog.get_logger())
     return Registry(database, clock, ids, serving, InProcessApi(app), submit)
 
 

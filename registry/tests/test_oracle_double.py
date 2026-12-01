@@ -5,6 +5,8 @@ seed, the same fixed clock and the same counting ids, then the same submissions:
 pledge example as member A and as member B, A's replay, the release example by A and by B, B's
 second pledge, a Rule C pair, and a reused key. Every response must have the same bytes, and at
 the end the ledgers (headers and payloads), checkpoints, certificates and outboxes must be equal.
+The WP6 delivery routes must then answer what the double's reads answer: each member's outbox, each
+certificate for its member, the latest checkpoint, and the same pages after the same acknowledgements.
 This and `test_genesis.py` are the only files that import `onepledge_contract_fakes`.
 """
 
@@ -23,7 +25,9 @@ from onepledge_registry.domain.canonical_json import canonical_sha256
 from onepledge_registry.domain.errors import IdempotencyKeyReusedError
 from onepledge_registry.interface.wire import parse_submission
 
+from onepledge_contract_fakes.errors import CertificateNotFoundError as DoubleCertificateNotFound
 from onepledge_contract_fakes.errors import IdempotencyKeyReusedError as DoubleKeyReused
+from onepledge_contract_fakes.errors import OutboxMessageNotFoundError as DoubleMessageNotFound
 from onepledge_contract_fakes.registry.config import RegistryConfig
 from onepledge_contract_fakes.registry.double import RegistryDouble
 from onepledge_contract_fakes.registry.wire import SubmissionRequestModel as DoubleRequest
@@ -199,3 +203,41 @@ def our_checkpoints(registry: Registry) -> list[dict[str, Any]]:
 def wire(moment: datetime) -> str:
     """A stored time in the wire form, in UTC whatever the test connection's time zone."""
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def read(pair: Pair, member: int, method: str, url: str) -> tuple[int, Any]:
+    """One delivery route as member `member`: the status and the parsed body (None for 204)."""
+    headers = [("X-API-Key", pair.registry.database.api_keys[member])]
+    response = pair.registry.api.request(method, url, headers=headers)
+    return response.status_code, (response.json() if response.content else None)
+
+
+def test_the_delivery_routes_answer_what_the_doubles_reads_answer(pair: Pair) -> None:
+    first_ref = PLEDGE["items"][0]["item_ref"]
+    a_first, _ = pair.submit(0, PLEDGE, secrets.token_hex(32))
+    b_first, _ = pair.submit(1, PLEDGE, secrets.token_hex(32))
+    pair.submit(1, {**PLEDGE, "items": [loan("VIN-D1", first_ref)]}, secrets.token_hex(32))
+    pair.submit(0, RELEASE, secrets.token_hex(32))
+    ids = pair.registry.member_ids
+    for member, member_id in enumerate(ids):
+        assert read(pair, member, "GET", "/v1/outbox?limit=200") == (200, pair.double.outbox(member_id, 200))
+        assert read(pair, member, "GET", "/v1/outbox?limit=3") == (200, pair.double.outbox(member_id, 3))
+    for member, result in ((0, a_first), (1, b_first)):
+        certificate_id = json.loads(result)["certificate_id"]
+        url = f"/v1/certificates/{certificate_id}"
+        assert read(pair, member, "GET", url) == (200, pair.double.certificate(ids[member], certificate_id))
+        assert read(pair, 1 - member, "GET", url)[0] == 404
+        with pytest.raises(DoubleCertificateNotFound):
+            pair.double.certificate(ids[1 - member], certificate_id)
+    assert read(pair, 0, "GET", "/v1/checkpoints/latest") == (200, pair.double.latest_checkpoint())
+    oldest = pair.double.outbox(ids[0], 1)["messages"]
+    assert isinstance(oldest, list) and isinstance(oldest[0], dict)
+    message_id = str(oldest[0]["message_id"])
+    for _ in range(2):
+        assert read(pair, 0, "POST", f"/v1/outbox/{message_id}/ack") == (204, None)
+        pair.double.ack(ids[0], message_id)
+    assert read(pair, 1, "POST", f"/v1/outbox/{message_id}/ack")[0] == 404
+    with pytest.raises(DoubleMessageNotFound):
+        pair.double.ack(ids[1], message_id)
+    for member, member_id in enumerate(ids):
+        assert read(pair, member, "GET", "/v1/outbox?limit=200") == (200, pair.double.outbox(member_id, 200))

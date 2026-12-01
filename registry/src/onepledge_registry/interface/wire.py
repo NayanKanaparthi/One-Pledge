@@ -1,4 +1,4 @@
-"""The wire rules of `SubmissionRequest` and the error envelope (`contracts/registry.yaml`).
+"""Wire rules of `SubmissionRequest`, of query strings and of the error envelope (`registry.yaml`).
 
 A problem is a field name and an issue code. No message, detail or log line ever repeats a
 submitted value. The request model, the issue codes and the order of the checks are the layer 1
@@ -10,6 +10,11 @@ double's (decision 11; `contracts/fakes/.../registry/wire.py`, `web/requests.py`
 2. An unknown query parameter (`query` UNKNOWN_PARAMETER) or unknown body field (`body`
    UNKNOWN_FIELD) is reported first and alone.
 3. Then every field problem together, with the `Idempotency-Key` problem last.
+
+A route without a body reads its query string the same way (the double's `validation.py`): an
+undeclared parameter is `query` UNKNOWN_PARAMETER, alone; then a repeated parameter is DUPLICATE,
+and an integer that is not `^-?[0-9]{1,18}$` is INVALID_INTEGER or, outside its bounds,
+OUT_OF_RANGE.
 """
 
 from __future__ import annotations
@@ -43,6 +48,11 @@ CANONICAL_UUID_PATTERN = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 _IDEMPOTENCY_KEY = re.compile(r"[0-9a-f]{64}")
 _CANONICAL_UUID = re.compile(CANONICAL_UUID_PATTERN)
 _NUMBER_CHARACTERS = frozenset("0123456789+-.eE")
+OUTBOX_LIMIT = "limit"
+OUTBOX_LIMIT_DEFAULT = 100
+OUTBOX_LIMIT_MAX = 200
+MAX_DIGITS = 18
+_DIGITS = "0123456789"
 
 # The fixed sentence of each code (the double's `MESSAGES`). None is built from request data.
 MESSAGES: Mapping[str, str] = MappingProxyType(
@@ -53,6 +63,9 @@ MESSAGES: Mapping[str, str] = MappingProxyType(
         "METHOD_NOT_ALLOWED": "This method is not allowed on this resource.",
         "IDEMPOTENCY_KEY_REUSED": "This idempotency key was already used with a different request body.",
         "KEY_VERSION_MISMATCH": "The key version of this submission is not the current key version.",
+        "CERTIFICATE_NOT_FOUND": "No certificate with this id exists for the caller.",
+        "OUTBOX_MESSAGE_NOT_FOUND": "No outbox message with this id exists for the caller.",
+        "NO_CHECKPOINT": "No checkpoint has been signed yet.",
         "PAYLOAD_TOO_LARGE": "The request body is too large.",
         "RATE_LIMITED": "The daily limit for this caller is used up. Retry after the time in Retry-After.",
         "SERVICE_UNAVAILABLE": "The service is temporarily unavailable. Try again.",
@@ -321,3 +334,56 @@ def parse_submission(body: bytes, has_query: bool, idempotency_keys: Sequence[st
     if details or model is None:
         raise validation_error(*details)
     return SubmissionCall(idempotency_keys[0], model.to_submission())
+
+
+def parse_integer_text(text: str, minimum: int, maximum: int) -> int | str:
+    """A query value's integer, or its issue: INVALID_INTEGER unless `^-?[0-9]{1,18}$`, else OUT_OF_RANGE.
+
+    The value is built digit by digit from `0` to `9`, so no other digit character can count.
+    """
+    negative = text.startswith("-")
+    digits = text[1:] if negative else text
+    if not 1 <= len(digits) <= MAX_DIGITS or any(char not in _DIGITS for char in digits):
+        return "INVALID_INTEGER"
+    number = 0
+    for char in digits:
+        number = number * 10 + _DIGITS.index(char)
+    number = -number if negative else number
+    if not minimum <= number <= maximum:
+        return "OUT_OF_RANGE"
+    return number
+
+
+def refuse_query(items: Sequence[tuple[str, str]]) -> None:
+    """A route that declares no parameter: any parameter is `query` UNKNOWN_PARAMETER."""
+    if items:
+        raise validation_error(ErrorDetail("query", "UNKNOWN_PARAMETER"))
+
+
+def outbox_limit(items: Sequence[tuple[str, str]]) -> int:
+    """`limit` of `GET /v1/outbox`: 1 to 200, default 100, checked in the double's order."""
+    values: dict[str, str] = {}
+    details: list[ErrorDetail] = []
+    unknown = False
+    for name, value in items:
+        if name != OUTBOX_LIMIT:
+            unknown = True
+        elif name in values:
+            duplicate = ErrorDetail(name, "DUPLICATE")
+            if duplicate not in details:
+                details.append(duplicate)
+        else:
+            values[name] = value
+    if unknown:
+        raise validation_error(ErrorDetail("query", "UNKNOWN_PARAMETER"))
+    limit = OUTBOX_LIMIT_DEFAULT
+    text = values.get(OUTBOX_LIMIT)
+    if text is not None:
+        parsed = parse_integer_text(text, 1, OUTBOX_LIMIT_MAX)
+        if isinstance(parsed, str):
+            details.append(ErrorDetail(OUTBOX_LIMIT, parsed))
+        else:
+            limit = parsed
+    if details:
+        raise validation_error(*details)
+    return limit

@@ -100,6 +100,15 @@ class SignedCertificate:
             key_id,
         )
 
+    def to_json(self) -> dict[str, JsonValue]:
+        """The `SignedCertificate` wire shape."""
+        return {
+            "body": dict(self.body),
+            "body_hash": self.body_hash,
+            "signature": self.signature,
+            "signing_key_id": self.signing_key_id,
+        }
+
     def issued_payload(self) -> dict[str, JsonValue]:
         """The payload of its `CERTIFICATE_ISSUED` event (the double's)."""
         return {
