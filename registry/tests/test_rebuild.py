@@ -43,7 +43,8 @@ M1, M2 = str(uuid.UUID(int=11, version=4)), str(uuid.UUID(int=12, version=4))
 def recorded(memory: MemoryUnitOfWork, clock: FixedClock, ids: CountingIds) -> tuple[MemberCredential, ...]:
     """Genesis of two members in `memory`."""
     two = tuple(MemberCredential(m, hashlib.sha256(m.encode()).hexdigest()) for m in (M1, M2))
-    RecordGenesis(memory, SignCheckpoint(Ed25519Signer(secrets.token_bytes(32), "k-1"), ids), clock).run(two)
+    sign = SignCheckpoint(Ed25519Signer(secrets.token_bytes(32), "k-1"), ids)
+    RecordGenesis(memory, sign, clock).run(two, "e" * 64)
     return two
 
 

@@ -7,10 +7,14 @@
 
 `recorded_at` is a whole second in UTC, written `YYYY-MM-DDTHH:MM:SSZ` inside the hash, the form
 the double uses, so a stored timestamp always gives back the exact string that was hashed.
+
+`LedgerEventPage` is the answer of `GET /v1/ledger/events`: the headers of the events (the double's
+`LedgerEvent.header`), or with `full` also their payloads (codes, hashes and registry ids only).
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -221,3 +225,33 @@ def verify_chain(events: Iterable[StoredEvent]) -> tuple[VerifiedEvent, ...]:
         )
         head = ChainHead(event.seq, event.event_hash)
     return tuple(verified)
+
+
+def event_header(event: StoredEvent) -> dict[str, JsonValue]:
+    """The `LedgerEvent` wire shape without the payload, as stored."""
+    return {
+        "seq": event.seq,
+        "event_type": event.event_type,
+        "payload_hash": event.payload_hash,
+        "prev_hash": event.prev_hash,
+        "event_hash": event.event_hash,
+        "recorded_at": wire_time(event.recorded_at),
+        "schema_version": event.schema_version,
+    }
+
+
+@dataclass(frozen=True)
+class LedgerEventPage:
+    """`LedgerEventPage`: events after a seq, ascending, and the ledger's head seq at the time of the read."""
+
+    events: tuple[StoredEvent, ...]
+    head_seq: int
+    full: bool
+
+    def to_json(self) -> dict[str, JsonValue]:
+        """The headers, or with `full` the headers and the stored payloads."""
+        events: list[JsonValue] = []
+        for event in self.events:
+            header = event_header(event)
+            events.append({**header, "payload": json.loads(event.payload_text)} if self.full else header)
+        return {"events": events, "head_seq": self.head_seq}

@@ -70,3 +70,10 @@ class Role(StrEnum):
 
     HOLDER = "HOLDER"
     CLAIMANT = "CLAIMANT"
+
+
+class Position(StrEnum):
+    """`CasePositionRequest.position`: a party's position on a case."""
+
+    DATA_ERROR = "DATA_ERROR"
+    CONFIRMED_DOUBLE_PLEDGE = "CONFIRMED_DOUBLE_PLEDGE"

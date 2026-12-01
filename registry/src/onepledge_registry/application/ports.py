@@ -6,7 +6,9 @@ submissions are decided one after the other. An exception inside it rolls everyt
 use case names the narrowest transaction it needs.
 
 The reads and the acknowledgement of the delivery routes (`SignedRecords`, `OutboxRecords`) append
-nothing to the ledger, so they do not take its write lock.
+nothing to the ledger, so they do not take its write lock. Neither do the WP7 reads
+(`SubmissionRecords`, `CaseRecords`, `LedgerRecords`) nor the access log (`AccessRecords`). A
+position on a case may append `CASE_RESOLVED`, so it runs in a `CaseTransaction` that holds it.
 """
 
 from __future__ import annotations
@@ -18,13 +20,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from onepledge_registry.domain.access import AccessEntry
 from onepledge_registry.domain.canonical_json import JsonValue
-from onepledge_registry.domain.cases import ConflictCase
+from onepledge_registry.domain.cases import ConflictCase, RecordedCase
 from onepledge_registry.domain.certificate import SignedCertificate
 from onepledge_registry.domain.checkpoint import SignedCheckpoint
 from onepledge_registry.domain.ledger import ChainHead, LedgerEvent, StoredEvent
 from onepledge_registry.domain.locks import PledgeLock
-from onepledge_registry.domain.members import JoinedMember, MemberCredential
+from onepledge_registry.domain.members import ActiveCredential, JoinedMember, MemberCredential
 from onepledge_registry.domain.outbox import OutboxMessage, PendingMessage
 from onepledge_registry.domain.replay import (
     CertificateReference,
@@ -32,7 +35,7 @@ from onepledge_registry.domain.replay import (
     MatchCandidate,
     ReplayedLedger,
 )
-from onepledge_registry.domain.tokens import CaseStatus
+from onepledge_registry.domain.tokens import CaseStatus, Position, Role
 
 
 class Clock(Protocol):
@@ -67,8 +70,8 @@ class CheckpointSigner(Protocol):
 class CredentialDirectory(Protocol):
     """`api_credentials`, looked up by the SHA-256 of a presented key."""
 
-    def member_for(self, key_sha256: str) -> str | None:
-        """The member id of an active credential, or None."""
+    def credential_for(self, key_sha256: str) -> ActiveCredential | None:
+        """The active credential with this key hash, a member's or the auditor's, or None."""
         ...
 
 
@@ -93,6 +96,62 @@ class OutboxRecords(Protocol):
 
     def acknowledge(self, member_id: str, message_id: str, at: datetime) -> bool:
         """Acknowledge the member's message at `at` unless already done; False when it is not the member's."""
+        ...
+
+
+@dataclass(frozen=True)
+class StoredResult:
+    """A decided submission's member and the `SubmissionResult` bytes its first response carried."""
+
+    member_id: str
+    response: bytes
+
+
+class SubmissionRecords(Protocol):
+    """The stored results of decided submissions."""
+
+    def stored_result(self, submission_id: str) -> StoredResult | None:
+        """The submission with this id, if any."""
+        ...
+
+
+@dataclass(frozen=True)
+class CaseList:
+    """One page of a member's cases and how many cases match in all."""
+
+    cases: tuple[RecordedCase, ...]
+    total: int
+
+
+class CaseRecords(Protocol):
+    """The cases a member is a party to, with the positions recorded on them."""
+
+    def cases_of(self, member_id: str, status: CaseStatus | None, limit: int, offset: int) -> CaseList:
+        """The member's cases with this status (any when None), by `opened_seq`, from `offset`."""
+        ...
+
+
+@dataclass(frozen=True)
+class LedgerSlice:
+    """Events after a seq, ascending, and the head seq, read at one moment."""
+
+    events: tuple[StoredEvent, ...]
+    head_seq: int
+
+
+class LedgerRecords(Protocol):
+    """The stored ledger, read without its write lock."""
+
+    def events_after(self, after_seq: int, limit: int) -> LedgerSlice:
+        """At most `limit` events with seq greater than `after_seq`, and the head seq, in one snapshot."""
+        ...
+
+
+class AccessRecords(Protocol):
+    """`access_log`."""
+
+    def add(self, entry: AccessEntry) -> None:
+        """Insert one row."""
         ...
 
 
@@ -135,8 +194,8 @@ class GenesisTransaction(LedgerTransaction, Protocol):
         """Insert one `members` row."""
         ...
 
-    def set_credentials(self, members: Sequence[MemberCredential]) -> int:
-        """Make the active `api_credentials` equal to these key hashes; return how many are active."""
+    def set_credentials(self, members: Sequence[MemberCredential], auditor_key_sha256: str) -> int:
+        """Make the active `api_credentials` the members' key hashes and the auditor's; count the members'."""
         ...
 
 
@@ -241,6 +300,22 @@ class SubmissionTransaction(LedgerTransaction, Protocol):
 
     def add_certificate(self, certificate: SignedCertificate) -> None:
         """Insert one `certificates` row."""
+        ...
+
+
+class CaseTransaction(LedgerTransaction, Protocol):
+    """What recording a position on a case needs."""
+
+    def case_for_party(self, case_id: str, member_id: str) -> RecordedCase | None:
+        """The case with this id when the member is a party to it, with both recorded positions."""
+        ...
+
+    def record_position(self, case_id: str, role: Role, position: Position) -> None:
+        """Store the position of one party."""
+        ...
+
+    def resolve_case(self, case_id: str, status: CaseStatus, resolved_seq: int) -> None:
+        """Close one case at this seq."""
         ...
 
 

@@ -28,13 +28,19 @@ import pytest
 import structlog
 from fastapi import FastAPI
 from onepledge_registry.application.authenticate_member import AuthenticateMember
+from onepledge_registry.application.authenticate_reader import AuthenticateReader
 from onepledge_registry.application.deliver_outbox import DeliverOutbox
 from onepledge_registry.application.fetch_certificate import FetchCertificate
 from onepledge_registry.application.fetch_latest_checkpoint import FetchLatestCheckpoint
+from onepledge_registry.application.fetch_submission import FetchSubmission
 from onepledge_registry.application.issue_certificate import IssueCertificate
+from onepledge_registry.application.list_cases import ListCases
 from onepledge_registry.application.open_case import OpenCase
+from onepledge_registry.application.read_ledger import ReadLedger
+from onepledge_registry.application.record_access import RecordAccess
 from onepledge_registry.application.record_genesis import RecordGenesis
 from onepledge_registry.application.release_locks import ReleaseLocks
+from onepledge_registry.application.resolve_case import ResolveCase
 from onepledge_registry.application.sign_checkpoint import SignCheckpoint
 from onepledge_registry.application.submit_batch import DecisionSteps, SubmissionPolicy, SubmitBatch
 from onepledge_registry.domain.checkpoint import SignedCheckpoint
@@ -45,8 +51,10 @@ from onepledge_registry.domain.replay import CertificateReference, CheckpointRef
 from onepledge_registry.infrastructure.db.engines import DatabaseTarget
 from onepledge_registry.infrastructure.db.migrations import MigrationRunner
 from onepledge_registry.infrastructure.db.provisioning import DatabaseProvisioner
+from onepledge_registry.infrastructure.db.reads import SqlAccessLog, SqlReadStore
 from onepledge_registry.infrastructure.db.store import SqlUnitOfWork
 from onepledge_registry.infrastructure.signing import Ed25519Signer
+from onepledge_registry.infrastructure.system import RandomIds
 from onepledge_registry.interface.http import UseCases, create_app
 from sqlalchemy.engine import make_url
 
@@ -54,6 +62,8 @@ from onepledge_testtools.scratch_databases import admin_url, deferred_signals, n
 
 START = datetime(2026, 11, 16, 12, 0, 0, 250_000, tzinfo=UTC)
 KEY_ID = "registry-test-1"
+# The auditor's key hash of the memory store's tests; a scratch database makes its own key.
+AUDITOR_SHA256 = "e" * 64
 
 
 @pytest.fixture(autouse=True)
@@ -124,7 +134,7 @@ class MemoryState:
     members: list[JoinedMember] = field(default_factory=list)
     checkpoints: list[SignedCheckpoint] = field(default_factory=list)
     outbox: list[QueuedMessage] = field(default_factory=list)
-    credentials: dict[str, tuple[str, bool]] = field(default_factory=dict)
+    credentials: dict[str, tuple[str | None, bool]] = field(default_factory=dict)
 
 
 class MemoryTransaction:
@@ -196,14 +206,15 @@ class MemoryTransaction:
         self.state.outbox.append(QueuedMessage(message, position))
         return position
 
-    def set_credentials(self, members: Sequence[MemberCredential]) -> int:
-        """Switch off unlisted hashes, activate listed ones."""
-        listed = {m.api_key_sha256 for m in members}
+    def set_credentials(self, members: Sequence[MemberCredential], auditor_key_sha256: str) -> int:
+        """Switch off unlisted hashes, activate listed ones; the auditor's row has no member."""
+        listed = {m.api_key_sha256 for m in members} | {auditor_key_sha256}
         for key_hash, (member_id, _active) in list(self.state.credentials.items()):
             if key_hash not in listed:
                 self.state.credentials[key_hash] = (member_id, False)
         for member in members:
             self.state.credentials[member.api_key_sha256] = (member.member_id, True)
+        self.state.credentials[auditor_key_sha256] = (None, True)
         return len(members)
 
 
@@ -234,6 +245,12 @@ class ScratchDatabase:
     members: tuple[MemberCredential, ...]
     seed: bytes
     api_keys: tuple[str, ...] = ()
+    auditor_key: str = ""
+
+    @property
+    def auditor_key_sha256(self) -> str:
+        """The hash `db migrate` stores for the auditor's key."""
+        return sha256_hex(self.auditor_key)
 
     def environment(self, **extra: str) -> dict[str, str]:
         """The variables the command line reads for this database, on top of PATH."""
@@ -245,6 +262,7 @@ class ScratchDatabase:
             "MIGRATION_DATABASE_URL": self.owner_url,
             "DATABASE_URL": self.app_url,
             "REGISTRY_MEMBERS": json.dumps(members),
+            "REGISTRY_AUDITOR_KEY_SHA256": self.auditor_key_sha256,
             "REGISTRY_SIGNING_SEED_B64": base64.b64encode(self.seed).decode("ascii"),
             "REGISTRY_SIGNING_KEY_ID": KEY_ID,
             **extra,
@@ -290,6 +308,7 @@ def new_database(members: int = 2) -> ScratchDatabase:
         credentials,
         new_seed(),
         keys,
+        "opa_" + secrets.token_urlsafe(32),
     )
 
 
@@ -408,7 +427,9 @@ def build_registry(database: ScratchDatabase, cap: int, clock: FixedClock, ids: 
     signer = Ed25519Signer(database.seed, KEY_ID)
     owner = SqlUnitOfWork.for_command(database.owner_url, "The genesis failed.")
     try:
-        RecordGenesis(owner, SignCheckpoint(signer, ids), clock).run(database.members)
+        RecordGenesis(owner, SignCheckpoint(signer, ids), clock).run(
+            database.members, database.auditor_key_sha256
+        )
     finally:
         owner.dispose()
     serving = SqlUnitOfWork.for_serving(database.app_url)
@@ -416,13 +437,20 @@ def build_registry(database: ScratchDatabase, cap: int, clock: FixedClock, ids: 
         ReleaseLocks(ids), OpenCase(ids), IssueCertificate(signer), SignCheckpoint(signer, ids)
     )
     submit = SubmitBatch(serving, steps, SubmissionPolicy("1.1", cap), clock, ids)
-    delivery = serving.delivery()
+    delivery, credentials, reads = serving.delivery(), serving.credentials(), SqlReadStore(serving.engine)
     use_cases = UseCases(
-        AuthenticateMember(serving.credentials()),
-        submit,
-        FetchCertificate(delivery),
-        FetchLatestCheckpoint(delivery),
-        DeliverOutbox(delivery, clock),
+        authenticate=AuthenticateMember(credentials),
+        authenticate_reader=AuthenticateReader(credentials),
+        submit=submit,
+        fetch_certificate=FetchCertificate(delivery),
+        fetch_latest_checkpoint=FetchLatestCheckpoint(delivery),
+        deliver_outbox=DeliverOutbox(delivery, clock),
+        fetch_submission=FetchSubmission(reads),
+        list_cases=ListCases(reads),
+        resolve_case=ResolveCase(serving, clock, ids),
+        read_ledger=ReadLedger(reads),
+        # Access rows draw random ids, so the counting ids stay those the double draws (test_oracle_double).
+        record_access=RecordAccess(SqlAccessLog(serving.engine), RandomIds(), clock),
     )
     app = create_app(use_cases, structlog.get_logger())
     return Registry(database, clock, ids, serving, InProcessApi(app), submit)

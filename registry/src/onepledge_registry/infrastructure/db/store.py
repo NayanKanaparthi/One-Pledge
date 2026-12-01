@@ -14,7 +14,9 @@ business error raised inside the transaction rolls it back and reaches the calle
 statement here has a parameter that holds a key.
 
 `SqlDeliveryStore` serves the delivery routes (certificates, the latest checkpoint, the outbox and
-its acknowledgements) without the ledger's write lock: none of them appends an event.
+its acknowledgements) without the ledger's write lock: none of them appends an event. The other
+reads and the access log are in `reads`. A position on a case is recorded here, in a unit of work,
+because it may append `CASE_RESOLVED`.
 """
 
 from __future__ import annotations
@@ -32,13 +34,13 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from onepledge_registry.application.ports import StoredSubmission, SubmissionRecord
 from onepledge_registry.domain.canonical_json import canonical_json
-from onepledge_registry.domain.cases import ConflictCase
+from onepledge_registry.domain.cases import ConflictCase, RecordedCase
 from onepledge_registry.domain.certificate import SignedCertificate
 from onepledge_registry.domain.checkpoint import CheckpointBody, SignedCheckpoint
 from onepledge_registry.domain.errors import ServiceUnavailableError
 from onepledge_registry.domain.ledger import EMPTY_HEAD, ChainHead, LedgerEvent, StoredEvent
 from onepledge_registry.domain.locks import PledgeLock
-from onepledge_registry.domain.members import JoinedMember, MemberCredential
+from onepledge_registry.domain.members import ActiveCredential, JoinedMember, MemberCredential, Principal
 from onepledge_registry.domain.outbox import MessageType, OutboxMessage, PendingMessage
 from onepledge_registry.domain.replay import (
     CertificateReference,
@@ -46,7 +48,7 @@ from onepledge_registry.domain.replay import (
     MatchCandidate,
     ReplayedLedger,
 )
-from onepledge_registry.domain.tokens import FIELD_KINDS, CaseStatus, MatchBasis, MatchKind
+from onepledge_registry.domain.tokens import FIELD_KINDS, CaseStatus, MatchBasis, MatchKind, Position, Role
 from onepledge_registry.infrastructure.db.engines import OperatorError, make_engine
 
 # One fixed key for the ledger's write lock: the bytes of "OPLEDGER" read as a signed 64 bit integer.
@@ -84,12 +86,17 @@ _ENQUEUE = text(
     "FROM outbox WHERE member_id = :member_id RETURNING position"
 )
 _SWITCH_OFF = text("UPDATE api_credentials SET active = false WHERE active AND key_sha256 <> ALL(:hashes)")
+# A member's row has its member id; the auditor's row has none (SPEC_DECISIONS 27).
 _UPSERT_CREDENTIAL = text(
-    "INSERT INTO api_credentials (credential_id, member_id, key_sha256, active) "
-    "VALUES (gen_random_uuid(), :member_id, :key_sha256, true) "
-    "ON CONFLICT (key_sha256) DO UPDATE SET member_id = EXCLUDED.member_id, active = true"
+    "INSERT INTO api_credentials (credential_id, member_id, key_sha256, active, principal) "
+    "VALUES (gen_random_uuid(), :member_id, :key_sha256, true, :principal) "
+    "ON CONFLICT (key_sha256) DO UPDATE SET member_id = EXCLUDED.member_id, "
+    "principal = EXCLUDED.principal, active = true"
 )
-_MEMBER_OF_KEY = text("SELECT member_id::text FROM api_credentials WHERE key_sha256 = :key_sha256 AND active")
+_CREDENTIAL_OF_KEY = text(
+    "SELECT credential_id::text, principal, member_id::text FROM api_credentials "
+    "WHERE key_sha256 = :key_sha256 AND active"
+)
 _STORED_SUBMISSION = text(
     "SELECT body_sha256, response FROM submissions WHERE member_id = :member_id AND idempotency_key = :key"
 )
@@ -143,6 +150,21 @@ _OPEN_CASES_ON = text(
     "FROM conflict_cases c JOIN pledge_locks l ON l.lock_id = c.lock_id "
     "WHERE c.status = 'OPEN' AND c.lock_id = :lock_id ORDER BY c.opened_seq"
 )
+# A case with the holder's asset token and both positions, as `case_from_row` reads it.
+CASE_COLUMNS = (
+    "SELECT c.case_id::text, c.lock_id::text, c.holder_member_id::text, l.asset_token, "
+    "c.claimant_member_id::text, c.claimant_asset_token, c.match_kind, c.match_basis, c.kinds_matched, "
+    "c.opened_seq, c.status, c.resolved_seq, c.holder_position, c.claimant_position "
+    "FROM conflict_cases c JOIN pledge_locks l ON l.lock_id = c.lock_id "
+)
+_CASE_FOR_PARTY = text(
+    CASE_COLUMNS
+    + "WHERE c.case_id = :case_id AND (c.holder_member_id = :member_id OR c.claimant_member_id = :member_id)"
+)
+_RECORD_POSITION = {
+    Role.HOLDER: text("UPDATE conflict_cases SET holder_position = :position WHERE case_id = :case_id"),
+    Role.CLAIMANT: text("UPDATE conflict_cases SET claimant_position = :position WHERE case_id = :case_id"),
+}
 _IS_EXEMPT = text(
     "SELECT 1 FROM conflict_cases WHERE claimant_asset_token = :asset AND lock_id = :lock_id "
     "AND status = 'CLEARED_DATA_ERROR' LIMIT 1"
@@ -191,6 +213,13 @@ _ACKNOWLEDGE = text(
 )
 # An id column is a UUID; an id in any other spelling names no row (the double compares strings).
 _CANONICAL_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def is_canonical_id(text: str) -> bool:
+    """Whether a path id is a UUID in its one canonical spelling, the only spelling that names a row."""
+    return _CANONICAL_UUID.fullmatch(text) is not None
+
+
 _POSITIONS = text("SELECT case_id::text, holder_position, claimant_position FROM conflict_cases")
 _CLEAR_DERIVED = (
     text("DELETE FROM lock_field_tokens"),
@@ -216,6 +245,15 @@ def _case(row: Sequence[Any]) -> ConflictCase:
         status=CaseStatus(row[10]),
         resolved_seq=None if row[11] is None else int(row[11]),
     )
+
+
+def case_from_row(row: Sequence[Any]) -> RecordedCase:
+    """A `CASE_COLUMNS` row: the case and the position each party recorded."""
+
+    def position(value: object) -> Position | None:
+        return None if value is None else Position(str(value))
+
+    return RecordedCase(_case(row), position(row[12]), position(row[13]))
 
 
 class SqlRegistryTransaction:
@@ -317,13 +355,27 @@ class SqlRegistryTransaction:
         ).scalar_one()
         return int(position)
 
-    def set_credentials(self, members: Sequence[MemberCredential]) -> int:
-        """Make the active `api_credentials` equal to these key hashes; return how many are active."""
-        self._connection.execute(_SWITCH_OFF, {"hashes": [member.api_key_sha256 for member in members]})
+    def set_credentials(self, members: Sequence[MemberCredential], auditor_key_sha256: str) -> int:
+        """Make the active `api_credentials` the members' key hashes and the auditor's; return the members'.
+
+        Every other hash is switched off first, so a replaced auditor key is off before the new one
+        is on (one active auditor key, migration 0005).
+        """
+        hashes = [member.api_key_sha256 for member in members] + [auditor_key_sha256]
+        self._connection.execute(_SWITCH_OFF, {"hashes": hashes})
         for member in members:
             self._connection.execute(
-                _UPSERT_CREDENTIAL, {"member_id": member.member_id, "key_sha256": member.api_key_sha256}
+                _UPSERT_CREDENTIAL,
+                {
+                    "member_id": member.member_id,
+                    "key_sha256": member.api_key_sha256,
+                    "principal": Principal.MEMBER.value,
+                },
             )
+        self._connection.execute(
+            _UPSERT_CREDENTIAL,
+            {"member_id": None, "key_sha256": auditor_key_sha256, "principal": Principal.AUDITOR.value},
+        )
         return len(members)
 
     # Submissions, locks, cases and certificates (WP5).
@@ -475,6 +527,19 @@ class SqlRegistryTransaction:
             _RESOLVE_CASE, {"case_id": case_id, "status": status.value, "resolved_seq": resolved_seq}
         )
 
+    # Positions on a case (WP7, SPEC_DECISIONS 22).
+
+    def case_for_party(self, case_id: str, member_id: str) -> RecordedCase | None:
+        """The case with this id when the member is a party to it; None for any other id or member."""
+        if not is_canonical_id(case_id):
+            return None
+        row = self._connection.execute(_CASE_FOR_PARTY, {"case_id": case_id, "member_id": member_id}).first()
+        return None if row is None else case_from_row(row)
+
+    def record_position(self, case_id: str, role: Role, position: Position) -> None:
+        """Store the position of one party."""
+        self._connection.execute(_RECORD_POSITION[role], {"case_id": case_id, "position": position.value})
+
     def add_certificate(self, certificate: SignedCertificate) -> None:
         """Insert one `certificates` row; the body is stored as its canonical JSON."""
         self._connection.execute(
@@ -529,16 +594,17 @@ class SqlCredentialDirectory:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
 
-    def member_for(self, key_sha256: str) -> str | None:
-        """The member id of an active credential, or None. ServiceUnavailableError when the database fails."""
+    def credential_for(self, key_sha256: str) -> ActiveCredential | None:
+        """The active credential of this key hash, or None. ServiceUnavailableError if the database fails."""
         try:
             with self._engine.connect() as connection:
-                member_id: str | None = connection.execute(
-                    _MEMBER_OF_KEY, {"key_sha256": key_sha256}
-                ).scalar()
+                row = connection.execute(_CREDENTIAL_OF_KEY, {"key_sha256": key_sha256}).first()
         except SQLAlchemyError:
             raise ServiceUnavailableError from None
-        return member_id
+        if row is None:
+            return None
+        member_id = None if row[2] is None else str(row[2])
+        return ActiveCredential(str(row[0]), Principal(row[1]), member_id)
 
 
 class SqlDeliveryStore:
@@ -557,7 +623,7 @@ class SqlDeliveryStore:
 
     def certificate(self, certificate_id: str) -> SignedCertificate | None:
         """The certificate with this id, if any; its body is the canonical JSON that was signed."""
-        if not _CANONICAL_UUID.fullmatch(certificate_id):
+        if not is_canonical_id(certificate_id):
             return None
         with self._connection() as connection:
             row = connection.execute(_CERTIFICATE, {"certificate_id": certificate_id}).first()
@@ -603,7 +669,7 @@ class SqlDeliveryStore:
 
     def acknowledge(self, member_id: str, message_id: str, at: datetime) -> bool:
         """Mark the member's message acknowledged unless it already is; False when it is not the member's."""
-        if not _CANONICAL_UUID.fullmatch(message_id):
+        if not is_canonical_id(message_id):
             return False
         with self._connection() as connection:
             found = connection.execute(
@@ -649,6 +715,11 @@ class SqlUnitOfWork:
     def delivery(self) -> SqlDeliveryStore:
         """The delivery routes' records on the same engine."""
         return SqlDeliveryStore(self._engine)
+
+    @property
+    def engine(self) -> Engine:
+        """The engine, for the read stores and the access log of `reads`."""
+        return self._engine
 
     @contextmanager
     def begin(self) -> Iterator[SqlRegistryTransaction]:

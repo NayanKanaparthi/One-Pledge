@@ -3,8 +3,8 @@
 `db provision` creates the registry database and its two roles. `db migrate` runs the
 migrations as the owner role and then, on an empty ledger only, writes the genesis events and
 signs checkpoint 1 (SPEC_DECISIONS 18); it also makes `api_credentials` equal to the members'
-key hashes. `db rebuild` checks the hash chain and rebuilds the ledger-derived tables
-(SPEC_DECISIONS 19). `serve` serves `POST /v1/submissions` as the app role. A setting that is
+key hashes and the auditor's (SPEC_DECISIONS 27). `db rebuild` checks the hash chain and rebuilds
+the ledger-derived tables (SPEC_DECISIONS 19). `serve` serves the API as the app role. A setting that is
 missing or malformed, a database that is not ready, a broken chain or a changed member list is
 one sentence on stderr and exit 1; a usage error is exit 2. No sentence repeats a value.
 """
@@ -144,12 +144,13 @@ def _migrate() -> str:
     unit_of_work = SqlUnitOfWork.for_command(settings.migration_url, GENESIS_FAILURE)
     try:
         sign = SignCheckpoint(Ed25519Signer(settings.signing_seed, settings.signing_key_id), ids)
-        outcome = RecordGenesis(unit_of_work, sign, SystemClock()).run(settings.members)
+        genesis = RecordGenesis(unit_of_work, sign, SystemClock())
+        outcome = genesis.run(settings.members, settings.auditor_key_sha256)
     finally:
         unit_of_work.dispose()
     return (
         f"Migrated the registry database to revision {revision}. {_genesis_sentence(outcome)} "
-        f"Active member credentials: {outcome.active_credentials}."
+        f"Active member credentials: {outcome.active_credentials}. The auditor credential is active."
     )
 
 

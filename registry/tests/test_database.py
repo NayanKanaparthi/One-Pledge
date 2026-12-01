@@ -65,7 +65,8 @@ def record_genesis(
     unit_of_work = SqlUnitOfWork.for_command(database.owner_url, "The genesis failed.")
     try:
         sign = SignCheckpoint(Ed25519Signer(database.seed, KEY_ID), RandomIds())
-        return RecordGenesis(unit_of_work, sign, SystemClock()).run(members or database.members)
+        genesis = RecordGenesis(unit_of_work, sign, SystemClock())
+        return genesis.run(members or database.members, database.auditor_key_sha256)
     finally:
         unit_of_work.dispose()
 
@@ -131,6 +132,7 @@ def test_the_tables_are_those_of_spec_5_with_the_ledger_columns_of_decision_5(
         "item_count",
     ]
     assert columns["access_log"] == ["access_id", "route", "status", "credential_id", "at"]
+    assert columns["api_credentials"] == ["credential_id", "member_id", "key_sha256", "active", "principal"]
     every_column = {column for names in columns.values() for column in names}
     assert "facility_ref" not in every_column
     assert not every_column & {"vin", "borrower", "amount", "api_key", "seed", "path"}
@@ -189,9 +191,40 @@ def test_each_member_has_one_checkpoint_message_whose_payload_is_the_signed_chec
         assert (message["signature"], message["signing_key_id"]) == (signature, KEY_ID)
 
 
-def test_only_the_hash_of_each_member_key_is_stored(database: ScratchDatabase) -> None:
-    rows = database.rows("SELECT member_id::text, key_sha256, active FROM api_credentials ORDER BY member_id")
+def test_only_the_hash_of_each_member_key_and_of_the_auditor_key_is_stored(database: ScratchDatabase) -> None:
+    rows = database.rows(
+        "SELECT member_id::text, key_sha256, active FROM api_credentials WHERE principal = 'MEMBER' "
+        "ORDER BY member_id"
+    )
     assert rows == sorted((m.member_id, m.api_key_sha256, True) for m in database.members)
+    auditor = database.rows(
+        "SELECT member_id, key_sha256, active FROM api_credentials WHERE principal = 'AUDITOR'"
+    )
+    assert auditor == [(None, database.auditor_key_sha256, True)]
+    assert database.auditor_key not in str(database.rows("SELECT * FROM api_credentials"))
+
+
+def test_a_new_auditor_key_switches_the_old_one_off_and_one_auditor_key_is_active(
+    database: ScratchDatabase,
+) -> None:
+    unit_of_work = SqlUnitOfWork.for_command(database.owner_url, "The genesis failed.")
+    try:
+        sign = SignCheckpoint(Ed25519Signer(database.seed, KEY_ID), RandomIds())
+        RecordGenesis(unit_of_work, sign, SystemClock()).run(database.members, "d" * 64)
+    finally:
+        unit_of_work.dispose()
+    rows = database.rows("SELECT key_sha256, active FROM api_credentials WHERE principal = 'AUDITOR'")
+    assert sorted(rows) == sorted([(database.auditor_key_sha256, False), ("d" * 64, True)])
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        database.execute(
+            "INSERT INTO api_credentials (credential_id, member_id, key_sha256, active, principal) "
+            "VALUES (gen_random_uuid(), NULL, repeat('c', 64), true, 'AUDITOR')"
+        )
+    with pytest.raises(psycopg.errors.CheckViolation):
+        database.execute(
+            "INSERT INTO api_credentials (credential_id, member_id, key_sha256, active, principal) "
+            "VALUES (gen_random_uuid(), NULL, repeat('c', 64), true, 'MEMBER')"
+        )
 
 
 @pytest.mark.parametrize("role", ["owner", "app"])

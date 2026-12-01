@@ -116,6 +116,7 @@ def migrate_environment(**changes: str) -> dict[str, str]:
     return {
         "MIGRATION_DATABASE_URL": OWNER_URL,
         "REGISTRY_MEMBERS": json.dumps([MEMBER_A, MEMBER_B]),
+        "REGISTRY_AUDITOR_KEY_SHA256": "c" * 64,
         "REGISTRY_SIGNING_SEED_B64": SEED,
         "REGISTRY_SIGNING_KEY_ID": "registry-1",
         **changes,
@@ -128,9 +129,25 @@ def test_migrate_reads_the_members_in_list_order_the_seed_and_the_key_id() -> No
         MemberCredential(MEMBER_A["member_id"], "a" * 64),
         MemberCredential(MEMBER_B["member_id"], "b" * 64),
     )
+    assert settings.auditor_key_sha256 == "c" * 64
     assert settings.signing_seed == bytes(range(1, 33))
     assert settings.signing_key_id == "registry-1"
     assert SEED not in repr(settings) and OWNER_URL not in repr(settings)
+
+
+@pytest.mark.parametrize(
+    ("value", "problem"),
+    [
+        ("", "is required"),
+        ("C" * 64, "must be 64 lower case hexadecimal characters"),
+        ("c" * 63, "must be 64 lower case hexadecimal characters"),
+        ("a" * 64, "must differ from every member's api_key_sha256"),
+    ],
+)
+def test_the_auditor_key_hash_is_required_well_formed_and_no_members(value: str, problem: str) -> None:
+    with pytest.raises(ConfigurationError) as raised:
+        MigrateSettings.from_env(migrate_environment(REGISTRY_AUDITOR_KEY_SHA256=value))
+    assert raised.value.sentence == f"REGISTRY_AUDITOR_KEY_SHA256 {problem}."
 
 
 def test_provision_and_rebuild_read_only_their_urls() -> None:

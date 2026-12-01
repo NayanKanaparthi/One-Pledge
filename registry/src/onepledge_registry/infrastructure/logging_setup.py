@@ -10,6 +10,7 @@ from __future__ import annotations
 import structlog
 from structlog.typing import FilteringBoundLogger
 
+ACCESS_NOT_RECORDED = "access_not_recorded"
 HTTP_REQUEST = "http_request"
 SERVICE_STARTED = "service_started"
 UNHANDLED_EXCEPTION = "unhandled_exception"

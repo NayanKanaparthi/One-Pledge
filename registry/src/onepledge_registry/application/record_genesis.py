@@ -8,7 +8,8 @@ genesis carries the same whole-second time.
 
 On a ledger that already holds events nothing is appended. The configured members must be the
 ledger's members, otherwise MemberListChangedError and nothing is written (SPEC_DECISIONS 20).
-Either way `api_credentials` is then made equal to the configured key hashes.
+Either way `api_credentials` is then made equal to the configured key hashes: the members' and the
+auditor's (SPEC_DECISIONS 27).
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ class GenesisOutcome:
     head_seq: int
     members_joined: int
     checkpoint: SignedCheckpoint | None
-    active_credentials: int
+    active_credentials: int  # member credentials; the auditor's one credential is not counted
 
     @property
     def recorded(self) -> bool:
@@ -49,7 +50,7 @@ class RecordGenesis:
         self._sign_checkpoint = sign_checkpoint
         self._clock = clock
 
-    def run(self, members: Sequence[MemberCredential]) -> GenesisOutcome:
+    def run(self, members: Sequence[MemberCredential], auditor_key_sha256: str) -> GenesisOutcome:
         """Record genesis if the ledger is empty, then the credentials, in one transaction."""
         if not members:
             raise ValueError("the registry needs at least one member")
@@ -69,6 +70,6 @@ class RecordGenesis:
                 head = chain.head
             elif set(transaction.joined_member_ids()) != {member.member_id for member in members}:
                 raise MemberListChangedError
-            active = transaction.set_credentials(members)
+            active = transaction.set_credentials(members, auditor_key_sha256)
         joined = len(members) if checkpoint is not None else 0
         return GenesisOutcome(head.seq, joined, checkpoint, active)

@@ -14,7 +14,9 @@ double's (decision 11; `contracts/fakes/.../registry/wire.py`, `web/requests.py`
 A route without a body reads its query string the same way (the double's `validation.py`): an
 undeclared parameter is `query` UNKNOWN_PARAMETER, alone; then a repeated parameter is DUPLICATE,
 and an integer that is not `^-?[0-9]{1,18}$` is INVALID_INTEGER or, outside its bounds,
-OUT_OF_RANGE.
+OUT_OF_RANGE, and a value outside an enumeration is INVALID_VALUE, in the order the route reads
+its parameters. `CasePositionRequest` follows the order of a body route: unknown names alone, then
+every field problem.
 """
 
 from __future__ import annotations
@@ -32,7 +34,7 @@ from pydantic_core import PydanticCustomError
 from onepledge_registry.domain.canonical_json import JsonValue
 from onepledge_registry.domain.errors import ErrorDetail
 from onepledge_registry.domain.submission import Submission, SubmissionItem
-from onepledge_registry.domain.tokens import FIELD_KINDS, SubmissionKind
+from onepledge_registry.domain.tokens import FIELD_KINDS, CaseStatus, Position, SubmissionKind
 
 MAX_BODY_BYTES = 1_048_576
 JSON_MEDIA_TYPE = "application/json"
@@ -53,17 +55,31 @@ OUTBOX_LIMIT_DEFAULT = 100
 OUTBOX_LIMIT_MAX = 200
 MAX_DIGITS = 18
 _DIGITS = "0123456789"
+# `Limit` and `Offset` of `registry.yaml` components; the offset bound is the double's MAX_OFFSET.
+CASES_LIMIT_DEFAULT = 50
+CASES_LIMIT_MAX = 200
+MAX_OFFSET = 1_000_000
+# `GET /v1/ledger/events`: `after_seq` up to the 18 digit bound (the double's MAX_SEQ), `limit` 1 to 1000.
+MAX_SEQ = 10**MAX_DIGITS - 1
+LEDGER_LIMIT_DEFAULT = 500
+LEDGER_LIMIT_MAX = 1000
+LEDGER_VIEWS = ("headers", "full")
 
 # The fixed sentence of each code (the double's `MESSAGES`). None is built from request data.
 MESSAGES: Mapping[str, str] = MappingProxyType(
     {
         "UNAUTHENTICATED": "A valid API key is required.",
+        "FORBIDDEN": "This key is not allowed to perform this action.",
         "VALIDATION_ERROR": "The request is not valid. See details.",
         "NOT_FOUND": "The requested resource does not exist.",
         "METHOD_NOT_ALLOWED": "This method is not allowed on this resource.",
         "IDEMPOTENCY_KEY_REUSED": "This idempotency key was already used with a different request body.",
         "KEY_VERSION_MISMATCH": "The key version of this submission is not the current key version.",
+        "SUBMISSION_NOT_FOUND": "No submission with this id exists for the caller.",
         "CERTIFICATE_NOT_FOUND": "No certificate with this id exists for the caller.",
+        "CASE_NOT_FOUND": "No case with this id exists for the caller.",
+        "CASE_ALREADY_RESOLVED": "This case is already resolved.",
+        "POSITION_ALREADY_RECORDED": "A different position was already recorded for this case.",
         "OUTBOX_MESSAGE_NOT_FOUND": "No outbox message with this id exists for the caller.",
         "NO_CHECKPOINT": "No checkpoint has been signed yet.",
         "PAYLOAD_TOO_LARGE": "The request body is too large.",
@@ -354,36 +370,131 @@ def parse_integer_text(text: str, minimum: int, maximum: int) -> int | str:
     return number
 
 
+class QueryParameters:
+    """The query string of one request, checked against the parameters its route declares (the double's)."""
+
+    def __init__(self, items: Sequence[tuple[str, str]], declared: Sequence[str]) -> None:
+        self._values: dict[str, str] = {}
+        self._details: list[ErrorDetail] = []
+        self._unknown = False
+        for name, value in items:
+            if name not in declared:
+                self._unknown = True
+            elif name in self._values:
+                self._add(ErrorDetail(name, "DUPLICATE"))
+            else:
+                self._values[name] = value
+
+    def _add(self, detail: ErrorDetail) -> None:
+        if detail not in self._details:
+            self._details.append(detail)
+
+    def integer(self, name: str, default: int, minimum: int, maximum: int) -> int:
+        """A bounded integer parameter, the default when absent (or when refused)."""
+        text = self._values.get(name)
+        if text is None:
+            return default
+        parsed = parse_integer_text(text, minimum, maximum)
+        if isinstance(parsed, str):
+            self._add(ErrorDetail(name, parsed))
+            return default
+        return parsed
+
+    def choice(self, name: str, values: Sequence[str]) -> str | None:
+        """One value of an enumeration, or None when absent (or when refused)."""
+        text = self._values.get(name)
+        if text is not None and text not in values:
+            self._add(ErrorDetail(name, "INVALID_VALUE"))
+            return None
+        return text
+
+    def unknown_details(self) -> list[ErrorDetail]:
+        """The one `query` UNKNOWN_PARAMETER detail when an undeclared parameter was sent."""
+        return [ErrorDetail("query", "UNKNOWN_PARAMETER")] if self._unknown else []
+
+    def field_details(self) -> list[ErrorDetail]:
+        """The problems of the declared parameters, in the order they were found."""
+        return list(self._details)
+
+    def finish(self) -> None:
+        """422 with an unknown parameter alone, else with every parameter problem; nothing when clean."""
+        details = self.unknown_details() or self.field_details()
+        if details:
+            raise validation_error(*details)
+
+
 def refuse_query(items: Sequence[tuple[str, str]]) -> None:
     """A route that declares no parameter: any parameter is `query` UNKNOWN_PARAMETER."""
-    if items:
-        raise validation_error(ErrorDetail("query", "UNKNOWN_PARAMETER"))
+    QueryParameters(items, ()).finish()
 
 
 def outbox_limit(items: Sequence[tuple[str, str]]) -> int:
     """`limit` of `GET /v1/outbox`: 1 to 200, default 100, checked in the double's order."""
-    values: dict[str, str] = {}
-    details: list[ErrorDetail] = []
-    unknown = False
-    for name, value in items:
-        if name != OUTBOX_LIMIT:
-            unknown = True
-        elif name in values:
-            duplicate = ErrorDetail(name, "DUPLICATE")
-            if duplicate not in details:
-                details.append(duplicate)
-        else:
-            values[name] = value
-    if unknown:
-        raise validation_error(ErrorDetail("query", "UNKNOWN_PARAMETER"))
-    limit = OUTBOX_LIMIT_DEFAULT
-    text = values.get(OUTBOX_LIMIT)
-    if text is not None:
-        parsed = parse_integer_text(text, 1, OUTBOX_LIMIT_MAX)
-        if isinstance(parsed, str):
-            details.append(ErrorDetail(OUTBOX_LIMIT, parsed))
-        else:
-            limit = parsed
-    if details:
-        raise validation_error(*details)
+    query = QueryParameters(items, (OUTBOX_LIMIT,))
+    limit = query.integer(OUTBOX_LIMIT, OUTBOX_LIMIT_DEFAULT, 1, OUTBOX_LIMIT_MAX)
+    query.finish()
     return limit
+
+
+@dataclass(frozen=True)
+class CaseQuery:
+    """The checked query of `GET /v1/cases`."""
+
+    status: CaseStatus | None
+    limit: int
+    offset: int
+
+
+def case_query(items: Sequence[tuple[str, str]]) -> CaseQuery:
+    """`status` (a `CaseStatus`), `limit` (1 to 200, default 50), `offset` (0 to 1,000,000, default 0)."""
+    query = QueryParameters(items, ("status", "limit", "offset"))
+    status = query.choice("status", [member.value for member in CaseStatus])
+    limit = query.integer("limit", CASES_LIMIT_DEFAULT, 1, CASES_LIMIT_MAX)
+    offset = query.integer("offset", 0, 0, MAX_OFFSET)
+    query.finish()
+    return CaseQuery(None if status is None else CaseStatus(status), limit, offset)
+
+
+@dataclass(frozen=True)
+class LedgerQuery:
+    """The checked query of `GET /v1/ledger/events`."""
+
+    after_seq: int
+    limit: int
+    full: bool
+
+
+def ledger_query(items: Sequence[tuple[str, str]]) -> LedgerQuery:
+    """`after_seq` (0 up, default 0), `limit` (1 to 1000, default 500), `view` (`headers` or `full`)."""
+    query = QueryParameters(items, ("after_seq", "limit", "view"))
+    after_seq = query.integer("after_seq", 0, 0, MAX_SEQ)
+    limit = query.integer("limit", LEDGER_LIMIT_DEFAULT, 1, LEDGER_LIMIT_MAX)
+    view = query.choice("view", LEDGER_VIEWS) or "headers"
+    query.finish()
+    return LedgerQuery(after_seq, limit, view == "full")
+
+
+class CasePositionRequestModel(BaseModel):
+    """`CasePositionRequest`."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    position: Literal["DATA_ERROR", "CONFIRMED_DOUBLE_PLEDGE"]
+
+
+def parse_position(body: bytes, query_items: Sequence[tuple[str, str]]) -> Position:
+    """A body already past its Content-Type and JSON checks: unknown names alone, then every problem."""
+    query = QueryParameters(query_items, ())
+    body_details: list[ErrorDetail] = []
+    model: CasePositionRequestModel | None = None
+    try:
+        model = CasePositionRequestModel.model_validate_json(body)
+    except ValidationError as error:
+        body_details = list(details_from_pydantic(error.errors()))
+    unknown = [*query.unknown_details(), *(d for d in body_details if d.issue == "UNKNOWN_FIELD")]
+    if unknown:
+        raise validation_error(*unknown)
+    details = [*query.field_details(), *body_details]
+    if details or model is None:
+        raise validation_error(*details)
+    return Position(model.position)

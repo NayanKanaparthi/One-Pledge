@@ -241,3 +241,19 @@ Precedence for layer 2:
 **Decision.** Shreyas approved the fix ("yes, fix it"): the test's expected list gains `key_holder`, `registry` and `ledger_verifier`, in `PACKAGES` order, on one added line. Nothing else in the test or in `constraints.txt` changes. Commit 88bf174 made the same kind of change when `evaluation` joined `PACKAGES`. The test belongs to layer 1, so Nayan is told about the change.
 
 **Affects.** `tools/tests/test_constraints.py` (the expected list only).
+
+## 27. The auditor's key is one row of `api_credentials`
+
+**Question.** WP7 needs an auditor key: `registry.yaml` gives `GET /v1/ledger/events?view=full` to "an auditor or operator key", and `WORK_PACKAGES.md` WP7 says the auditor key is the only key that gets it. `SPEC.md` names no variable for it (`BUILD_INSTRUCTIONS.md` section 3). `SPEC.md` section 5.2 makes `access_log` record the credential of each request, but `api_credentials.member_id` was NOT NULL, so the auditor could not be a row there.
+
+**Decision.** At WP7, Shreyas chose the option labelled "Row in api_credentials (Recommended)". That option read: "Migration 0005 lets api_credentials hold one auditor row (member_id NULL, a principal column MEMBER or AUDITOR). db migrate writes it from REGISTRY_AUDITOR_KEY_SHA256 (required) and refuses a hash equal to a member's. access_log gets the auditor's credential_id like a member's. As in the double, the auditor key reads only ledger/events and checkpoints/latest; it gets 401 on every other route." So migration `0005_auditor_credential` adds `principal` (`MEMBER` or `AUDITOR`), lets `member_id` be NULL exactly for the auditor, keeps `key_sha256` unique across both, and allows one active auditor row. `db migrate` reads `REGISTRY_AUDITOR_KEY_SHA256` and makes the active credentials the members' hashes and the auditor's; a replaced auditor hash is switched off. The auditor key is accepted by `GET /v1/ledger/events` and `GET /v1/checkpoints/latest`, as the double's `reader_role` accepts it, and refused with 401 elsewhere.
+
+**Affects.** WP7 (`registry/` migration 0005, settings, `db migrate`, the ledger reads, `README.md`).
+
+## 28. An access row for every request that matched a route
+
+**Question.** Decision 6 stores the route template in `access_log`, never a raw path. An unknown path (404 `NOT_FOUND`), or a repeated `X-Request-ID` refused before routing, matches no template.
+
+**Decision.** At WP7, Shreyas chose the option labelled "Every routed request (Recommended)". That option read: "One row per request that matched a route template, /healthz included, written after the response; a 401 row has no credential. An unknown path or a pre-routing refusal gets no row; the JSON log line still records it with route 'unmatched'. A failed row write never changes the response; it writes one warning log line." So each request whose path matched a route (a 405 included) gets one `access_log` row with the template, the status, the `credential_id` of the key that authenticated it (none when no key did) and the time.
+
+**Affects.** WP7 (`registry/` interface plumbing, `RecordAccess`).

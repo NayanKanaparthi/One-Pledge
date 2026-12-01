@@ -5,12 +5,13 @@ The registry receives 64 hex tokens from member banks, never raw loan values. It
 one active lock per asset token, and it records every decision in an insert-only, hash-chained
 ledger. It is the bank's `REGISTRY_URL`. The default port is 8400.
 
-Status after WP6: the database, its two roles, the insert-only ledger, the genesis, the rebuild
+Status after WP7: the database, its two roles, the insert-only ledger, the genesis, the rebuild
 command, `POST /v1/submissions` (decided in one transaction with Rules A, B and C, release and
-idempotency, which also writes the certificate, the checkpoint and the outbox rows), and the four
-routes the bank uses after a submission: the certificate, the latest checkpoint, the outbox and its
-acknowledgement. The other reads, case resolution (`SPEC_DECISIONS.md` decision 22), the auditor
-key, the access log and the 404 and 405 envelopes arrive in WP7.
+idempotency, which also writes the certificate, the checkpoint and the outbox rows), the four
+routes the bank uses after a submission (the certificate, the latest checkpoint, the outbox and its
+acknowledgement), and every other path of `registry.yaml`: the submission read, the cases and
+their resolution (`SPEC_DECISIONS.md` decision 22), the ledger events with the auditor's full view
+(decision 27), the 404 and 405 envelopes, and the access log (decisions 6 and 28).
 
 ## Submissions
 
@@ -107,7 +108,67 @@ member sees another member's tokens, which is what the bank's outbox sync stores
 
 The bank verifies with `REGISTRY_PUBLIC_KEYS`, `{"<REGISTRY_SIGNING_KEY_ID>": "<public key>"}`, and
 never fetches a key from the registry. "Configuration" below shows how to export the public key.
-`GET /v1/checkpoints/latest` takes a member key; the auditor key arrives in WP7.
+`GET /v1/checkpoints/latest` takes a member key or the auditor key (next section).
+
+## Submission read, cases, the ledger, and the operator view
+
+Each route checks, in the double's order, `X-API-Key` (401 `UNAUTHENTICATED`), a body over 1 MiB
+(413 `PAYLOAD_TOO_LARGE`), then its query string or body (422), then looks the record up. A record
+of another member is answered exactly like one that does not exist (404), never 403. The reads
+append nothing to the ledger and do not take its write lock; a read of two statements runs in one
+REPEATABLE READ snapshot.
+
+| Route | Key | Answer | Refusals |
+|---|---|---|---|
+| `GET /v1/submissions/{submission_id}` | member | 200 `SubmissionResult`: the bytes the submission's first response carried | 404 `SUBMISSION_NOT_FOUND`; any query parameter is 422 |
+| `GET /v1/cases?status=&limit=&offset=` | member | 200 `CasePage`: `items` (the caller's side of each case it is a party to, by `opened_seq`), `total`, `limit` (1 to 200, default 50), `offset` (0 to 1,000,000, default 0) | 422 `status` `INVALID_VALUE`, `limit` or `offset` `INVALID_INTEGER`, `OUT_OF_RANGE` or `DUPLICATE`; another parameter is `query` `UNKNOWN_PARAMETER`, alone |
+| `POST /v1/cases/{case_id}/resolution` | member | 200 `CaseView` after recording `{"position": "DATA_ERROR" or "CONFIRMED_DOUBLE_PLEDGE"}` | 422 (Content-Type, JSON, unknown names alone, then `position`), then 404 `CASE_NOT_FOUND`, 409 `POSITION_ALREADY_RECORDED`, 409 `CASE_ALREADY_RESOLVED` |
+| `GET /v1/ledger/events?after_seq=&limit=&view=` | member or auditor | 200 `LedgerEventPage`: events with seq above `after_seq` (default 0), at most `limit` (1 to 1000, default 500), and `head_seq` | 422 for the query, then 403 `FORBIDDEN` for `view=full` with a member key |
+| `GET /v1/checkpoints/latest` | member or auditor | as in WP6 | as in WP6 |
+
+A `CaseView` names the caller's role (`HOLDER` or `CLAIMANT`), its own asset token, the match,
+the status, its own position, and `awaiting_counterparty` (true while the case is open and the
+other party has recorded nothing). It never names the other member or the other member's token.
+
+A position on a case runs in one transaction holding the ledger's write lock, by the double's
+rules (`cases.py`): the same position again changes nothing and is answered 200; the other
+position on an open case is 409 `POSITION_ALREADY_RECORDED`; a closed case accepts only the
+position the caller already recorded, else 409 `CASE_ALREADY_RESOLVED` (a case cleared by a late
+release included). When both parties have recorded the same position the case resolves:
+`DATA_ERROR` gives `CLEARED_DATA_ERROR`, `CONFIRMED_DOUBLE_PLEDGE` gives `CONFIRMED`. That appends
+`CASE_RESOLVED` `{"case_id", "status"}` and queues one `CASE_UPDATE` per party, holder first, each
+with its own asset token. Like the double, no checkpoint is signed then; the next submission's
+checkpoint covers the event. A `(claimant asset token, lock)` pair cleared `CLEARED_DATA_ERROR` is
+exempt from Rule C from then on. Positions are kept beside the ledger in `conflict_cases`, and
+`db rebuild` keeps them.
+
+The ledger view. `view=headers` (the default) is open to every member: `seq`, `event_type`,
+`payload_hash`, `prev_hash`, `event_hash`, `recorded_at` and `schema_version`, with no payload, so
+any bank can check that a new checkpoint extends the last one it stored. `view=full` adds each
+stored payload and needs the auditor key; a bank key gets 403 `FORBIDDEN`. A payload holds codes,
+hashes and registry ids (member, lock, case, submission and certificate ids), never a raw loan
+value, so the auditor can recompute every `payload_hash` and `event_hash` and see who did what,
+but not whose car it was.
+
+The auditor key (`SPEC_DECISIONS.md` decision 27) is one row of `api_credentials` with principal
+`AUDITOR` and no member. `db migrate` writes it from `REGISTRY_AUDITOR_KEY_SHA256`, the SHA-256 of a
+key the auditor keeps; it must differ from every member's hash, and a new hash switches the old
+one off. The auditor key reads `GET /v1/ledger/events` and `GET /v1/checkpoints/latest` only, as
+in the double; on every other route it is 401, like an unknown key.
+
+Routing. An unknown path, a path with a trailing slash included, is 404 `NOT_FOUND` in the error
+envelope. A known path with another method is 405 `METHOD_NOT_ALLOWED` with `Allow` naming the
+route's methods, for example `DELETE /v1/submissions` gives `Allow: POST`. No framework default
+body reaches a caller. A repeated `X-Request-ID` is 422 `X-Request-ID` `DUPLICATE`, refused
+before routing.
+
+The access log (decisions 6 and 28). Every request whose path matched a route, `/healthz` and a
+405 included, writes one `access_log` row after its response: the route template (for example
+`/v1/cases/{case_id}/resolution`), the status, the `credential_id` of the key that authenticated
+it (none for a 401 or a route without a key) and the time. No path, query string, header, element
+or token is stored. An unknown path and a refused repeated `X-Request-ID` match no template and
+get no row; their JSON log line says `"route": "unmatched"`. A row that cannot be written leaves
+the response as it was and writes one `access_not_recorded` warning line.
 
 ## The ledger
 
@@ -186,16 +247,16 @@ seq. `KEY_ROTATED` is reserved and refused by seq rather than skipped (`SPEC.md`
 |---|---|---|
 | `ledger_events` | decision 5, above | `db migrate` (genesis), `serve` (submissions) |
 | `members` | `member_id`, `joined_seq` | `db migrate`, `db rebuild` |
-| `api_credentials` | `credential_id`, `member_id`, `key_sha256`, `active` | `db migrate` |
+| `api_credentials` | `credential_id`, `member_id` (none for the auditor), `key_sha256`, `active`, `principal` (`MEMBER` or `AUDITOR`) | `db migrate` |
 | `checkpoints` | `checkpoint_seq`, `last_event_seq`, `head_hash`, `signed_at`, `signature`, `signing_key_id` | `db migrate`, `serve` |
 | `outbox` | `message_id`, `member_id`, `position` (per member, from 1), `type`, `created_at`, `payload`, `acked_at` | `db migrate`, `serve` |
 | `submissions` | `submission_id`, `member_id`, `idempotency_key`, `body_sha256`, `response`, `received_at`, `kind`, `item_count`; unique `(member_id, idempotency_key)` | `serve` |
 | `pledge_locks` | `lock_id`, `member_id`, `asset_token`, `state`, `acquired_seq`, `released_seq`, `submission_id`; unique `asset_token` where `state = 'LOCKED'` | `serve`, `db rebuild` |
 | `lock_field_tokens` | `lock_id`, `token_kind`, `token` | `serve`, `db rebuild` |
 | `match_candidates` | `detected_seq`, `submission_id`, `claimant_member_id`, `claimant_asset_token`, `lock_id`, `match_kind`, `match_basis`, `kinds_matched` | `serve`, `db rebuild` |
-| `conflict_cases` | `case_id`, `lock_id`, `holder_member_id`, `claimant_member_id`, `claimant_asset_token`, `match_kind`, `match_basis`, `kinds_matched`, `status`, `opened_seq`, `resolved_seq`, `holder_position`, `claimant_position` | `serve`, `db rebuild` (positions from WP7) |
+| `conflict_cases` | `case_id`, `lock_id`, `holder_member_id`, `claimant_member_id`, `claimant_asset_token`, `match_kind`, `match_basis`, `kinds_matched`, `status`, `opened_seq`, `resolved_seq`, `holder_position`, `claimant_position` | `serve`, `db rebuild` (which keeps the positions) |
 | `certificates` | `certificate_id`, `member_id`, `submission_id`, `as_of_seq`, `body`, `body_hash`, `signature`, `signing_key_id` | `serve` |
-| `access_log` | `access_id`, `route` (the template, decision 6), `status`, `credential_id`, `at` | empty until WP7 |
+| `access_log` | `access_id`, `route` (the template, decision 6), `status`, `credential_id`, `at` | `serve` |
 
 There is no `facility_ref` (decision 4), and no column for a VIN, a name, an amount, a date, an
 API key or the signing seed. The owner role (`{database}_owner`) owns the tables and runs
@@ -211,24 +272,29 @@ registry/
   pyproject.toml  README.md  Dockerfile  alembic.ini  .env.example
   migrations/
     env.py          # Alembic environment: owner role URL, psycopg driver
-    versions/       # 0001_schema, 0002_ledger_guard, 0003_grants, 0004_submission_counts
+    versions/       # 0001_schema, 0002_ledger_guard, 0003_grants, 0004_submission_counts,
+                    # 0005_auditor_credential
   src/
     onepledge_registry/
       domain/
         canonical_json  ledger  checkpoint  members  outbox  replay  errors
-        tokens  locks  matching  cases  submission  certificate  daily_window
+        tokens  locks  matching  cases  submission  certificate  daily_window  access
       application/
         ports                # Clock, IdSource, CheckpointSigner, CredentialDirectory, units of work
-        authenticate_member  # AuthenticateMember: X-API-Key by SHA-256
+        authenticate_member  # AuthenticateMember: a member's X-API-Key by SHA-256
+        authenticate_reader  # AuthenticateReader: a member's or the auditor's key, for the ledger reads
         submit_batch         # SubmitBatch: POST /v1/submissions, one transaction
         open_case  release_locks  issue_certificate  sign_checkpoint  recording
         fetch_certificate  fetch_latest_checkpoint  deliver_outbox  # the delivery routes
+        fetch_submission  list_cases  resolve_case  read_ledger      # the WP7 routes
+        record_access        # RecordAccess: one access_log row per routed request
         record_genesis       # RecordGenesis: db migrate's genesis
         rebuild_projections  # RebuildProjections: db rebuild
       infrastructure/
         settings             # the one module that reads the environment
         signing  system  logging_setup
-        db/                  # engines, provisioning, migrations, store (the unit of work, delivery)
+        db/                  # engines, provisioning, migrations, store (the unit of work, delivery),
+                             # reads (the WP7 reads and the access log)
       interface/
         http  wire  plumbing # create_app, the request rules, the envelope and the middleware
         composition  cli     # wiring, onepledge-registry
@@ -262,6 +328,7 @@ list changed. The sentence names the variable or the seq, never a value. A usage
 | `MIGRATION_DATABASE_URL` | `db provision`, `db migrate`, `db rebuild`, Alembic `env.py` | Required by those. Secret. `postgresql://{database}_owner:PASSWORD@HOST:PORT/{database}`, the owner role. |
 | `PG_ADMIN_URL` | `db provision` | Required by it. Secret. A PostgreSQL superuser URL. |
 | `REGISTRY_MEMBERS` | `db migrate` | Required by it. A non-empty JSON list of `{"member_id": ..., "api_key_sha256": ...}` objects, in join order: a lower case UUID and the SHA-256 hex of that member's API key, no id or hash twice. The registry is never given a key itself. |
+| `REGISTRY_AUDITOR_KEY_SHA256` | `db migrate` | Required by it. The SHA-256 hex of the auditor's API key (64 lower case hexadecimal characters), which must differ from every member's `api_key_sha256`. The registry is never given the key itself (decision 27). |
 | `REGISTRY_SIGNING_SEED_B64` | `serve`, `db migrate` | Required by those. Secret. The standard base64 of the 32 byte Ed25519 seed that signs certificates and checkpoints. Refused when it is not 32 bytes, is all zeros, or is the published seed of `contracts/examples/vectors/signatures.json` (decision 21). |
 | `REGISTRY_SIGNING_KEY_ID` | `serve`, `db migrate` | Required by those. The `signing_key_id` of every signature, 1 to 64 lower case letters, digits or hyphens. |
 | `ACTIVE_KEY_VERSION` | `serve` | Required. The active key version pair of the two holders, `<holder 1>.<holder 2>`, for example `1.1`, each part 1 to 2,147,483,647. A submission with another `key_version` is 409 `KEY_VERSION_MISMATCH`. |
@@ -282,7 +349,8 @@ python3 -c "import base64,os;from cryptography.hazmat.primitives.asymmetric.ed25
 
 From the repository root, after `python3 -m pip install -e "registry[dev]"`, with PostgreSQL 16
 at `PG_ADMIN_URL`. This setup makes two members (A and B), their API keys (which the members
-keep), the hashes the registry stores, and a signing seed:
+keep), the auditor's API key (which the auditor keeps), the hashes the registry stores, and a
+signing seed:
 
 ```
 export PG_ADMIN_URL=postgresql://postgres@localhost:55432/postgres
@@ -290,7 +358,9 @@ export REGISTRY_OWNER_URL=postgresql://onepledge_registry_owner:registry-owner-p
 export REGISTRY_APP_URL=postgresql://onepledge_registry_app:registry-app-password@localhost:55432/onepledge_registry
 export A_KEY=$(python3 -c "import secrets;print('opk_'+secrets.token_urlsafe(32))")
 export B_KEY=$(python3 -c "import secrets;print('opk_'+secrets.token_urlsafe(32))")
+export AUDITOR_KEY=$(python3 -c "import secrets;print('opa_'+secrets.token_urlsafe(32))")
 export REGISTRY_MEMBERS=$(python3 -c "import hashlib,json,os,uuid;print(json.dumps([{'member_id':str(uuid.uuid4()),'api_key_sha256':hashlib.sha256(os.environ[k].encode()).hexdigest()} for k in ('A_KEY','B_KEY')]))")
+export REGISTRY_AUDITOR_KEY_SHA256=$(python3 -c "import hashlib,os;print(hashlib.sha256(os.environ['AUDITOR_KEY'].encode()).hexdigest())")
 export REGISTRY_SIGNING_SEED_B64=$(python3 -c "import base64,secrets;print(base64.b64encode(secrets.token_bytes(32)).decode())")
 export REGISTRY_SIGNING_KEY_ID=registry-local-1
 ```
@@ -358,11 +428,27 @@ databases.
   registry's own body builders, canonical JSON and signer with the published seed (which the running
   registry refuses, decision 21).
 - `test_delivery_use_cases.py`: `FetchCertificate`, `FetchLatestCheckpoint` and `DeliverOutbox` alone.
+- `test_reads.py`: every WP7 edge case over HTTP on real PostgreSQL as the app role: the submission
+  read is the first response's bytes and another member's is 404; each party lists a case from its
+  own side; `status`, `limit`, `offset` and `total`; positions that clear, confirm, stay open, repeat
+  or are refused (409 both ways, 404 for a stranger); the Rule C exemption after
+  `CLEARED_DATA_ERROR`, through HTTP (decision 22); the ledger headers for every member, 403 for a
+  bank key's `view=full` and 200 for the auditor's; the query checks in the double's order; an
+  unknown path is 404 `NOT_FOUND` and a wrong method 405 with `Allow`; a repeated `X-Request-ID` is
+  422; the access rows (template, status, credential) and log lines (template, no token, no id, no
+  query); a row that cannot be written leaves the response.
+- `test_reads_use_cases.py`: the position rules, `ResolveCase`, `FetchSubmission`, `ListCases`,
+  `ReadLedger`, the two authentications and `RecordAccess` alone.
+- `test_table_dump.py`: the WP7 done-check. After a pledge of the tokens of
+  `contracts/examples/vectors/tokenization.json`, a dump of every table holds those tokens and not
+  the vector loan's VIN, borrower, lender, date or canonical values, nor any API key.
 - `test_oracle_double.py` (`RUBRIC.md` "Test against Nayan"): the contract's pledge and release
   examples, a Rule C pair and a reused key through the registry and through `RegistryDouble` with
   the same members, seed, clock and ids. Every response has the same bytes, and the ledgers,
   checkpoints, certificates and outboxes are equal. The delivery routes then answer what the
-  double's reads answer, before and after the same acknowledgements. It and `test_genesis.py` are
+  double's reads answer, before and after the same acknowledgements, and the WP7 routes answer what
+  the double answers: submission reads, case pages, positions and their refusals, both ledger
+  views and the Rule C exemption. It and `test_genesis.py` are
   the only files that import `onepledge_contract_fakes`.
 - `test_settings.py`, `test_health.py`, `test_serve.py`, `test_migrations.py`, `test_architecture.py`:
   the settings, the health body, the process (it serves the contract's pledge example over TCP),

@@ -158,3 +158,23 @@ class OutboxMessageNotFoundError(RequestError):
 
 class NoCheckpointError(RequestError):
     """No checkpoint has been signed yet (404 NO_CHECKPOINT)."""
+
+
+class ForbiddenError(RequestError):
+    """The key may not do this: `view=full` of the ledger without the auditor key (403 FORBIDDEN)."""
+
+
+class SubmissionNotFoundError(RequestError):
+    """No submission with this id belongs to the caller (404 SUBMISSION_NOT_FOUND)."""
+
+
+class CaseNotFoundError(RequestError):
+    """The caller is not a party to a case with this id (404 CASE_NOT_FOUND), so existence is not revealed."""
+
+
+class CaseAlreadyResolvedError(RequestError):
+    """The case is closed and the caller did not record this position on it (409 CASE_ALREADY_RESOLVED)."""
+
+
+class PositionAlreadyRecordedError(RequestError):
+    """The caller already recorded the other position on this open case (409 POSITION_ALREADY_RECORDED)."""

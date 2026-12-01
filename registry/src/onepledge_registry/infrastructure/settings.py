@@ -156,6 +156,20 @@ def read_members(environ: Mapping[str, str]) -> tuple[MemberCredential, ...]:
     return tuple(members)
 
 
+def read_auditor_key_sha256(environ: Mapping[str, str], members: tuple[MemberCredential, ...]) -> str:
+    """REGISTRY_AUDITOR_KEY_SHA256: the SHA-256 hex of the auditor's key, no member's (SPEC_DECISIONS 27).
+
+    One key is one principal, so a hash that is also a member's is refused, as the double refuses it.
+    """
+    name = "REGISTRY_AUDITOR_KEY_SHA256"
+    value = _required(environ, name)
+    if not _SHA256_HEX.fullmatch(value):
+        raise ConfigurationError(name, "must be 64 lower case hexadecimal characters")
+    if any(member.api_key_sha256 == value for member in members):
+        raise ConfigurationError(name, "must differ from every member's api_key_sha256")
+    return value
+
+
 def read_signing_seed(environ: Mapping[str, str]) -> bytes:
     """REGISTRY_SIGNING_SEED_B64: standard base64 of a 32 byte Ed25519 seed (SPEC_DECISIONS 21).
 
@@ -262,22 +276,26 @@ class ProvisionSettings:
 
 @dataclass(frozen=True)
 class MigrateSettings:
-    """What `db migrate` needs: the owner URL, the members, and the key that signs checkpoint 1.
+    """What `db migrate` needs: the owner URL, the members, the auditor's key hash, and the key that signs.
 
     The seed and the URL are secrets and never appear in the `repr`.
     """
 
     migration_url: str = field(repr=False)
     members: tuple[MemberCredential, ...]
+    auditor_key_sha256: str
     signing_seed: bytes = field(repr=False)
     signing_key_id: str
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> MigrateSettings:
-        """Read MIGRATION_DATABASE_URL, REGISTRY_MEMBERS and the two REGISTRY_SIGNING variables."""
+        """Read MIGRATION_DATABASE_URL, REGISTRY_MEMBERS, REGISTRY_AUDITOR_KEY_SHA256 and the signing pair."""
+        migration_url = read_database_url(environ, "MIGRATION_DATABASE_URL")
+        members = read_members(environ)
         return cls(
-            migration_url=read_database_url(environ, "MIGRATION_DATABASE_URL"),
-            members=read_members(environ),
+            migration_url=migration_url,
+            members=members,
+            auditor_key_sha256=read_auditor_key_sha256(environ, members),
             signing_seed=read_signing_seed(environ),
             signing_key_id=read_signing_key_id(environ),
         )

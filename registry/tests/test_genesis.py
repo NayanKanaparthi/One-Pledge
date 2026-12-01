@@ -57,6 +57,9 @@ def members(count: int = 2) -> tuple[MemberCredential, ...]:
     )
 
 
+AUDITOR = "e" * 64
+
+
 def genesis(memory: MemoryUnitOfWork, clock: FixedClock, ids: CountingIds, seed: bytes) -> RecordGenesis:
     return RecordGenesis(memory, SignCheckpoint(Ed25519Signer(seed, KEY_ID), ids), clock)
 
@@ -65,7 +68,7 @@ def test_two_members_give_seq_1_and_2_then_checkpoint_1_and_seq_3(
     memory: MemoryUnitOfWork, clock: FixedClock, ids: CountingIds
 ) -> None:
     two = members(2)
-    outcome = genesis(memory, clock, ids, secrets.token_bytes(32)).run(two)
+    outcome = genesis(memory, clock, ids, secrets.token_bytes(32)).run(two, AUDITOR)
     events = memory.state.events
     assert [(e.seq, e.event_type) for e in events] == [
         (1, EventType.MEMBER_JOINED),
@@ -98,7 +101,7 @@ def test_two_members_give_seq_1_and_2_then_checkpoint_1_and_seq_3(
 def test_every_genesis_time_is_the_same_whole_second(
     memory: MemoryUnitOfWork, clock: FixedClock, ids: CountingIds
 ) -> None:
-    genesis(memory, clock, ids, secrets.token_bytes(32)).run(members(3))
+    genesis(memory, clock, ids, secrets.token_bytes(32)).run(members(3), AUDITOR)
     second = clock.now().replace(microsecond=0)
     assert {e.recorded_at for e in memory.state.events} == {second}
     assert memory.state.checkpoints[0].body.signed_at == second
@@ -110,7 +113,7 @@ def test_the_checkpoint_signature_verifies_over_the_canonical_body(
     memory: MemoryUnitOfWork, clock: FixedClock, ids: CountingIds
 ) -> None:
     seed = secrets.token_bytes(32)
-    genesis(memory, clock, ids, seed).run(members(2))
+    genesis(memory, clock, ids, seed).run(members(2), AUDITOR)
     signed = memory.state.checkpoints[0]
     public = Ed25519PrivateKey.from_private_bytes(seed).public_key()
     public.verify(base64.b64decode(signed.signature), canonical_json(signed.body.to_json()))
@@ -127,7 +130,7 @@ def test_each_member_gets_one_checkpoint_message_at_position_1(
     memory: MemoryUnitOfWork, clock: FixedClock, ids: CountingIds
 ) -> None:
     three = members(3)
-    genesis(memory, clock, ids, secrets.token_bytes(32)).run(three)
+    genesis(memory, clock, ids, secrets.token_bytes(32)).run(three, AUDITOR)
     queued = memory.state.outbox
     assert [(q.message.member_id, q.position, q.message.type) for q in queued] == [
         (m.member_id, 1, MessageType.CHECKPOINT) for m in three
@@ -141,11 +144,11 @@ def test_a_second_run_appends_nothing_and_keeps_the_credentials_current(
 ) -> None:
     seed = secrets.token_bytes(32)
     two = members(2)
-    genesis(memory, clock, ids, seed).run(two)
+    genesis(memory, clock, ids, seed).run(two, AUDITOR)
     before = list(memory.state.events)
     rotated = (two[0], MemberCredential(two[1].member_id, "b" * 64))
     clock.advance(60)
-    outcome = genesis(memory, clock, ids, seed).run(tuple(reversed(rotated)))
+    outcome = genesis(memory, clock, ids, seed).run(tuple(reversed(rotated)), AUDITOR)
     assert memory.state.events == before
     assert (outcome.recorded, outcome.head_seq, outcome.members_joined, outcome.checkpoint) == (
         False,
@@ -155,6 +158,7 @@ def test_a_second_run_appends_nothing_and_keeps_the_credentials_current(
     )
     assert memory.state.credentials[two[1].api_key_sha256] == (two[1].member_id, False)
     assert memory.state.credentials["b" * 64] == (two[1].member_id, True)
+    assert memory.state.credentials[AUDITOR] == (None, True)
 
 
 @pytest.mark.parametrize("change", ["added", "removed", "replaced"])
@@ -163,11 +167,11 @@ def test_a_changed_member_list_is_refused_and_nothing_is_written(
 ) -> None:
     seed = secrets.token_bytes(32)
     two = members(2)
-    genesis(memory, clock, ids, seed).run(two)
+    genesis(memory, clock, ids, seed).run(two, AUDITOR)
     state = memory.state
     changed = {"added": (*two, *members(1)), "removed": two[:1], "replaced": (two[0], *members(1))}[change]
     with pytest.raises(MemberListChangedError) as raised:
-        genesis(memory, clock, ids, seed).run(changed)
+        genesis(memory, clock, ids, seed).run(changed, AUDITOR)
     assert memory.state is state
     assert "Nothing was written" in raised.value.sentence
 
@@ -176,7 +180,7 @@ def test_no_member_is_refused_before_anything_is_written(
     memory: MemoryUnitOfWork, clock: FixedClock, ids: CountingIds
 ) -> None:
     with pytest.raises(ValueError, match="at least one member"):
-        genesis(memory, clock, ids, secrets.token_bytes(32)).run(())
+        genesis(memory, clock, ids, secrets.token_bytes(32)).run((), AUDITOR)
     assert memory.commits == 0
 
 
@@ -197,7 +201,7 @@ def test_genesis_matches_the_registry_double_byte_for_byte(
         clock,
         TextIds(),
     )
-    genesis(memory, clock, ids, seed).run(two)
+    genesis(memory, clock, ids, seed).run(two, AUDITOR)
     dump = double.test_controls.dump()
     ours = [
         {

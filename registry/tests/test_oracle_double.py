@@ -7,6 +7,9 @@ second pledge, a Rule C pair, and a reused key. Every response must have the sam
 the end the ledgers (headers and payloads), checkpoints, certificates and outboxes must be equal.
 The WP6 delivery routes must then answer what the double's reads answer: each member's outbox, each
 certificate for its member, the latest checkpoint, and the same pages after the same acknowledgements.
+The WP7 routes must too: each submission read, each case page, each position on a case (and its
+refusals), the ledger's headers for a member and its full view for the auditor, and the Rule C
+exemption after a `CLEARED_DATA_ERROR`.
 This and `test_genesis.py` are the only files that import `onepledge_contract_fakes`.
 """
 
@@ -25,11 +28,15 @@ from onepledge_registry.domain.canonical_json import canonical_sha256
 from onepledge_registry.domain.errors import IdempotencyKeyReusedError
 from onepledge_registry.interface.wire import parse_submission
 
+from onepledge_contract_fakes.errors import CaseAlreadyResolvedError as DoubleCaseResolved
 from onepledge_contract_fakes.errors import CertificateNotFoundError as DoubleCertificateNotFound
 from onepledge_contract_fakes.errors import IdempotencyKeyReusedError as DoubleKeyReused
 from onepledge_contract_fakes.errors import OutboxMessageNotFoundError as DoubleMessageNotFound
+from onepledge_contract_fakes.errors import PositionAlreadyRecordedError as DoublePositionRecorded
 from onepledge_contract_fakes.registry.config import RegistryConfig
 from onepledge_contract_fakes.registry.double import RegistryDouble
+from onepledge_contract_fakes.registry.model import CaseStatus as DoubleCaseStatus
+from onepledge_contract_fakes.registry.model import Position as DoublePosition
 from onepledge_contract_fakes.registry.wire import SubmissionRequestModel as DoubleRequest
 from onepledge_contract_fakes.settings import MemberCredential as DoubleMember
 from onepledge_contract_fakes.testing import CountingIds as DoubleIds
@@ -70,7 +77,7 @@ class Pair:
             members=members,
             signing_seed=registry.database.seed,
             signing_key_id=KEY_ID,
-            auditor_key_sha256="f" * 64,
+            auditor_key_sha256=registry.database.auditor_key_sha256,
         )
         self.double = RegistryDouble(config, DoubleClock(registry.clock.now()), DoubleIds())
 
@@ -241,3 +248,80 @@ def test_the_delivery_routes_answer_what_the_doubles_reads_answer(pair: Pair) ->
         pair.double.ack(ids[1], message_id)
     for member, member_id in enumerate(ids):
         assert read(pair, member, "GET", "/v1/outbox?limit=200") == (200, pair.double.outbox(member_id, 200))
+
+
+def ask(pair: Pair, who: int | str, method: str, url: str, document: object = None) -> tuple[int, Any]:
+    """One route as member `who` or as the auditor (`"auditor"`): the status and the parsed body."""
+    database = pair.registry.database
+    key = database.auditor_key if who == "auditor" else database.api_keys[int(who)]
+    headers = [("X-API-Key", key)]
+    content = None
+    if document is not None:
+        content, headers = json.dumps(document).encode(), [*headers, ("Content-Type", "application/json")]
+    response = pair.registry.api.request(method, url, content=content, headers=headers)
+    return response.status_code, (response.json() if response.content else None)
+
+
+def test_the_wp7_routes_answer_what_the_doubles_reads_and_positions_answer(pair: Pair) -> None:
+    first_ref, second_ref = (item["item_ref"] for item in PLEDGE["items"][:2])
+    a_first, _ = pair.submit(0, PLEDGE, secrets.token_hex(32))
+    b_first, _ = pair.submit(1, PLEDGE, secrets.token_hex(32))
+    pair.submit(0, {**PLEDGE, "items": [loan("VIN-W1", first_ref)]}, secrets.token_hex(32))
+    fields, _ = pair.submit(1, {**PLEDGE, "items": [loan("VIN-W2", second_ref)]}, secrets.token_hex(32))
+    ids = pair.registry.member_ids
+    for member, result in ((0, a_first), (1, b_first), (1, fields)):
+        submission_id = json.loads(result)["submission_id"]
+        url = f"/v1/submissions/{submission_id}"
+        assert ask(pair, member, "GET", url) == (200, pair.double.submission(ids[member], submission_id))
+        assert ask(pair, 1 - member, "GET", url)[0] == 404
+    for member, member_id in enumerate(ids):
+        assert ask(pair, member, "GET", "/v1/cases?limit=200") == (
+            200,
+            pair.double.cases(member_id, None, 200, 0),
+        )
+        page = pair.double.cases(member_id, DoubleCaseStatus.OPEN, 2, 1)
+        assert ask(pair, member, "GET", "/v1/cases?status=OPEN&limit=2&offset=1") == (200, page)
+    cleared, differing, confirmed = (r["case_id"] for r in json.loads(b_first)["results"])
+    rule_c = json.loads(fields)["results"][0]["case_id"]
+    steps = [
+        (0, cleared, "DATA_ERROR"),
+        (1, cleared, "DATA_ERROR"),
+        (0, differing, "CONFIRMED_DOUBLE_PLEDGE"),
+        (1, differing, "DATA_ERROR"),
+        (1, confirmed, "CONFIRMED_DOUBLE_PLEDGE"),
+        (0, confirmed, "CONFIRMED_DOUBLE_PLEDGE"),
+        (1, cleared, "DATA_ERROR"),
+        (0, rule_c, "DATA_ERROR"),
+        (1, rule_c, "DATA_ERROR"),
+    ]
+    for member, case_id, value in steps:
+        theirs = pair.double.record_position(ids[member], case_id, DoublePosition(value))
+        assert ask(pair, member, "POST", f"/v1/cases/{case_id}/resolution", {"position": value}) == (
+            200,
+            theirs,
+        )
+    refusals = [
+        (0, differing, "DATA_ERROR", 409, DoublePositionRecorded),
+        (1, cleared, "CONFIRMED_DOUBLE_PLEDGE", 409, DoubleCaseResolved),
+    ]
+    for member, case_id, value, status, error in refusals:
+        assert ask(pair, member, "POST", f"/v1/cases/{case_id}/resolution", {"position": value})[0] == status
+        with pytest.raises(error):
+            pair.double.record_position(ids[member], case_id, DoublePosition(value))
+    exempt, _ = pair.submit(1, {**PLEDGE, "items": [loan("VIN-W2", second_ref)]}, secrets.token_hex(32))
+    assert json.loads(exempt)["results"][0]["result"] == "LOCKED"
+    for member, member_id in enumerate(ids):
+        assert ask(pair, member, "GET", "/v1/cases?limit=200") == (
+            200,
+            pair.double.cases(member_id, None, 200, 0),
+        )
+        assert our_outbox(pair.registry, member_id) == pair.double.outbox(member_id, 200)["messages"]
+        headers = pair.double.ledger_events(0, 500, False, "member")
+        assert ask(pair, member, "GET", "/v1/ledger/events") == (200, headers)
+        assert ask(pair, member, "GET", "/v1/ledger/events?view=full")[0] == 403
+    full = pair.double.ledger_events(0, 500, True, "auditor")
+    assert ask(pair, "auditor", "GET", "/v1/ledger/events?view=full") == (200, full)
+    tail = pair.double.ledger_events(3, 4, True, "auditor")
+    assert ask(pair, "auditor", "GET", "/v1/ledger/events?view=full&after_seq=3&limit=4") == (200, tail)
+    assert ask(pair, "auditor", "GET", "/v1/checkpoints/latest") == (200, pair.double.latest_checkpoint())
+    assert our_events(pair.registry) == pair.double.test_controls.dump()["events"]
