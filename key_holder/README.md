@@ -180,6 +180,28 @@ psql "$KH1_OWNER_URL" -c "SELECT member_id, request_id, item_count, at FROM eval
 
 Demo traffic has no TLS. A real deployment puts TLS in front of both holders (`SPEC.md` N6).
 
+## Pointing the bank at the key holders
+
+The bank is not changed. It finds the holders by four of its own variables (`bank_agent/README.md`
+"Configuration"; `docs/layer2/SPEC.md` section 9), read by `onepledge-bank serve` and `worker`:
+
+| Bank variable | Holds |
+|---|---|
+| `KEY_HOLDER_1_URL` | kh1's base URL, `http://BIND_HOST:PORT` of kh1, for example `http://127.0.0.1:8301` |
+| `KEY_HOLDER_1_API_KEY` | the bank's key for kh1: its SHA-256 hex is the bank's entry in kh1's `MEMBER_KEY_HASHES` |
+| `KEY_HOLDER_2_URL` | kh2's base URL, for example `http://127.0.0.1:8302` |
+| `KEY_HOLDER_2_API_KEY` | the bank's key for kh2: its SHA-256 hex is the bank's entry in kh2's `MEMBER_KEY_HASHES` |
+
+The two keys may differ; layer 1's `.env` gives each bank one per holder (`BANK_<CODE>_KH1_API_KEY`,
+`BANK_<CODE>_KH2_API_KEY`). The member id of an entry names the bank in the holder's log; the layer 2
+script uses the bank's `REGISTRY_MEMBER_ID`. The bank calls the holders in the order `SPEC.md` section 9
+gives: it blinds each field, sends `POST /v1/evaluate` with `key_version` null to kh1, sends kh1's
+`elements` unchanged to kh2, then unblinds and derives each token itself. Both holders must use key
+version 1 here, because the registry's `ACTIVE_KEY_VERSION` is `1.1`.
+
+`registry/scripts/join_bank.sh` serves both holders this way next to the real registry and runs
+the unchanged bank against them. `registry/README.md` "Pointing the bank at layer 2" explains it.
+
 ## Tests
 
 ```

@@ -289,3 +289,35 @@ Precedence for layer 2:
 **Decision.** At WP8, Shreyas chose the option labelled "Database only (Recommended)". That option read: "DATABASE_URL, any role that can SELECT ledger_events, checkpoints and certificates (the app role or the owner). Everything is read in one READ ONLY, REPEATABLE READ transaction, so the verifier cannot write and sees one moment. No export format is invented."
 
 **Affects.** WP8 (`ledger_verifier/`).
+
+## 33. A tape enters the unchanged bank through its own HTTP API (BUILD_INSTRUCTIONS C9)
+
+**Question.** WP9 and `RUBRIC.md` JOIN-01 need the unchanged bank to run pledges against the real URLs. When C9 was written the bank had no way in for a tape outside its tests. `origin/main`, merged into the layer 2 branches, now has the bank's HTTP API with `POST /v1/tapes` (`bank_agent/README.md` "HTTP API" and "Running it by hand"), and layer 1's `onepledge-eval replay` uploads a data set's whole timeline through it, talking only HTTP to the banks.
+
+**Decision.** At WP9, Shreyas chose the option labelled "Bank HTTP API via replay (Recommended)". That option read: "Banks and outside records started by hand from `onepledge-eval stack env <service>`, doubles never started. Real kh1, kh2, registry serve on the doubles' ports 8301/8302/8400 and accept the bank keys .env already holds. The bank env changes only REGISTRY_PUBLIC_KEYS (real registry seed). `onepledge-eval replay` uploads every tape." So the bank's own variables point it at layer 2: the URLs and API keys are the ones layer 1's `.env` already gives each bank, and `REGISTRY_PUBLIC_KEYS` holds the public key of the real registry's own seed. The ports are the ones the banks' environment names, not fixed in the script.
+
+**Affects.** WP9 (`registry/scripts/join_bank.sh`, `registry/README.md`, `key_holder/README.md`).
+
+## 34. WP9 is one script under registry/ and two README sections
+
+**Question.** `WORK_PACKAGES.md` WP9 allows "a script or documented command sequence ... under `registry/` or `key_holder/` only if it does not wrap or patch his code".
+
+**Decision.** At WP9, Shreyas chose the option labelled "Script + README (Recommended)". That option read: "registry/scripts/join_bank.sh calls only console scripts and HTTP: provision and serve the real layer 2 processes from .env plus fresh layer 2 secrets, start the banks, replay, then the checks. Both READMEs list the variables and how to run it." The layer 2 secrets (the holders' scalars, the signing seed, the auditor's key, the database passwords) are made fresh by each run and live only in the script's shell.
+
+**Affects.** WP9 (`registry/scripts/join_bank.sh`, `registry/README.md` "Pointing the bank at layer 2", `key_holder/README.md` "Pointing the bank at the key holders").
+
+## 35. How WP9's edge cases are shown
+
+**Question.** `WORK_PACKAGES.md` rule 6 makes a package's edge cases tests. WP9 adds no service behavior, and its done-check is "the scene notes with command output". Its edge cases are three members, a planted exact copy, an amount change still `LIKELY`, a release then another member's lock with no alert, 100 concurrent submits with one lock each time, and a database scan that finds no VIN, name, amount or date in the key holder or registry databases.
+
+**Decision.** At WP9, Shreyas chose the option labelled "Scene notes + 2 checks (Recommended)". That option read: "The done-check's scene notes from the full data set run show the first four. Plus a registry test with 100 rounds of two concurrent submits of one asset, and a scan script under registry/scripts that searches pg_dump of kh1, kh2 and registry for every VIN, borrower ref, loan number, amount and origination date of the tapes (the harness's raw_values forms, written out, not imported)." One difference from that text: `pg_dump` is not on `PATH` on the build machine (BUILD_INSTRUCTIONS section 4), so `registry/scripts/scan_raw_values.py` reads, as the superuser, every row of every table of each database as PostgreSQL's text form of the row. It searches the same stored data as a dump does, but not the schema text. The 100 rounds are `registry/tests/test_concurrent_pledges.py`; the scan's own test is `registry/tests/test_raw_value_scan.py`.
+
+**Affects.** WP9 (`registry/tests/`, `registry/scripts/scan_raw_values.py`).
+
+## 36. The registry typecheck line covers registry/scripts
+
+**Question.** `make typecheck` runs mypy over `registry/src`, `registry/tests` and `registry/migrations` only, so `registry/scripts/scan_raw_values.py` (decision 35) is linted by ruff but not type-checked in `make ci`. `WORK_PACKAGES.md` rule 5 lets the `Makefile` change only when a package says so, and WP9 does not.
+
+**Decision.** At WP9, Shreyas approved one `Makefile` change, as decisions 17 and 30 did for their packages: the registry typecheck line becomes `@$(MYPY) registry/src registry/tests registry/migrations registry/scripts`. Nothing else in the `Makefile` changes.
+
+**Affects.** WP9 (`Makefile` typecheck target, the registry line only).

@@ -95,7 +95,7 @@ typecheck: ## Run mypy in strict mode over every source and test tree
 	@echo "typecheck: key_holder"
 	@MYPYPATH=bank_agent/src $(MYPY) key_holder/src key_holder/tests key_holder/migrations
 	@echo "typecheck: registry"
-	@$(MYPY) registry/src registry/tests registry/migrations
+	@$(MYPY) registry/src registry/tests registry/migrations registry/scripts
 	@echo "typecheck: ledger_verifier"
 	@MYPYPATH=bank_agent/src $(MYPY) ledger_verifier/src ledger_verifier/tests
 

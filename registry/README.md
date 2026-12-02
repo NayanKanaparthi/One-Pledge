@@ -11,7 +11,9 @@ idempotency, which also writes the certificate, the checkpoint and the outbox ro
 routes the bank uses after a submission (the certificate, the latest checkpoint, the outbox and its
 acknowledgement), and every other path of `registry.yaml`: the submission read, the cases and
 their resolution (`SPEC_DECISIONS.md` decision 22), the ledger events with the auditor's full view
-(decision 27), the 404 and 405 envelopes, and the access log (decisions 6 and 28).
+(decision 27), the 404 and 405 envelopes, and the access log (decisions 6 and 28). WP9 adds no
+service behavior: `scripts/join_bank.sh` runs the unchanged bank against the real holders and
+registry ("Pointing the bank at layer 2").
 
 ## Submissions
 
@@ -298,6 +300,9 @@ registry/
       interface/
         http  wire  plumbing # create_app, the request rules, the envelope and the middleware
         composition  cli     # wiring, onepledge-registry
+  scripts/
+    join_bank.sh          # the unchanged bank against the real kh1, kh2 and registry (WP9)
+    scan_raw_values.py    # the raw value scan of the key holder and registry databases (WP9)
   tests/
 ```
 
@@ -386,6 +391,94 @@ member's key, `REGISTRY_MEMBER_ID` to its member id, and `REGISTRY_PUBLIC_KEYS` 
 
 Demo traffic has no TLS. A real deployment puts TLS in front of the registry (`SPEC.md` N6).
 
+## Pointing the bank at layer 2
+
+The bank is not changed (`docs/layer2/SPEC.md` section 9). It is pointed at the two key holders and
+the registry by eight of its own variables (`bank_agent/README.md` "Configuration"), read by
+`onepledge-bank serve`, `worker`, `registry sync` and `integrity verify`:
+
+| Bank variable | Points at | Holds |
+|---|---|---|
+| `KEY_HOLDER_1_URL`, `KEY_HOLDER_1_API_KEY` | kh1 | kh1's base URL; the key whose SHA-256 is the bank's entry in kh1's `MEMBER_KEY_HASHES` |
+| `KEY_HOLDER_2_URL`, `KEY_HOLDER_2_API_KEY` | kh2 | the same for kh2 (`key_holder/README.md` "Pointing the bank at the key holders") |
+| `REGISTRY_URL` | the registry | `http://BIND_HOST:PORT`, for example `http://127.0.0.1:8400` |
+| `REGISTRY_API_KEY` | the registry | the key whose SHA-256 is this member's `api_key_sha256` in `REGISTRY_MEMBERS` |
+| `REGISTRY_MEMBER_ID` | the registry | this member's `member_id` in `REGISTRY_MEMBERS` |
+| `REGISTRY_PUBLIC_KEYS` | the registry signing key | `{"<REGISTRY_SIGNING_KEY_ID>": "<public key of REGISTRY_SIGNING_SEED_B64>"}`, exported as "Configuration" shows. The bank never fetches a key from the registry. |
+
+The bank's calls, which layer 2 accepts unchanged (`SPEC.md` section 9): blind each field; `POST
+/v1/evaluate` on kh1 with `key_version` null; the same on kh2 with kh1's elements; unblind and derive
+each 64 hex token; `POST /v1/submissions` with `Idempotency-Key`; then `GET
+/v1/certificates/{certificate_id}`, `GET /v1/outbox`, `POST /v1/outbox/{message_id}/ack`, and the
+checkpoint check with `GET /v1/ledger/events?view=headers`.
+
+### The join run (scenes 2, 3, 4, 6, 7, 8 and 9)
+
+`scripts/join_bank.sh` runs the unchanged bank against the real kh1, kh2 and registry over a whole
+data set (`SPEC_DECISIONS.md` decisions 33 to 35). It calls only console scripts and HTTP routes,
+and imports or patches nothing of layer 1. From the repository root, once per machine, with
+PostgreSQL 16 running:
+
+```
+. .venv/bin/activate && make setup
+python3 -m pip install -e "key_holder[dev]" -e "registry[dev]" -e "ledger_verifier[dev]"
+make env          # the root .env of layer 1, with fresh secrets (onepledge-eval env init)
+make data         # var/data/full-20261117
+registry/scripts/join_bank.sh var/data/full-20261117
+```
+
+What it does, in order:
+
+1. Layer 1, by its own commands: `onepledge-eval stack down`, `db reset` (the four layer 1
+   databases of the `.env` prefix are dropped and made again) and `seed`.
+2. Layer 2, with fresh secrets that exist only in the script's shell: a scalar per holder, a signing
+   seed, the auditor's key and six database passwords. The registry's members are the three banks
+   of `.env` in the order Harbor, Northgate, Calder: each `REGISTRY_MEMBER_ID` with the SHA-256 of
+   that bank's `REGISTRY_API_KEY`. kh1's `MEMBER_KEY_HASHES` holds the SHA-256 of each bank's
+   `KEY_HOLDER_1_API_KEY`, and kh2's of each `KEY_HOLDER_2_API_KEY`. It drops and makes again `{prefix}_join_kh1`, `{prefix}_join_kh2` and
+   `{prefix}_join_registry`, runs `db provision` and `db migrate` for each, and serves kh1, kh2 and
+   the registry on the URLs the banks' own environment names (`onepledge-eval stack env bank-<code>`:
+   ports 8301, 8302 and 8400 with the default `.env`). The test doubles are never started.
+3. Outside records and the three banks, each started with exactly the variables of `onepledge-eval
+   stack env <service>`, plus `PATH` and `HOME`. The one bank variable that differs from layer 1's
+   stack is `REGISTRY_PUBLIC_KEYS`, which holds the real registry's public key under
+   `REGISTRY_SIGNING_KEY_ID` of `.env`.
+4. `onepledge-eval replay`: every tape of the data set's timeline, S01 to S15, uploaded through each
+   bank's `POST /v1/tapes` as its demo user and followed to COMPLETED, S14 and S15 released at one
+   instant, each bank syncing its outbox after every step.
+5. Per bank: `onepledge-bank tapes list`; `alerts list`, written to `var/log/join-alerts-<bank>.txt`
+   and, with `--json`, to `.json`, from which it prints the alerts counted by role, match kind and
+   basis, one `LIKELY` alert's matched fields and explanation, and how often another bank's member
+   id, code or name appears in them (`RUBRIC.md` JOIN-01; exit 1 unless none); and `integrity
+   verify` (exit 0: every checkpoint and certificate verified under `REGISTRY_PUBLIC_KEYS`).
+6. Scene 6: two events of `GET /v1/ledger/events?view=full` under the auditor's key, from the first
+   `LOCK_ACQUIRED`, and the ledger's counts by event type.
+7. The raw value scan: `scripts/scan_raw_values.py` over the three layer 2 databases (exit 0), then
+   over Harbor's bank database as a control (exit 1, the values are there).
+8. Scene 9: `onepledge-ledger-verifier verify` on the live database (exit 0); every process
+   stopped; a copy of the registry database whose first `LOCK_ACQUIRED` event has its `payload_hash`
+   set to 64 zeros by the method of `ledger_verifier/README.md` (exit 1, naming that seq); the
+   original again (exit 0); the copy dropped.
+
+Each step prints a `join:` line and each check its exit code; the script exits 0 only when every
+step and check gave its expected result, 1 otherwise, 2 for a usage error. Every process it started
+is stopped when it ends, whatever happened; the logs are `var/log/join-*.log` and the databases are
+left for inspection as the PostgreSQL superuser. No secret is printed or written to a file.
+
+Every database name and port comes from `.env` through the banks' own environment, so the run can
+be kept away from another stack: set `ONEPLEDGE_DB_PREFIX` and `ONEPLEDGE_PORT_BASE` in `.env` (as
+`.env.example` says, to run a second stack side by side) and the script resets and uses only that
+prefix's databases (`{prefix}_bank_*`, `{prefix}_outside`, `{prefix}_join_*`) on that base's ports.
+
+`scripts/scan_raw_values.py --data-dir DIR DATABASE...` reads every data row of every tape under
+`DIR/tapes` and takes the forms layer 1's scorecard searches for: the VIN as written and upper cased
+without spaces and hyphens, the borrower reference as written and without separators (the tapes carry
+no person's name; this reference identifies the borrower), the lender's loan number, the original
+amount and the balance as `d.dd` and `$d,ddd.dd`, and the origination date as `YYYY-MM-DD`,
+`MM/DD/YYYY` and `DD-Mon-YYYY`. As the superuser of `PG_ADMIN_URL` it reads every row of every table
+of each database as PostgreSQL's text form of the row, and counts a value only as a whole token,
+without regard to case. It prints counts by table and kind, never a value.
+
 ## Tests
 
 ```
@@ -453,3 +546,10 @@ databases.
 - `test_settings.py`, `test_health.py`, `test_serve.py`, `test_migrations.py`, `test_architecture.py`:
   the settings, the health body, the process (it serves the contract's pledge example over TCP),
   the Alembic layout and the layer rules.
+- `test_concurrent_pledges.py` (WP9, `BUILD_PLAN.md` section 11): the registry served as a process
+  with three members; in each of 100 rounds two members send `POST /v1/submissions` for the same
+  asset over TCP, released by one barrier, the pair rotating over the three members. Every round
+  gives one `LOCKED` and one `CONFLICT` `EXACT` `ASSET`, and each asset holds exactly one lock.
+- `test_raw_value_scan.py` (WP9): `scripts/scan_raw_values.py` loaded from its path: the forms it
+  takes from both lenders' tape formats, the whole-token rule, and a scratch registry database that
+  holds no value until one is written into it (found, counted, never printed).
