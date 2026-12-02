@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import shutil
 from pathlib import Path
 
 import pytest
@@ -92,3 +93,20 @@ def test_make_setup_installs_every_package_with_the_constraints_file() -> None:
     assert len(installs) == len(_packages())
     for line, package in zip(installs, _packages(), strict=True):
         assert f"-c {constraints} " in line and line.endswith(f"-e {package.relative_to(REPOSITORY)}[dev]")
+
+
+@pytest.mark.integration
+def test_make_setup_passes_a_constraints_path_with_a_space_as_one_argument(tmp_path: Path) -> None:
+    """A checkout under a folder name with a space still installs with the constraints file.
+
+    `printf {%s}` stands in for Python and prints every argument it receives in braces, so a path
+    the shell split at the space shows as two arguments.
+    """
+    checkout = tmp_path / "Final Project"
+    checkout.mkdir()
+    shutil.copy(REPOSITORY / "Makefile", checkout / "Makefile")
+    shutil.copy(REPOSITORY / CONSTRAINTS_FILE, checkout / CONSTRAINTS_FILE)
+    (checkout / ".env").write_text("", encoding="ascii")
+    result = run(["make", "-s", "--no-print-directory", "-C", str(checkout), "setup", "PYTHON=printf {%s}"])
+    assert result.returncode == 0, result.stderr
+    assert f"{{-c}}{{{checkout / CONSTRAINTS_FILE}}}{{-e}}" in result.stdout

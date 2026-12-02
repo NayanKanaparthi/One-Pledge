@@ -76,7 +76,7 @@ evaluation/
       errors  settings  text_values  bounded_json  dataset  http_client
       runtime/
         topology  paths  secrets  env_file  stack_config  environments   # .env and per process variables
-        programs  processes  postgres  provisioner  seeder               # child programs and databases
+        programs  processes  process_view  postgres  provisioner  seeder # child programs and databases
         services  health  local_stack                                    # the launcher
       replay/
         bank_api  sessions  driver  double_controls

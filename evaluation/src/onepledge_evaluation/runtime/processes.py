@@ -2,11 +2,12 @@
 
 A pid file `var/run/<service>.pid` holds the pid of the service's own program, so `kill -9 $(cat
 var/run/bank-harbor.pid)` stops exactly that process. A pid is the service's only while that process
-is alive and, where the system shows command lines (`/proc`), runs the service's program; a pid
-file that names anything else is stale and is removed, never signalled. Children this process
-started are reaped through their handles, so an exited one is never mistaken for a running one;
-`stop` also waits, up to five seconds, until a stopped process another parent must reap has left
-the process table, so nothing of the stack is listed afterwards, not even as a zombie.
+is alive and, where the system shows command lines (`/proc` on Linux, `ps` elsewhere), runs the
+service's program; a pid file that names anything else is stale and is removed, never signalled.
+Children this process started are reaped through their handles, so an exited one is never mistaken
+for a running one; `stop` also waits, up to five seconds, until a stopped process another parent
+must reap has left the process table, so nothing of the stack is listed afterwards, not even as a
+zombie.
 """
 
 from __future__ import annotations
@@ -15,21 +16,21 @@ import os
 import signal
 import subprocess
 import time
-from pathlib import Path
 
 from onepledge_evaluation.runtime.paths import WorkPaths
+from onepledge_evaluation.runtime.process_view import ZOMBIE, ProcessView, for_this_system
 from onepledge_evaluation.text_values import IntegerIssue, parse_integer_text
 
 MAX_PID = 2**31 - 1
 REAP_WAIT_SECONDS = 5.0
-_PROC = Path("/proc")
 
 
 class ProcessTable:
     """Reads, writes and checks the pid files of one stack."""
 
-    def __init__(self, paths: WorkPaths) -> None:
+    def __init__(self, paths: WorkPaths, view: ProcessView | None = None) -> None:
         self._paths = paths
+        self._view = view if view is not None else for_this_system()
         self._children: dict[int, subprocess.Popen[bytes]] = {}
 
     def adopt(self, service: str, child: subprocess.Popen[bytes]) -> None:
@@ -60,7 +61,7 @@ class ProcessTable:
             os.kill(pid, 0)
         except (ProcessLookupError, PermissionError):
             return False
-        command = _command_line(pid)
+        command = self._view.command_line(pid)
         return command is None or program in command
 
     def running(self, service: str, program: str) -> int | None:
@@ -89,10 +90,9 @@ class ProcessTable:
             child.wait()
         self._wait_reaped(pid)
 
-    @staticmethod
-    def _wait_reaped(pid: int) -> None:
+    def _wait_reaped(self, pid: int) -> None:
         deadline = time.monotonic() + REAP_WAIT_SECONDS
-        while _is_zombie(pid) and time.monotonic() < deadline:
+        while self._view.state(pid) == ZOMBIE and time.monotonic() < deadline:
             time.sleep(0.1)
 
     def _wait_gone(self, pid: int, program: str) -> None:
@@ -107,21 +107,3 @@ class ProcessTable:
             os.kill(pid, number)
         except ProcessLookupError:
             return
-
-
-def _command_line(pid: int) -> str | None:
-    """The command line of `pid` where the system shows it (`/proc`), else None."""
-    path = _PROC / str(pid) / "cmdline"
-    try:
-        return path.read_bytes().replace(b"\0", b" ").decode("utf-8", errors="replace")
-    except OSError:
-        return None
-
-
-def _is_zombie(pid: int) -> bool:
-    """Whether `pid` has exited and still waits in the process table for its parent (`/proc`)."""
-    try:
-        stat = (_PROC / str(pid) / "stat").read_text(encoding="ascii", errors="replace")
-    except OSError:
-        return False
-    return stat.rsplit(")", 1)[-1].split()[:1] == ["Z"]

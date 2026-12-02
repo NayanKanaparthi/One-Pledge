@@ -24,6 +24,13 @@ from onepledge_evaluation.interface.composition import Harness
 from onepledge_evaluation.interface.output import Console
 from onepledge_evaluation.runtime.health import HealthProbe, HealthWaiter
 from onepledge_evaluation.runtime.local_stack import LocalStack
+from onepledge_evaluation.runtime.process_view import (
+    ZOMBIE,
+    ProcessView,
+    UnseenView,
+    every_view_of_this_system,
+    for_this_system,
+)
 from onepledge_evaluation.runtime.processes import ProcessTable
 from onepledge_evaluation.runtime.topology import REGISTRY
 from onepledge_evaluation.settings import running_environment
@@ -101,21 +108,47 @@ def test_a_pid_file_that_is_not_a_pid_is_ignored(harness: Harness) -> None:
     assert ProcessTable(harness.paths).pid(REGISTRY) is None
 
 
-def test_stop_returns_only_after_an_exited_process_is_reaped(harness: Harness) -> None:
+VIEWS = every_view_of_this_system()
+VIEW_IDS = [type(view).__name__ for view in VIEWS]
+
+
+def test_this_system_shows_process_state_one_way_or_another() -> None:
+    """Linux has `/proc` and `ps`, macOS has `ps`: the tests below never run for no source at all."""
+    assert VIEWS
+    assert not isinstance(for_this_system(), UnseenView)
+
+
+@pytest.mark.parametrize("view", VIEWS, ids=VIEW_IDS)
+def test_every_source_reads_a_live_process_and_a_missing_one_alike(view: ProcessView) -> None:
+    child = processes.start([processes.PYTHON, "-c", "import time; time.sleep(30)"])
+    try:
+        assert view.state(child.pid) in {"R", "S", "D"}
+        assert "time.sleep(30)" in (view.command_line(child.pid) or "")
+    finally:
+        processes.stop(child)
+    assert view.state(child.pid) is None
+    assert view.command_line(child.pid) is None
+
+
+@pytest.mark.parametrize("view", VIEWS, ids=VIEW_IDS)
+def test_stop_returns_only_after_an_exited_process_is_reaped(harness: Harness, view: ProcessView) -> None:
     """A stopped service is gone from the process table, not left as a zombie for `pgrep` to list."""
     child = processes.start([processes.PYTHON, "-c", "pass"])
-    while _state(child.pid) != "Z":
-        time.sleep(0.05)
     reaper = threading.Timer(0.5, child.wait)
-    reaper.start()
     try:
-        ProcessTable(harness.paths).stop(child.pid, "python", grace=5.0)
-        assert not Path(f"/proc/{child.pid}").exists()
+        _wait_for_state(view, child.pid, ZOMBIE)
+        reaper.start()
+        ProcessTable(harness.paths, view).stop(child.pid, "python", grace=5.0)
+        assert view.state(child.pid) is None
     finally:
-        reaper.join()
+        if reaper.is_alive() or reaper.finished.is_set():
+            reaper.join()
         processes.stop(child)
 
 
-def _state(pid: int) -> str:
-    """The state letter of /proc/PID/stat, the field after the parenthesised command."""
-    return Path(f"/proc/{pid}/stat").read_text(encoding="ascii").rsplit(")", 1)[1].split()[0]
+def _wait_for_state(view: ProcessView, pid: int, wanted: str) -> None:
+    """Poll the view until `pid` shows `wanted`, failing after ten seconds instead of hanging."""
+    deadline = time.monotonic() + 10.0
+    while view.state(pid) != wanted:
+        assert time.monotonic() < deadline, f"pid {pid} never showed state {wanted}"
+        time.sleep(0.05)

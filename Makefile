@@ -41,7 +41,7 @@ help: ## List the targets with one line each
 setup: ## Install every package editable with its dev tools, pinned by constraints.txt
 	@for p in $(PACKAGES); do \
 		echo "setup: installing $$p"; \
-		$(PYTHON) -m pip install --quiet $(PIP_FLAGS) -c $(CONSTRAINTS) -e "$$p[dev]" || exit 1; \
+		$(PYTHON) -m pip install --quiet $(PIP_FLAGS) -c "$(CONSTRAINTS)" -e "$$p[dev]" || exit 1; \
 	done
 	@if [ ! -f .env ]; then $(MAKE) --no-print-directory env; fi
 	@echo "setup: done"
@@ -63,9 +63,9 @@ constraints: ## Resolve every dependency afresh in a new environment and rewrite
 			"$$($(CONSTRAINTS_VENV)/bin/python -c 'import platform; print(platform.python_version())')" \
 			"$$(uname -s)"; \
 		$(CONSTRAINTS_VENV)/bin/python -m pip freeze --exclude-editable; \
-	} > $(CONSTRAINTS).new
-	@mv $(CONSTRAINTS).new $(CONSTRAINTS)
-	@echo "constraints: wrote $$(grep -c '==' $(CONSTRAINTS)) pins to constraints.txt; run make ci on them"
+	} > "$(CONSTRAINTS).new"
+	@mv "$(CONSTRAINTS).new" "$(CONSTRAINTS)"
+	@echo "constraints: wrote $$(grep -c '==' "$(CONSTRAINTS)") pins to constraints.txt; run make ci on them"
 
 lint: ## Check lint rules and formatting with ruff
 	@echo "lint: ruff check"
