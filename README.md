@@ -108,15 +108,18 @@ plan is [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 | `bank_agent/` | The program that runs inside one bank |
 | `contracts/` | OpenAPI drafts, examples, test vectors, the contract checker, and test doubles of the key holder and registry |
 | `evaluation/` | `onepledge-eval`: the `.env` file, the local stack launcher, replay, the scorecard and the demo |
+| `key_holder/` | `onepledge-keyholder`: one OPRF key holder; two processes of it run as holder 1 and holder 2 (layer 2) |
+| `registry/` | `onepledge-registry`: the shared registry of pledge locks, its insert-only ledger, and the script that joins the bank to layer 2 (layer 2) |
+| `ledger_verifier/` | `onepledge-ledger-verifier`: an independent check of the registry's ledger, checkpoints and certificates (layer 2) |
 | `tools/` | Shared test tooling: scratch databases, unit isolation, repository rules |
-| `docs/` | The team build plan and the layer 1 specification |
+| `docs/` | The team build plan and the layer 1 and layer 2 specifications |
 
 ## Status
 
 | Layer | State |
 |---|---|
 | 1: bank side and data | Built and tested: data generator, outside records, bank agent with its HTTP API, test doubles, and the evaluation harness with the demo and the scorecard |
-| 2: key holders, registry, ledger verifier | Starting |
+| 2: key holders, registry, ledger verifier | Built and tested: both key holders, the registry with every path of `registry.yaml`, the ledger verifier, and the join of the unchanged bank to them (work packages 1 to 9) |
 | 3: console, infra, end to end | Starting |
 | Shared contracts | Draft, awaiting Shreyas and Vedant's approval |
 
@@ -143,24 +146,91 @@ passes all eight scenes and all eight gates. `make scorecard` on the full data s
 rows, measured on `e0bb809`) finds every planted case as expected, with 0 false alarms, 0 false
 holds and 0 raw values in the doubles' traffic or the service logs.
 
-## For Shreyas (layer 2)
+Layer 2 today (it replaces the doubles with real services; the bank agent is unchanged):
 
-- Your contracts are `contracts/key_holder.yaml` and `contracts/registry.yaml`. Read
-  `contracts/README.md` first, then propose changes there.
-- `contracts/fakes/` holds runnable test doubles of the key holder (real ristretto255
-  OPRF) and the registry (lock rules, cases, Ed25519 signed certificates, hash chained
-  events, signed checkpoints, outbox, idempotent replay). They show the behaviour the
-  bank agent expects; they are not production code. Your services should pass the same
-  examples in `contracts/examples/` and the vectors in `contracts/examples/vectors/`.
-- The bank agent's registry and key holder clients are in
-  `bank_agent/src/onepledge_bank_agent/infrastructure/http/`. Point them at your services
-  instead of the doubles to test end to end.
+- `key_holder/` (`onepledge-keyholder`) serves `POST /v1/evaluate` of `contracts/key_holder.yaml`.
+  It multiplies each blinded ristretto255 point by its own secret scalar, so it never sees a loan
+  value. It checks each member's API key, enforces a daily element cap per member (429 with
+  `Retry-After`), and logs each request without any element. Holder 1 (port 8301) and holder 2
+  (port 8302) are two processes of this one package, each with its own scalar and database. Their
+  answers match the published vectors in `contracts/examples/vectors/tokenization.json`.
+- `registry/` (`onepledge-registry`, port 8400) serves every path of `contracts/registry.yaml`.
+  `POST /v1/submissions` decides each item in one database transaction:
+  - It locks a free asset token. A second member's claim on a held one is a CONFLICT on the asset,
+    EXACT when borrower, amount and day all match and LIKELY otherwise. A free asset that matches a
+    held loan on borrower plus amount and date fields is a LIKELY conflict on the fields.
+  - It handles releases and idempotent retries.
+  - It appends every fact to an insert-only, hash-chained ledger, issues an Ed25519 certificate,
+    and signs a checkpoint. It also queues outbox messages: an alert to each side of a new case,
+    an update to each side when a case is resolved, and every checkpoint to every member. No
+    message names another member.
+
+  Other routes serve the submission read, cases and their resolution, the ledger events (with a
+  full view for the auditor key only), and the bank's reads after a submission. A member sees only
+  its own tokens: another member's submission, certificate, case or outbox message is 404, never
+  403. `onepledge-registry db rebuild` checks the chain and
+  rebuilds every table derived from the ledger.
+- `ledger_verifier/` (`onepledge-ledger-verifier verify`) reads the registry database in one
+  read-only transaction and recomputes every event hash, checkpoint signature and certificate
+  itself, with public keys from its own configuration. It imports nothing from the registry. It
+  exits 0 only when everything verifies, and otherwise names the first broken seq.
+- `registry/scripts/join_bank.sh DATA_DIR` runs the unchanged bank against the real services
+  (scenes 2, 3, 4, 6, 7, 8 and 9 of `docs/BUILD_PLAN.md`). It starts outside records and three
+  bank agents whose key holder and registry URLs point at the real holders and registry, then
+  replays every tape and checks:
+  - each bank's alerts, and that no bank sees another bank's identity;
+  - each bank's integrity report;
+  - the auditor's view of the ledger;
+  - a scan of the key holder and registry databases for every raw tape value;
+  - the verifier on the live ledger and on a copy with one hash changed.
+
+  `make up`, `make demo` and `make scorecard` still run against the doubles.
+
+Last full run, on `main` at `ecd0803` on Shreyas's Mac:
+
+- `make ci` passed lint, mypy strict, the contract check and 6,198 tests (0 failed), with the
+  coverage gates above.
+- The layer 2 packages hold 722 of those tests: key holder 256, registry 388, ledger verifier 78.
+  Among them, two members race for the same asset 100 times and get exactly one lock each time.
+- `registry/scripts/join_bank.sh var/data/full-20261117` exited 0:
+  - All 15 tapes completed. The two pledges submitted at the same instant gave one bank 50 locks
+    and the other 40 locks and 10 conflicts.
+  - Harbor saw 85 alerts, Northgate 65 and Calder 70, with another bank named 0 times.
+  - The integrity report was OK at all three banks, with 22 of 22 checkpoints verified.
+  - The ledger held 5,255 events: 4,929 locks, 110 conflicts, 60 releases, 21 certificates and 22
+    checkpoints.
+  - 0 of 39,799 raw tape values appeared in the key holder and registry databases. As a control,
+    the same scan found 59,547 in Harbor's own bank database.
+  - The verifier passed the live ledger. On a copy with one `payload_hash` changed, it failed at
+    seq 5.
+
+## Running layer 2
+
+- The bank reaches layer 2 only through environment variables: `KEY_HOLDER_1_URL`,
+  `KEY_HOLDER_1_API_KEY`, `KEY_HOLDER_2_URL`, `KEY_HOLDER_2_API_KEY`, `REGISTRY_URL`,
+  `REGISTRY_API_KEY`, `REGISTRY_MEMBER_ID` and `REGISTRY_PUBLIC_KEYS`. The bank never fetches
+  a key from the registry. The table is in
+  `registry/README.md` ("Pointing the bank at layer 2"), and the key holder half is in
+  `key_holder/README.md` ("Pointing the bank at the key holders").
+- To run the whole join: `make setup`, `make data`, then
+  `registry/scripts/join_bank.sh var/data/full-20261117`. The script makes fresh secrets in the
+  shell only, so it writes none to disk. It recreates only the `{prefix}_join_kh1`,
+  `{prefix}_join_kh2` and `{prefix}_join_registry` databases, and it stops every process it
+  started. It exits 0 only when every check gives its expected result.
+- Each package README explains how to run it by hand: `key_holder/README.md`,
+  `registry/README.md` and `ledger_verifier/README.md`.
+- What layer 2 does not do is listed in `docs/layer2/SPEC.md` section 11: no TLS on demo
+  traffic, no key rotation, one database per service with no standby, and an `oprf` package and
+  two-holder design that no cryptographer has reviewed.
 
 ## For Vedant (layer 3)
 
 - The console talks to the bank agent through `contracts/bank_agent.yaml` and to the
   registry read endpoints in `contracts/registry.yaml`. The bank agent's HTTP API is built;
-  `make up` starts three of them on ports 8101 to 8103 with the demo logins below.
+  `make up` starts three of them on ports 8101 to 8103 with the demo logins below. The real
+  registry's read endpoints are built in `registry/` (port 8400). `registry/README.md`
+  ("Submission read, cases, the ledger, and the operator view") lists each route, and which key
+  (member or auditor) each one takes.
 - `docker-compose.layer1.yml` at the root runs layer 1 with Docker (see Getting started). It
   is a stopgap for teammates' laptops; the stack compose files in `infra/` supersede it.
 
@@ -290,8 +360,9 @@ afresh in `var/constraints-venv` and rewrites the file), then `make setup` and `
 virtual environment, and commit the file only when they pass.
 
 Each package README explains how to run it by hand: `datagen/README.md`,
-`outside_records/README.md`, `bank_agent/README.md`, `contracts/fakes/README.md` and
-`evaluation/README.md`.
+`outside_records/README.md`, `bank_agent/README.md`, `contracts/fakes/README.md`,
+`evaluation/README.md`, `key_holder/README.md`, `registry/README.md` and
+`ledger_verifier/README.md`.
 
 ### With Docker
 
@@ -336,3 +407,17 @@ supersede it.
 - `docs/layer1/KNOWN_LIMITATIONS.md`: what is known and not fixed now, with severity,
   reproduction and reason (decision 139.3), including notes for layer 3 on how the console
   reaches the bank agent and how it pages the audit log.
+
+## Layer 2 design documents
+
+- `docs/layer2/CONTEXT.md`: who layer 2 is for and the standard every change is held to.
+- `docs/layer2/SPEC.md`: the layer 2 specification. It covers the key holder, the registry data,
+  the decision rules, certificates, checkpoints and the outbox, the ledger verifier, the join to
+  the bank, and the known limitations.
+- `docs/layer2/SPEC_DECISIONS.md`: binding decisions made during the build. Later decisions
+  override earlier ones and the SPEC.
+- `docs/layer2/WORK_PACKAGES.md`: the build order, work packages 1 to 9.
+- `docs/layer2/RUBRIC.md`: the release rubric layer 2 is reviewed against.
+- `docs/layer2/BUILD_INSTRUCTIONS.md`: instructions for the builder and the tester of each work
+  package. Where it disagrees with the contracts, the SPEC, its decisions or the work packages,
+  they win.
