@@ -8,7 +8,7 @@ FORCE ?=
 
 # Installable packages, in dependency order: the test tools first, since every package's dev extra
 # declares them (SPEC_DECISIONS 117).
-PACKAGES := tools contracts/fakes datagen outside_records bank_agent evaluation
+PACKAGES := tools contracts/fakes datagen outside_records bank_agent evaluation key_holder registry ledger_verifier
 # The exact versions `make ci` last passed with, transitive dependencies included (SPEC_DECISIONS 136).
 CONSTRAINTS := $(CURDIR)/constraints.txt
 CONSTRAINTS_VENV := var/constraints-venv
@@ -92,6 +92,12 @@ typecheck: ## Run mypy in strict mode over every source and test tree
 	@MYPYPATH=outside_records/src:contracts/fakes/src $(MYPY) bank_agent/src bank_agent/tests bank_agent/migrations
 	@echo "typecheck: evaluation"
 	@$(MYPY) evaluation/src evaluation/tests
+	@echo "typecheck: key_holder"
+	@MYPYPATH=bank_agent/src $(MYPY) key_holder/src key_holder/tests key_holder/migrations
+	@echo "typecheck: registry"
+	@$(MYPY) registry/src registry/tests registry/migrations registry/scripts
+	@echo "typecheck: ledger_verifier"
+	@MYPYPATH=bank_agent/src $(MYPY) ledger_verifier/src ledger_verifier/tests
 
 contracts-check: ## Validate the contracts, their examples and the test vectors
 	@echo "contracts-check: onepledge-contracts check"

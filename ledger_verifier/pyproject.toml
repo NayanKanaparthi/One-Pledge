@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "onepledge-ledger-verifier"
+version = "0.1.0"
+description = "OnePledge ledger verifier: recomputes the registry's hash chain and signatures (layer 2)."
+requires-python = ">=3.12"
+# SPEC section 3: the two runtime packages the verifier imports.
+dependencies = [
+  "psycopg[binary]>=3.1",
+  "cryptography>=42",
+]
+
+[project.optional-dependencies]
+# SPEC section 3 plus SPEC_DECISIONS 14 (the outside_records dev set, only what these tests use),
+# plus SPEC_DECISIONS 29 (the registry, run only as child processes by the tests, never imported) and
+# SPEC_DECISIONS 30 (the bank, imported only by tests/test_registry_database.py, never by src/).
+dev = [
+  "pytest>=8",
+  "pytest-cov>=5",
+  "pytest-timeout>=2.3",
+  "onepledge-testtools>=1.0",
+  "hypothesis>=6.100",
+  "ruff>=0.5",
+  "mypy>=1.10",
+  "PyYAML>=6.0",
+  "types-PyYAML>=6.0",
+  "onepledge-registry>=0.1",
+  "onepledge-bank-agent>=1.0",
+]
+
+[project.scripts]
+onepledge-ledger-verifier = "onepledge_ledger_verifier.interface.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+packages = [
+  "onepledge_ledger_verifier",
+  "onepledge_ledger_verifier.domain",
+  "onepledge_ledger_verifier.application",
+  "onepledge_ledger_verifier.infrastructure",
+  "onepledge_ledger_verifier.interface",
+]
+
+[tool.setuptools.package-data]
+onepledge_ledger_verifier = ["py.typed"]

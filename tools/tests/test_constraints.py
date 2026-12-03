@@ -39,6 +39,7 @@ def test_a_constraints_file_holds_exact_pins_and_comments_only() -> None:
 def test_the_constraints_file_pins_every_declared_dependency_of_every_package() -> None:
     packages = _packages()
     names = ["tools", "fakes", "datagen", "outside_records", "bank_agent", "evaluation"]
+    names += ["key_holder", "registry", "ledger_verifier"]  # layer 2 (SPEC_DECISIONS 26)
     assert [p.name for p in packages] == names
     assert constraint_problems(REPOSITORY, packages) == []
 
