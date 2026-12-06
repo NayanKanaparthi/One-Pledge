@@ -64,8 +64,11 @@ packages = [
   "onepledge_bank_agent.infrastructure.db.models",
   "onepledge_bank_agent.infrastructure.db.repositories",
   "onepledge_bank_agent.infrastructure.http",
+  "onepledge_bank_agent.infrastructure.security",
   "onepledge_bank_agent.interface",
   "onepledge_bank_agent.interface.cli",
+  "onepledge_bank_agent.interface.http",
+  "onepledge_bank_agent.interface.http.routes",
   "onepledge_bank_agent_migrations",
   "onepledge_bank_agent_migrations.versions",
 ]
