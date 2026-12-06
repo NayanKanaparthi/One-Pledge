@@ -88,27 +88,32 @@ actionlint exits 0. `make test-fast` exits 0 locally. After the push to Vedant's
 
 ---
 
-## WP2a. Compose and provisioning
+## WP2a. Compose, provisioning, secrets
 
-**Goal.** `infra/compose.yaml` defines PostgreSQL, the provisioning jobs, outside records, kh1, kh2, the registry and the three banks, each bank pointed at the real layer 2 (SPEC 4.1; D2, D33).
+**Goal.** `infra/compose.yaml` defines PostgreSQL, the provisioning jobs, outside records, kh1, kh2, the registry and the three banks, each bank pointed at the real layer 2; `secrets.sh` and `make env` write `infra/.env.stack` and `.env` before Compose reads them (SPEC 4.1, 4.2; D2, D20, D21, D28, D33, D34, D42).
 
 **Depends on.** WP1.
 
 **Scene outcome.** None. Groundwork for the FULL phase 0 gate: "One command starts every service and each answers a health check".
 
-**Files.** `infra/compose.yaml`, CI step that runs `docker compose -f infra/compose.yaml config -q`.
+**Files.** `infra/compose.yaml`, `infra/scripts/secrets.sh`.
 
-**Work.** Follow `docker-compose.layer1.yml` for PostgreSQL, provisioning, outside records and banks. Replace the doubles with kh1, kh2 and registry built from their Dockerfiles, configured per `key_holder/README.md` and `registry/README.md` "Configuration", with a layer 2 provisioning job (`db provision`, `db migrate`). Layer 2 secrets come from `infra/.env.stack`, which WP2b writes (D28). The provisioning job bind-mounts the repository's `./var`, so the data set lands in `var/data/full-20261117` on the host (D33). Banks get the layer 2 URLs, keys, member id, `REGISTRY_PUBLIC_KEYS` and `CORS_ALLOWED_ORIGINS=http://localhost:3000` (D19).
+**Work.** `secrets.sh` first runs `make env` if `.env` is missing (its command, `onepledge-eval env init`, inside the evaluation image, D34), because it reads the three banks from `.env`. It then follows `join_bank.sh` (CONTEXT 6.2) and writes `infra/.env.stack`, mode 0600 (D28, D21), including the operator password, its hash and the console session secret (D20). Its Python steps run inside the existing key_holder and evaluation images (D34). Follow `docker-compose.layer1.yml` for PostgreSQL, provisioning, outside records and banks. Replace the doubles with kh1, kh2 and registry built from their Dockerfiles, configured per `key_holder/README.md` and `registry/README.md` "Configuration", with a layer 2 provisioning job (`db provision`, `db migrate`). Layer 2 secrets come from `infra/.env.stack`, which `secrets.sh` writes in this package (D28). The provisioning job bind-mounts the repository's `./var`, so the data set lands in `var/data/full-20261117` on the host (D33). Banks get the layer 2 URLs, keys, member id, `REGISTRY_PUBLIC_KEYS` and `CORS_ALLOWED_ORIGINS=http://localhost:3000` (D19).
 
-**Edge cases.** Ports on `127.0.0.1` only. Published test-vector seed or scalars are never referenced. The provisioning container's user (uid 10001, `evaluation/Dockerfile`) can write the bind-mounted `./var`. No secret value is written into `compose.yaml`.
+**Edge cases.** Ports on `127.0.0.1` only. Published test-vector seed or scalars are never referenced or used. The provisioning container's user (uid 10001, `evaluation/Dockerfile`) can write the bind-mounted `./var`. No secret value is written into `compose.yaml`. `secrets.sh` run twice keeps the file. `git status` shows no secret file. `secrets.sh` prints no secret.
 
 **Done-check.**
 
 ```
+infra/scripts/secrets.sh
+test -f .env && test -f infra/.env.stack
+git check-ignore -q infra/.env.stack
 docker compose -f infra/compose.yaml config -q
 docker compose -f infra/compose.yaml run --rm provision
 test -f var/data/full-20261117/manifest.json
 ```
+
+All exit 0. `.env` and `infra/.env.stack` exist before `docker compose config -q` runs (D42).
 
 **Show it working.** Run the provisioning job and list `var/data/full-20261117` on the host. Explain which service is kh1, kh2 and the registry and how each bank will find them.
 
@@ -116,25 +121,25 @@ test -f var/data/full-20261117/manifest.json
 
 ---
 
-## WP2b. Secrets, up, down, health
+## WP2b. Up, down, health
 
-**Goal.** One command starts every service of `infra/compose.yaml`, and every service answers a health check (SPEC 4.2 to 4.4; D20, D21, D28, D34).
+**Goal.** One command starts every service of `infra/compose.yaml`, and every service answers a health check (SPEC 4.3, 4.4; D34, D42).
 
-**Depends on.** WP2a.
+**Depends on.** WP2a (`compose.yaml`, `secrets.sh`, `.env` and `infra/.env.stack`).
 
 **Scene outcome.** None. FULL phase 0 gate: "One command starts every service and each answers a health check".
 
-**Files.** `infra/scripts/secrets.sh`, `infra/scripts/up.sh`, `infra/scripts/down.sh`, `infra/scripts/health.sh`, `infra/README.md`.
+**Files.** `infra/scripts/up.sh`, `infra/scripts/down.sh`, `infra/scripts/health.sh`, `infra/README.md`, CI step that runs `docker compose -f infra/compose.yaml config -q`.
 
-**Work.** `secrets.sh` follows `join_bank.sh` (CONTEXT 6.2) and writes `infra/.env.stack`, mode 0600 (D28, D21), including the operator password, its hash and the console session secret (D20). Its Python steps run inside the existing key_holder and evaluation images; so does `make env` in `up.sh` (D34). `up.sh`, `down.sh` and `health.sh` as SPEC 4.3 and 4.4. `infra/README.md` says how to start and stop the stack, where to read the operator password (`infra/.env.stack`, never the value), and any prerequisite a step needs (D34).
+**Work.** `up.sh`, `down.sh` and `health.sh` as SPEC 4.3 and 4.4. `up.sh` calls WP2a's `make env` step and `secrets.sh` only when `.env` or `infra/.env.stack` is missing (D34). `infra/README.md` says how to start and stop the stack, where to read the operator password (`infra/.env.stack`, never the value), and any prerequisite a step needs (D34).
 
-**Edge cases.** `secrets.sh` run twice keeps the file. Published test-vector seed or scalars are never used. A service that fails health makes `up.sh` exit 1 and name it. `healthz` of kh1, kh2 and registry has no `"test_double": true`. `git status` shows no secret file. No script prints a secret.
+**Edge cases.** A service that fails health makes `up.sh` exit 1 and name it. `healthz` of kh1, kh2 and registry has no `"test_double": true`. No script prints a secret.
 
 **Done-check.**
 
 ```
 infra/scripts/up.sh && infra/scripts/health.sh
-git check-ignore -q infra/.env.stack
+docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest
 ```
 
 Both exit 0.
@@ -375,7 +380,7 @@ docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest
 
 **Files.** `console/src/app/operator/`, `console/src/app/api/registry/`, `console/src/features/ledger/`, `console/test/fixtures/ledger_events.full.json` (recorded, D15), `infra/compose.yaml` console env from `infra/.env.stack`, tests.
 
-**Edge cases.** Route without session: 401, no registry call. Key absent from the client bundle (grep the build output). Paging stops at `head_seq`. Search for a scene 3 VIN: zero hits. Search for a seq number: hits. Registry down: error state, no stack trace.
+**Edge cases.** Route without session: 401, no registry call. This holds for every registry route; the one exception is WP13's Auditor headers route (`view=headers` only, D20, D24). Key absent from the client bundle (grep the build output). Paging stops at `head_seq`. Search for a scene 3 VIN: zero hits. Search for a seq number: hits. Registry down: error state, no stack trace.
 
 **Done-check.** Console checks as WP5, plus a test that reads the auditor key from the environment, searches `console/.next/static` for it after `npm run build`, and finds nothing.
 
@@ -389,7 +394,7 @@ docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest
 
 **Goal.** Tamper scripts in `infra/`; an Auditor screen for ADMIN that runs the bank's verify and marks `first_bad_event_seq` (D6, D7, D9, D24).
 
-**Depends on.** WP12.
+**Depends on.** WP8, WP12.
 
 **Scene outcome.** "The database refuses. On a copy with a forced edit, verify fails and points at the entry" (the edit is on the demo registry, D7).
 
@@ -397,7 +402,7 @@ docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest
 
 **Work.** First, confirm the bank flags the edit: run `tamper-force.sh`, call `POST /v1/integrity/verify` as `admin@harbor.example` with `curl`, and check `registry_chain.failures[].first_bad_event_seq`. If the bank does not name the seq, stop and report.
 
-**Edge cases.** `tamper-try.sh` shows both refusals for both roles and exits 0 only if all four were refused. `tamper-force.sh` refuses to run unless the stack is the layer 3 stack. Clean ledger: status OK, no marked row. 502 or 503 from verify shows an error. The headers route sends `view=headers` and never `view=full`; a test asserts the registry request's `view` and that the response carries no payload. The route has no token or role gate (D24).
+**Edge cases.** `tamper-try.sh` shows both refusals for both roles and exits 0 only if all four were refused. `tamper-force.sh` refuses to run unless the stack is the layer 3 stack. Clean ledger: status OK, no marked row. 502 or 503 from verify shows an error. The headers route sends `view=headers` and never `view=full`; a test asserts the registry request's `view` and that the response carries no payload. The route has no token or role gate (D24); it is the single exception to D20's rule that registry server routes refuse a request without the operator session cookie. A test asserts it answers without the cookie while every WP12 route still refuses with 401 (D20).
 
 **Done-check.** Console checks as WP5; `infra/scripts/tamper-try.sh`; `reset.sh` after `tamper-force.sh` leaves verify OK.
 
@@ -411,9 +416,9 @@ docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest
 
 **Goal.** E2E specs for scenes 1 to 5 against a fresh stack, plus the extra tests that fit here (SPEC 9; D30).
 
-**Depends on.** WP11.
+**Depends on.** WP8, WP9, WP11.
 
-**Scene outcome.** Each spec asserts its scene's outcome as quoted in WP6 to WP10.
+**Scene outcome.** Each spec asserts its scene's outcome as quoted in WP6 to WP10. Scene 4 asserts one LIKELY alert with `match_basis` ASSET and one with `match_basis` FIELDS (RUBRIC SC-04; D38).
 
 **Files.** `e2e/` (config, helpers reading `manifest.json`, `scene1.spec.ts` to `scene5.spec.ts`, `cross-bank.spec.ts`, axe helper), `e2e/README.md`.
 

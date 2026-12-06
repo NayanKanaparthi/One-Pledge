@@ -55,6 +55,7 @@ Status words:
 | 39 | Replay-to-step helper | DECIDED | `infra/scripts/replay-to.sh Sn`, built in WP3, used by "show it working" from WP7 on. |
 | 40 | Accessibility checks | DECIDED | axe checks and a keyboard path on each scene page. Release quality, owner's choice. One rubric line. |
 | 41 | CI Playwright report | DECIDED | Uploaded with traces off, so no password or token is stored. |
+| 42 | Re-check of 2026-12-06 | DECIDED | Vedant's seven re-check fixes, applied. Index of where each is recorded. |
 
 ---
 
@@ -246,11 +247,13 @@ Status changed from ASSUMED to DECIDED, approved by Vedant (decision 31, item 24
 
 **Question.** Decision 3 says the operator logs in to the console only. How is that login checked?
 
-**Decision (DECIDED).** The `infra/` secrets script generates an operator password with the other stack secrets (decision 28). The plaintext is stored in `infra/.env.stack` (git-ignored, mode 0600), where the operator reads it. `infra/README.md` says where to read it and never gives the value. The console server holds only its hash and a session secret; the plaintext is never passed to the console service. A correct password sets an httpOnly, SameSite=Strict session cookie, and the registry server routes refuse a request without it. No operator credential reaches a `NEXT_PUBLIC_` variable or the browser bundle. The login form counts as a login in decision 8's rule.
+**Decision (DECIDED).** The `infra/` secrets script generates an operator password with the other stack secrets (decision 28). The plaintext is stored in `infra/.env.stack` (git-ignored, mode 0600), where the operator reads it. `infra/README.md` says where to read it and never gives the value. The console server holds only its hash and a session secret; the plaintext is never passed to the console service. A correct password sets an httpOnly, SameSite=Strict session cookie, and the registry server routes refuse a request without it. The single exception is the Auditor headers route of decision 24, which requests `view=headers` only; every other registry route still requires the cookie. No operator credential reaches a `NEXT_PUBLIC_` variable or the browser bundle. The login form counts as a login in decision 8's rule.
 
 Edited by the plan review (decision 31, items 2 and 24): where the plaintext lives; status ASSUMED to DECIDED, approved by Vedant.
 
-**Affects.** WP2b, WP12, WP17.
+Edited by the re-check (decision 42, items 1 and 2): the decision 24 route is the single exception to the cookie rule; the secrets script is built in WP2a; WP13 added to Affects.
+
+**Affects.** WP2a, WP12, WP13, WP17.
 
 ## 21. Auditor key provisioning
 
@@ -260,7 +263,9 @@ Edited by the plan review (decision 31, items 2 and 24): where the plaintext liv
 
 Edited by the plan review (decision 31, items 1 and 24): which routes use the key; status ASSUMED to DECIDED, approved by Vedant.
 
-**Affects.** WP2b, WP3, WP12, WP13.
+Edited by the re-check (decision 42, item 2): the secrets script is built in WP2a.
+
+**Affects.** WP2a, WP3, WP12, WP13.
 
 ## 22. Scene 7: which loans the officer releases
 
@@ -284,7 +289,9 @@ Edited by the plan review (decision 31, items 17 and 24): the first sentence is 
 
 **Decision (DECIDED).** The Auditor screen shows the integrity report from the bank. To point at the entry, it asks a console server route for the ledger events around `first_bad_event_seq`. That route calls `GET /v1/ledger/events` with `view=headers` only, so it returns seq, event type and hashes and never a payload. Headers are open to every member and carry no payload (`contracts/README.md` "Decisions in this draft" decision 7; `registry.yaml` `info.description` "Privacy"; `registry.yaml` `paths./v1/ledger/events.get` description). The route has no console-side token or role gate and accepts no bank token. The operator screen keeps `view=full` with the auditor key (decisions 3, 21).
 
-Edited by the plan review (decision 31, item 1). This replaces the earlier form, in which the route checked the tab's bank token with `GET /v1/auth/me` and served payloads.
+Edited by the plan review (decision 31, item 1), which also changed its status from ASSUMED to DECIDED, approved by Vedant. This replaces the earlier form, in which the route checked the tab's bank token with `GET /v1/auth/me` and served payloads.
+
+Edited by the re-check (decision 42, item 5): the status change is credited to item 1.
 
 **Affects.** WP13.
 
@@ -310,7 +317,9 @@ Edited by the plan review (decision 31, item 1). This replaces the earlier form,
 
 Edited by the plan review (decision 31, items 2 and 8): the plaintext operator password; the ignore check.
 
-**Affects.** WP2b, WP3, WP12.
+Edited by the re-check (decision 42, item 2): the secrets script and the ignore check are in WP2a.
+
+**Affects.** WP2a, WP3, WP12.
 
 ## 29. Ledger paging on the operator screen
 
@@ -371,7 +380,7 @@ Item 17's citation fixes are corrections, not decisions: SPEC 8.2 cites `ledger_
 
 **Decision (DECIDED).** `RUBRIC.md` gains one ordered release procedure that the reviewer follows:
 
-1. On a machine with no previous stack: `infra/scripts/up.sh`, `e2e/run-scenes.sh`, `infra/scripts/health.sh` (RC-11).
+1. With no stack running and no volumes from a previous run (`down.sh` removing volumes): `infra/scripts/up.sh`, `e2e/run-scenes.sh`, `infra/scripts/health.sh` (RC-11).
 2. `infra/scripts/reset.sh`, then scenes 1 to 8 in the console (SC-01 to SC-08), with RC-10 after SC-06.
 3. The raw value scan (RC-09), while the stack is up and holds scenes 1 to 8: `registry/scripts/scan_raw_values.py` with `PG_ADMIN_URL` set to the stack's PostgreSQL superuser, `--data-dir var/data/full-20261117` (decision 33) and the stack's registry, kh1 and kh2 database names from `infra/README.md`. The script exits 0 only when no database holds a raw value of any tape (its module docstring). It runs before any reset, because after a reset the ledger holds only genesis and the scan would pass trivially.
 4. Scene 9 (SC-09), ending with `reset.sh` (decision 7).
@@ -379,6 +388,8 @@ Item 17's citation fixes are corrections, not decisions: SPEC 8.2 cites `ledger_
 6. `infra/scripts/down.sh`. Then `make scorecard`, recorded as "layer 1 scorecard on the doubles" (RC-03, RC-12). It is never run while the stack is up: `make scorecard` starts layer 1's own stack against the doubles "From fresh databases" (`Makefile` target `scorecard`), with the ports and database names of the same root `.env`. If layer 1's PostgreSQL is not running, `make db-up DOCKER=1` starts it first (`CLAUDE.md` "Environment").
 
 The scorecard measures layer 1 on the doubles, not the layer 3 stack; the label says so.
+
+Edited by the re-check (decision 42, item 3): step 1 starts with no stack running and no volumes from a previous run, consistent with the reviewer setup.
 
 **Affects.** `RUBRIC.md`, WP17 (the demo script's rehearsal notes refer to it).
 
@@ -396,7 +407,9 @@ The scorecard measures layer 1 on the doubles, not the layer 3 stack; the label 
 
 The release procedure's own tools (the scorecard, the raw value scan, REG-01, REG-04) run on the host after `make setup`; that is the reviewer's setup, not the product's.
 
-**Affects.** WP2b, WP3, `RUBRIC.md`.
+Edited by the re-check (decision 42, item 2): `secrets.sh` and `make env` are built and run in WP2a; `up.sh` stays in WP2b.
+
+**Affects.** WP2a, WP2b, WP3, `RUBRIC.md`.
 
 ## 35. Reset order
 
@@ -414,12 +427,14 @@ The release procedure's own tools (the scorecard, the raw value scan, REG-01, RE
 
 **Decision (DECIDED).**
 
-- WP2 becomes WP2a (Compose and provisioning) and WP2b (secrets script, up, down and health scripts, `infra/README.md`).
+- WP2 becomes WP2a (Compose, provisioning, the secrets script and running `make env`) and WP2b (up, down and health scripts, `infra/README.md`, the CI step that runs `docker compose config -q`). `infra/.env.stack` and `.env` therefore exist before WP2a's `docker compose config -q` done-check.
 - WP4 becomes WP4a (Next.js scaffold, generated client, layout) and WP4b (shared table and state views, health page, Compose service, CI job).
 - Existing package numbers are kept; only dependencies are renumbered: WP2b depends on WP2a, WP3 on WP2b, WP4b on WP4a, WP5 and WP12 on WP4b.
 - Generated files (`console/src/generated/`) and lock files (for example `console/package-lock.json`) do not count toward the about 400 changed lines of a package.
 - WP1 depends on nothing: it only runs the existing `make ci` and needs no contract verdict.
 - In the phase table WP10 sits in phase 2 with WP7, its dependency.
+
+Edited by the re-check (decision 42, item 2): the secrets script and `make env` move from WP2b to WP2a; the CI step moves to WP2b.
 
 **Affects.** `WORK_PACKAGES.md`.
 
@@ -458,6 +473,24 @@ The release procedure's own tools (the scorecard, the raw value scan, REG-01, RE
 **Decision (DECIDED).** The CI e2e job uploads the Playwright report with traces off (Playwright `trace: 'off'` for the CI run), so no password typed into a login form and no bearer token or session cookie from a recorded request is stored in a CI artifact.
 
 **Affects.** WP15.
+
+## 42. Re-check of 2026-12-06
+
+**Question.** Vedant re-checked the plan after the plan review (decision 31) and gave seven fixes.
+
+**Decision (DECIDED).** All seven are applied. Source for every item: Vedant's re-check, 2026-12-06. As in decision 31, with his approval, the affected entries are edited in place; each says so and names the item. `RUBRIC.md` becomes version 1.2, because its own rule requires a new version number for any change.
+
+| Item | Change | Recorded in | Files changed |
+|---|---|---|---|
+| 1 | The decision 24 Auditor headers route (`view=headers` only) is the single exception to "registry server routes refuse a request without the operator session cookie". Every other registry route still requires it | 20 | WP12 edge cases; WP13 edge cases |
+| 2 | `secrets.sh` and running `make env` move from WP2b to WP2a, so `infra/.env.stack` and `.env` exist before WP2a's `docker compose config -q` done-check. WP2b keeps up, down, health, `infra/README.md` and the CI step | 37; Affects of 20, 21, 28, 34 | WP2a and WP2b goal, dependencies, files, work, edge cases, done-checks |
+| 3 | Release procedure step 1 starts with "no stack running and no volumes from a previous run (`down.sh` removing volumes)", consistent with the reviewer setup | 32 | RUBRIC release procedure step 1 |
+| 4 | Scene 4 asserts one LIKELY alert with basis ASSET and one with basis FIELDS; SC-04 opens both alerts | this entry | WP14 scene outcome; RUBRIC SC-04 procedure |
+| 5 | Entry 24's change from ASSUMED to DECIDED is credited to decision 31, item 1 | 24 | this file |
+| 6 | WP14 depends on WP8 and WP9 as well; WP13 depends on WP8 as well | this entry | WP13, WP14 dependencies |
+| 7 | CONTEXT 4.4: the Auditor row lists `GET /v1/ledger/events?view=headers`, not `view=full` | this entry | CONTEXT 4.4 |
+
+**Affects.** WP2a, WP2b, WP12, WP13, WP14, `RUBRIC.md`, `CONTEXT.md`.
 
 ---
 

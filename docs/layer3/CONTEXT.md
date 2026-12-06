@@ -127,7 +127,7 @@ What the real registry accepts today: there is exactly one non-member key, the A
 
 | Call | YAML path | operationId | Key or role | Used for |
 |---|---|---|---|---|
-| `GET /v1/ledger/events?view=full` | `registry.yaml` `paths./v1/ledger/events.get` | listLedgerEvents | auditor key | Every event with payload, hashes, `head_seq` |
+| `GET /v1/ledger/events?view=headers` | `registry.yaml` `paths./v1/ledger/events.get` | listLedgerEvents | auditor key, from a console server route (`docs/layer3/SPEC_DECISIONS.md` decision 24) | Seq, event type and hashes around `first_bad_event_seq`, never a payload |
 | `GET /v1/checkpoints/latest` | `registry.yaml` `paths./v1/checkpoints/latest.get` | getLatestCheckpoint | auditor key | Signed end of the ledger |
 | `GET /v1/integrity` | `bank_agent.yaml` `paths./v1/integrity.get` | getIntegrity | a bank login (ANALYST, CREDIT_OFFICER, ADMIN) | Each bank's registry chain section, with `first_bad_event_seq` on failure (`scene_history.py` part c) |
 | `POST /v1/integrity/verify` | `bank_agent.yaml` `paths./v1/integrity/verify.post` | runDeepVerification | a bank login (CREDIT_OFFICER, ADMIN) | Deep verification; on a registry chain break the report names `registry_chain.failures[].first_bad_event_seq` (`bank_agent.yaml` `components.schemas.CheckpointFailure`; `scene_history.py` part b) |
