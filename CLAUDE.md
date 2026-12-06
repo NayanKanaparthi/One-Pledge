@@ -7,7 +7,11 @@
 
 Main plan source: `docs/layer3/BUILD_PLAN_FULL.md`, with `docs/BUILD_PLAN.md` alongside. Cite the one you use.
 
-Source of truth: `docs/layer3/BUILD_PLAN_FULL.md`, `docs/BUILD_PLAN.md`, `docs/layer3/ARCHITECTURE.md`, and the code and docs merged on `main` (`contracts/`, layers 1 and 2). Anything grounded in these is already approved and needs no sign-off; stop and ask Vedant only when they do not cover something or contradict each other (`docs/layer3/SPEC_DECISIONS.md` decision 44).
+Source of truth (`docs/layer3/SPEC_DECISIONS.md` decision 44):
+
+- Sources: `docs/layer3/BUILD_PLAN_FULL.md`, `docs/BUILD_PLAN.md`, `docs/layer3/ARCHITECTURE.md`, everything merged on `main` (`contracts/`, layers 1 and 2), and `docs/layer3/SPEC.md` and `docs/layer3/SPEC_DECISIONS.md`, which are derived from them. Anything grounded in these is already approved by the team.
+- Sources conflict: decision 1's precedence settles it without asking. YAML wins on the wire; otherwise record one entry.
+- Sources silent: record an assumption in `docs/layer3/SPEC_DECISIONS.md` and continue. Stop and ask Vedant only if the gap affects correctness, security or another layer, or if decision 1 cannot settle a conflict.
 
 ## Where you may edit
 

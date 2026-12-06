@@ -57,7 +57,7 @@ Status words:
 | 41 | CI Playwright report | DECIDED | Uploaded with traces off, so no password or token is stored. |
 | 42 | Re-check of 2026-12-06 | DECIDED | Vedant's seven re-check fixes and three wording follow-ups, applied. Index of where each is recorded. |
 | 43 | Verdicts on contract decisions 3, 6, 7, 9, 10, 11, 12 | DECIDED | All seven ACCEPTED as written and as implemented on `main` (WP0). |
-| 44 | Source-of-truth rule | DECIDED | FULL, PLAN, ARCH and what is merged on `main` are approved. Ask only on a gap or a contradiction. |
+| 44 | Source-of-truth rule | DECIDED | FULL, PLAN, ARCH, what is merged on `main`, SPEC and this file are approved. Decision 1 settles conflicts. A silent source gives an assumption; ask only on a correctness, security or cross-layer gap, or a conflict decision 1 cannot settle. |
 
 ---
 
@@ -536,13 +536,13 @@ Edited by the re-check (decision 42, item 2): the secrets script and `make env` 
 - **Status.** ACCEPTED (source: merged on main).
 - **What it says.** The bank agent adds `/v1/auth/me`, `GET /v1/tapes`, `/v1/tapes/{id}/items`, `/v1/tapes/{id}/retry`, `/v1/releases`, `/v1/loans/search`, `/v1/loans/{id}`, `/v1/loans/{id}/lineage`, `/v1/loans/{id}/resubmit`, `/v1/alerts/{id}`, `/v1/certificates/{id}`, `/v1/integrity/verify`, `/v1/registry/sync`, `/v1/audit-log`, `/v1/users`, `/healthz`, `/readyz`.
 - **Where it is implemented.** `bank_agent.yaml` `paths`, one entry per route above, each with its `x-roles`.
-- **What it means for layer 3.** The screens call: `/v1/auth/me` (WP5, login and roles); `GET /v1/tapes` and `/v1/tapes/{id}/retry` (WP6, tape list and retry); `/v1/tapes/{id}/items` (WP7, WP11); `/v1/certificates/{id}` (WP7); `/v1/alerts/{id}` and `/v1/registry/sync` (WP8, WP9); `/v1/loans/search`, `/v1/loans/{id}` and `/v1/loans/{id}/lineage` (WP10, WP11); `/v1/releases` (WP11); `/v1/integrity/verify` (WP13). `/healthz` and `/readyz` are called by `infra/scripts/health.sh` (WP2b). Not called by any screen: `/v1/audit-log` (D18), `/v1/users` (SPEC N3) and `/v1/loans/{id}/resubmit` (no scene or SPEC screen uses it).
+- **What it means for layer 3.** The screens call: `/v1/auth/me` (WP5, login and roles); `GET /v1/tapes` and `/v1/tapes/{id}/retry` (WP6, tape list and retry); `/v1/tapes/{id}/items` (WP7, WP11); `/v1/certificates/{id}` (WP7); `/v1/alerts/{id}` (WP8, WP9); `/v1/registry/sync` (WP8); `/v1/loans/search`, `/v1/loans/{id}` and `/v1/loans/{id}/lineage` (WP10, WP11); `/v1/releases` (WP11); `/v1/integrity/verify` (WP13). `/healthz` and `/readyz` are called by `infra/scripts/health.sh` (WP2b). Not called by any screen: `/v1/audit-log` (D18), `/v1/users` (SPEC N3) and `/v1/loans/{id}/resubmit` (no scene or SPEC screen uses it).
 
 ### Contract decision 11: ADMIN cannot read loan, tape, alert or certificate data
 
 - **Status.** ACCEPTED (source: merged on main).
 - **What it says.** ADMIN cannot read loan, tape, alert or certificate data (segregation of duties).
-- **Where it is implemented.** `bank_agent.yaml` `x-roles` on every operation under `/v1/loans`, `/v1/tapes`, `/v1/alerts`, `/v1/certificates` and `/v1/facilities` lists ANALYST and CREDIT_OFFICER only. ADMIN appears on `/v1/auth/me`, `/v1/integrity`, `/v1/integrity/verify`, `/v1/registry/sync`, `/v1/audit-log`, `/v1/users` and `/v1/users/{user_id}`.
+- **Where it is implemented.** `bank_agent.yaml` `x-roles` on every operation under `/v1/loans`, `/v1/tapes`, `/v1/alerts`, `/v1/certificates` and `/v1/facilities` lists ANALYST, CREDIT_OFFICER or both; no operation there lists ADMIN. ADMIN appears on `/v1/auth/me`, `/v1/integrity`, `/v1/integrity/verify`, `/v1/registry/sync`, `/v1/audit-log`, `/v1/users` and `/v1/users/{user_id}`.
 - **What it means for layer 3.** The auditor is a bank ADMIN login (D9). `console/src/config/roles.ts` gives ADMIN the Auditor screen and its verify action only (D10; SPEC 6.2), so an ADMIN login sees no bank data screen (WP5). The bank still enforces the role; the console only decides what it shows.
 
 ### Contract decision 12: integrity report sections
@@ -556,13 +556,23 @@ Edited by the re-check (decision 42, item 2): the secrets script and `make env` 
 
 Vedant (layer 3) accepts contract decisions 3, 6, 7, 9, 10, 11 and 12 as written in `contracts/README.md` and as implemented on `main`, with no change requested. The console will show match kind and basis as the bank returns them, offer only the two enum positions, read ledger headers for the Auditor screen and full events with the auditor key on the console server only, never call outside records, use the added bank endpoints listed above, give ADMIN only the Auditor screen, and show the integrity report sections as returned. The contracts are no longer waiting on layer 3.
 
-**Affects.** WP4a (unblocked), WP5, WP7 to WP11, WP13.
+**Affects.** WP2a, WP2b, WP4a (unblocked), WP5, WP6, WP7 to WP11, WP12, WP13.
+
+Edited by the WP0 review of 2026-12-06: decision 11 says no operation under those paths lists ADMIN (retry and resubmit list CREDIT_OFFICER alone); decision 10 maps `/v1/registry/sync` to WP8 only; WP2a, WP2b, WP6 and WP12 added to Affects.
 
 ## 44. Source-of-truth rule for layer 3 work
 
 **Question.** When does a layer 3 package stop to ask Vedant?
 
-**Decision (DECIDED).** Vedant's instruction of 2026-12-06. The source of truth is `docs/layer3/BUILD_PLAN_FULL.md`, `docs/BUILD_PLAN.md`, `docs/layer3/ARCHITECTURE.md`, and the code and docs merged on `main` (`contracts/`, layers 1 and 2). Anything grounded in these is already approved by the team and needs no further sign-off. A package stops and asks only when these sources do not cover something or contradict each other. Decision 1's precedence order still settles which source wins on a point they all cover. `CLAUDE.md` gains this rule in two lines, so `CLAUDE.md` changes a third time (decision 36 counted two).
+**Decision (DECIDED).** Vedant's instruction of 2026-12-06.
+
+- **Sources of truth.** `docs/layer3/BUILD_PLAN_FULL.md`, `docs/BUILD_PLAN.md`, `docs/layer3/ARCHITECTURE.md`, everything merged on `main` (`contracts/`, layers 1 and 2), and layer 3's `docs/layer3/SPEC.md` and this file, which are derived from them. Anything grounded in these is already approved by the team and needs no further sign-off.
+- **When sources conflict.** Decision 1's precedence settles it without asking: `contracts/*.yaml` wins on the wire; otherwise the conflict is recorded as one entry here.
+- **When sources are silent.** The package records an assumption here as the next numbered entry and continues. It stops and asks Vedant only if the gap affects correctness, security or another layer, or if decision 1 cannot settle a conflict.
+
+This agrees with `WORK_PACKAGES.md` rules 2 (a correctness or security gap stops the package), 4 (a missing endpoint becomes a decision with options) and 6 (a new assumption is appended here before the code that relies on it). `CLAUDE.md` states the same rule under "Read first". This replaces decision 36's count of `CLAUDE.md` changes: `CLAUDE.md` changes a third time, for this rule.
+
+Edited by the WP0 review of 2026-12-06: the sources now include `SPEC.md` and this file; a conflict is settled by decision 1 instead of a question; a silent source gives an assumption, and only a gap in correctness, security or another layer, or a conflict decision 1 cannot settle, stops the package.
 
 **Affects.** Every package, `CLAUDE.md`.
 
