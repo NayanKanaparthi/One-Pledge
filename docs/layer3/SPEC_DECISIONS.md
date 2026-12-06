@@ -58,6 +58,7 @@ Status words:
 | 42 | Re-check of 2026-12-06 | DECIDED | Vedant's seven re-check fixes and three wording follow-ups, applied. Index of where each is recorded. |
 | 43 | Verdicts on contract decisions 3, 6, 7, 9, 10, 11, 12 | DECIDED | All seven ACCEPTED as written and as implemented on `main` (WP0). |
 | 44 | Source-of-truth rule | DECIDED | FULL, PLAN, ARCH, what is merged on `main`, SPEC and this file are approved. Decision 1 settles conflicts. A silent source gives an assumption; ask only on a correctness, security or cross-layer gap, or a conflict decision 1 cannot settle. |
+| 45 | CI runner settings | ASSUMED | Python 3.12, `postgres:16` with trust auth on port 55432, `PG_ADMIN_URL` set to its default, 60 minute timeout, pip cache keyed by `constraints.txt`, no artifacts (WP1). |
 
 ---
 
@@ -575,6 +576,20 @@ This agrees with `WORK_PACKAGES.md` rules 2 (a correctness or security gap stops
 Edited by the WP0 review of 2026-12-06: the sources now include `SPEC.md` and this file; a conflict is settled by decision 1 instead of a question; a silent source gives an assumption, and only a gap in correctness, security or another layer, or a conflict decision 1 cannot settle, stops the package.
 
 **Affects.** Every package, `CLAUDE.md`.
+
+## 45. CI runner settings
+
+**Question.** WP1 runs the existing `make ci` in GitHub Actions (decision 26). Which runner settings does it need that `README.md` does not state?
+
+**Decision (ASSUMED).** `.github/workflows/ci.yml`, job `python`:
+
+- **Python 3.12.** WP1 names it, and every package's `pyproject.toml` declares `requires-python = ">=3.12"`. `constraints.txt` was resolved on Python 3.13 (its header). A pip dry run of every pin for Python 3.12 on manylinux resolved with no error on 2026-12-06.
+- **PostgreSQL.** A `postgres:16` service with `POSTGRES_HOST_AUTH_METHOD: trust` and a `pg_isready` health check, as `docker-compose.layer1.yml` `postgres`, published on port 55432. The tests read only `PG_ADMIN_URL` (`tools/src/onepledge_testtools/settings.py`), and its default, `postgresql://postgres@localhost:55432/postgres`, is the `.env` default too (`README.md` "Tests"). The job sets `PG_ADMIN_URL` to that same value so the link to the service is visible.
+- **Timeout 60 minutes.** WP1 asks for more than 18. `README.md` "Status" records 37 minutes for the last full `make ci` on two CPUs.
+- **`make env` after `make setup`.** `make setup` already runs `make env` when `.env` is missing; the second call prints that `.env` exists and exits 0 (`evaluation/src/onepledge_evaluation/interface/stack_commands.py`). Both are kept because WP1 names both.
+- **Cache and artifacts.** pip's cache is keyed by `constraints.txt`. The job uploads no artifact, so `.env` stays on the runner. No repository secret is used. `permissions: contents: read`. No `continue-on-error`, so the job fails when `make ci` fails.
+
+**Affects.** WP1, WP4b and WP15 (they add jobs to the same file).
 
 ---
 
