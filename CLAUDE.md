@@ -19,6 +19,17 @@ Source of truth (`docs/layer3/SPEC_DECISIONS.md` decision 44):
 - Never edit any other folder, and nothing else under `docs/` outside `docs/layer3/`.
 - Shared root files (`Makefile`, `pyproject.toml`, `.gitignore`, `README.md`) change only if a work package says so.
 
+## Bugs in layer 1 or layer 2 (`docs/layer3/SPEC_DECISIONS.md` decision 53)
+
+If a bug in layer 1 or layer 2 blocks a work package, fix it on `l3/build` without waiting for anyone. All of these must hold:
+
+- It is the smallest possible change.
+- It is its own commit, separate from the work package, touching only the needed files.
+- It changes no behaviour beyond fixing the bug.
+- It gets a numbered entry in `docs/layer3/SPEC_DECISIONS.md` and a row in its "Fixes outside layer 3, for the final PR description" list.
+
+Never change `contracts/` this way, and never redesign another layer's logic. If a fix would need that, stop and ask Vedant.
+
 ## Contracts
 
 - Use only endpoints and fields that exist in `contracts/*.yaml`.

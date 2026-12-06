@@ -59,6 +59,14 @@ Status words:
 | 43 | Verdicts on contract decisions 3, 6, 7, 9, 10, 11, 12 | DECIDED | All seven ACCEPTED as written and as implemented on `main` (WP0). |
 | 44 | Source-of-truth rule | DECIDED | FULL, PLAN, ARCH, what is merged on `main`, SPEC and this file are approved. Decision 1 settles conflicts. A silent source gives an assumption; ask only on a correctness, security or cross-layer gap, or a conflict decision 1 cannot settle. |
 | 45 | CI runner settings | ASSUMED | Python 3.12, `postgres:16` with trust auth on port 55432, `PG_ADMIN_URL` set to its default, 60 minute timeout, pip cache keyed by `constraints.txt`, no artifacts, push on every branch, only pull request runs cancelled by a newer run (WP1). |
+| 46 | Stack PostgreSQL host port | ASSUMED, approved | The stack's PostgreSQL is published on `STACK_PG_PORT` (55433, in `infra/.env.stack`), not `PG_PORT`, because layer 1's PostgreSQL holds 55432 on the same machine (WP2a). |
+| 47 | Two Compose files | ASSUMED, approved | `infra/compose.yaml` includes `infra/compose.services.yaml` with `.env` and `infra/.env.stack` as its interpolation files (WP2a). |
+| 48 | How the provisioning container reads secrets and writes `./var` | ASSUMED, approved | It runs as the host user's uid and gid, reads the 0600 `.env` through a read-only mount, and copies it into a tmpfs with the PostgreSQL lines pointed at the stack's server (WP2a). |
+| 49 | Layer 2 databases and provisioning services | ASSUMED, approved | `{prefix}_kh1`, `{prefix}_kh2`, `{prefix}_registry`; one one-shot provisioning service each (WP2a). |
+| 50 | `infra/.env.stack` contents and the operator password hash | ASSUMED, approved | Named variables, every value single-quoted; scrypt hash `scrypt:N=131072,r=8,p=1:<salt>:<key>`; published test-vector seed and scalars refused (WP2a). |
+| 51 | Image tags | ASSUMED, approved | `onepledge-stack/<name>:local`, built by `secrets.sh` and reused by Compose (WP2a). |
+| 52 | Layer 1 bug: `bank_agent` package list | DECIDED | Three packages missing from `bank_agent/pyproject.toml`; fixed on `l3/build` in its own commit (WP2a). |
+| 53 | Fixing a blocking bug in layer 1 or 2 | DECIDED | Fixed on `l3/build` without waiting: smallest change, own commit, no other behaviour change, listed below. Never `contracts/` or a redesign. |
 
 ---
 
@@ -592,11 +600,101 @@ Edited by the WP0 review of 2026-12-06: the sources now include `SPEC.md` and th
 
 **Affects.** WP1, WP4b and WP15 (they add jobs to the same file).
 
+## 46. Stack PostgreSQL host port
+
+**Question.** SPEC 4.1 publishes the stack's PostgreSQL on `PG_PORT` from `.env`. On the build machine that port, 55432, is held by layer 1's PostgreSQL (`onepledge-layer1-postgres-1`, started by `make db-up DOCKER=1`), which `make test-fast`, `make ci` and the layer 1 harness use. Two servers cannot publish the same host port.
+
+**Decision (ASSUMED, approved by Vedant with the WP2a plan, 2026-12-06).** The stack runs its own PostgreSQL with its own volume and publishes it on `127.0.0.1:${STACK_PG_PORT}`. `secrets.sh` writes `STACK_PG_PORT=55433` into `infra/.env.stack`; a person who needs another port edits that one line. Inside the Compose network every service reaches the server as `postgres:5432`, so the port changes nothing for the services. Layer 1's container and volume are never touched by the stack. This replaces the "Port" cell of the postgres row of SPEC 4.1.
+
+**Affects.** WP2a, WP3 and WP13 (scripts that reach the stack's database from the host), `RUBRIC.md` release procedure step 3 (`PG_ADMIN_URL` for the raw value scan uses this port).
+
+## 47. Two Compose files
+
+**Question.** WP2a's done-check runs `docker compose -f infra/compose.yaml ...` with no `--env-file`. Compose then takes `infra/` as the project directory and interpolates from `infra/.env`, a file that does not exist; the stack needs the root `.env` (layer 1 values) and `infra/.env.stack` (decision 28).
+
+**Decision (ASSUMED, approved by Vedant with the WP2a plan, 2026-12-06).** `infra/compose.yaml` holds the project name and one `include` entry for `infra/compose.services.yaml`, with `project_directory: ..` (paths are relative to the repository root) and `env_file: [../.env, .env.stack]` (the interpolation files; on a name in both, the later wins, and the two files share no name). A missing file makes every compose command exit 1. Every value the services need is a required variable (`${NAME:?...}`), so a file without it also fails `config -q`. `infra/compose.yaml` stays the one file every command names.
+
+**Affects.** WP2a, WP2b, WP4b (the console service goes in `compose.services.yaml`), WP12.
+
+## 48. How the provisioning container reads secrets and writes `./var`
+
+**Question.** `make env` writes `.env` with mode 0600, owned by the person who ran it, and every image runs as uid 10001. The layer 1 provisioning job needs the whole `.env`, and it writes the data set into the bind-mounted `./var` (decision 33). Also, `onepledge-eval` reads `.env` from its working directory exactly as the file holds it and ignores environment variables (`docs/layer1/SPEC_DECISIONS.md` decision 153), so the `PG_ADMIN_URL`, `PG_HOST` and `PG_PORT` overrides in `docker-compose.layer1.yml` `provision` have no effect: inside a container the harness would still dial `localhost:55432`.
+
+**Decision (ASSUMED, approved by Vedant with the WP2a plan, 2026-12-06).**
+
+- The `provision` service runs as `${STACK_UID}:${STACK_GID}`, the uid and gid of the person who ran `secrets.sh`, written into `infra/.env.stack`. On Linux (CI, WP15) a container uid of 10001 could neither read a 0600 file owned by another uid nor write a directory it does not own, and files it wrote would belong to a uid the person cannot remove. On Docker Desktop either uid works; one rule serves both.
+- The root `.env` is bind-mounted read-only at `/run/onepledge/root.env`. The job copies it, with `umask 077` for that one file only (the data set keeps the default modes `make data` gives it), into a fresh directory (`mktemp -d`, mode 0700) on a tmpfs mounted at `/tmp`, with the three lines `PG_ADMIN_URL`, `PG_HOST` and `PG_PORT` rewritten to the stack's server (`postgres:5432`), checks that each of the three lines was found, and runs `onepledge-eval` from there. The copy never touches a disk and is gone when the container stops. Every other value is used as the file holds it.
+- `./var` is bind-mounted with `create_host_path: false`. `secrets.sh` creates `var/data` as the person first, so Docker never creates it as root.
+- The long-running services keep the image's uid 10001. Compose reads `.env` and `infra/.env.stack` on the host, as the person who owns them, and passes each service only its own values as environment variables. No secret file is mounted into them.
+- `secrets.sh`'s own container steps run as the same uid and gid for the same reasons.
+
+**Affects.** WP2a, WP3 (the reset's Python steps run the same way), WP15.
+
+## 49. Layer 2 databases and provisioning services
+
+**Decision (ASSUMED, approved by Vedant with the WP2a plan, 2026-12-06).** The stack's layer 2 databases are `${ONEPLEDGE_DB_PREFIX}_kh1`, `${ONEPLEDGE_DB_PREFIX}_kh2` and `${ONEPLEDGE_DB_PREFIX}_registry` (`onepledge_kh1` and so on with the default prefix), each with an `_owner` and an `_app` role, on the stack's own server. They are not `join_bank.sh`'s `_join_` names, so the two never share a database even on one server. SPEC 4.1's "layer 2 provision" is three one-shot services, `provision-kh1`, `provision-kh2` and `provision-registry`, because the key holder and registry commands live in two images: each runs its program's `db provision` and then `db migrate`, with the variables of `key_holder/README.md` and `registry/README.md` "Configuration". `infra/README.md` (WP2b) lists the names for the raw value scan of decision 32.
+
+**Affects.** WP2a, WP2b, WP3, WP13, `RUBRIC.md` release procedure step 3.
+
+## 50. `infra/.env.stack` contents and the operator password hash
+
+**Decision (ASSUMED, approved by Vedant with the WP2a plan, 2026-12-06).**
+
+- Variables: `STACK_UID`, `STACK_GID`, `STACK_PG_PORT`; `KH1_OPRF_SCALAR_B64`, `KH2_OPRF_SCALAR_B64`; `KH1_DB_OWNER_PASSWORD`, `KH1_DB_APP_PASSWORD`, the same for `KH2` and `REGISTRY`; `KH1_MEMBER_KEY_HASHES`, `KH2_MEMBER_KEY_HASHES`, `REGISTRY_MEMBERS`; `STACK_REGISTRY_SIGNING_SEED_B64`, `STACK_REGISTRY_PUBLIC_KEY_B64`; `STACK_AUDITOR_API_KEY`, `STACK_AUDITOR_API_KEY_SHA256`; `KH_ACTIVE_KEY_VERSION` (`1`), `REGISTRY_ACTIVE_KEY_VERSION` (`1.1`); `OPERATOR_PASSWORD`, `OPERATOR_PASSWORD_HASH`, `CONSOLE_SESSION_SECRET`. No name equals a root `.env` name, so the fake signing key of `.env` (`REGISTRY_SIGNING_PUBLIC_KEY_B64`) can never stand in for the real one. `REGISTRY_SIGNING_KEY_ID` is taken from `.env`, as `join_bank.sh` does.
+- Every value is written in single quotes and contains no single quote, so one file is read alike by a POSIX shell (`. infra/.env.stack`) and by Compose, which keeps a single-quoted value literal (JSON lists, `:` and `=` included).
+- Recipes follow `join_bank.sh` (CONTEXT 6.2): scalars from `oprf.mask.random()` through `onepledge_key_holder.infrastructure.oprf_library` in the key holder image; database passwords `secrets.token_hex(16)`; the seed 32 random bytes; the public key derived with `cryptography`; the auditor key `opa_` plus `secrets.token_urlsafe(32)`; members and hashes from the three banks of `.env` in the order Harbor, Northgate, Calder, each hash the SHA-256 hex of the key itself (not the `_SHA256` values of `.env`). The operator password is `secrets.token_urlsafe(24)`, the session secret `secrets.token_urlsafe(32)`.
+- `OPERATOR_PASSWORD_HASH` is `scrypt:N=131072,r=8,p=1:<salt>:<key>`, salt 16 random bytes and key 32 bytes, both URL-safe base64 without padding. scrypt is in the standard library of Python (`hashlib.scrypt`) and Node (`crypto.scrypt`); WP12 verifies with Node and must pass `maxmem` of at least 256 MiB (N times r times 128 bytes is 128 MiB). No `$` is used, so nothing needs escaping in either reader.
+- Before writing, the generator compares the new seed with `signing_seed_b64` of `contracts/examples/vectors/signatures.json` and each scalar with `holder_1_scalar_b64` and `holder_2_scalar_b64` of `tokenization.json`, mounted read-only, and exits 1 on a match. The published values are read only to compare (WP2a edge case; `docs/layer2/SPEC_DECISIONS.md` decision 21).
+- `secrets.sh` leaves an existing file alone and exits 0 (WP2a "run twice keeps the file"); `--force` replaces it, which also needs the stack's volumes removed (`down.sh --volumes`, WP2b), because genesis fixes the members and the auditor hash.
+
+**Affects.** WP2a, WP2b, WP3, WP12, WP13.
+
+## 51. Image tags
+
+**Decision (ASSUMED, approved by Vedant with the WP2a plan, 2026-12-06).** The stack's images are tagged `onepledge-stack/evaluation:local`, `onepledge-stack/key-holder:local`, `onepledge-stack/registry:local`, `onepledge-stack/bank-agent:local` and `onepledge-stack/outside-records:local`. Each Compose service names its tag with `image:` next to `build:`, so `secrets.sh`, which builds the evaluation and key holder images with `docker build` before Compose can run (Compose needs `infra/.env.stack` first), and Compose use the same images. Services that share an image share the tag.
+
+**Affects.** WP2a, WP2b, WP3.
+
+## 52. Layer 1 bug: three packages missing from `bank_agent/pyproject.toml`
+
+**Question.** WP2a's done-check step `docker compose -f infra/compose.yaml run --rm provision` exited 1 at its first command, `onepledge-eval db up`: "onepledge-bank db provision for bank-harbor failed: ModuleNotFoundError: No module named 'onepledge_bank_agent.interface.http'".
+
+**Evidence.**
+
+- `bank_agent/pyproject.toml` `[tool.setuptools]` lists its packages one by one, with no package discovery. Three folders under `bank_agent/src/` have an `__init__.py` and are not listed: `onepledge_bank_agent/infrastructure/security`, `onepledge_bank_agent/interface/http` and `onepledge_bank_agent/interface/http/routes`. A check of every other package with an explicit list (`outside_records`, `key_holder`, `registry`, `ledger_verifier`) found no gap; the rest use discovery.
+- `make setup` installs every package editable (`pip install -e`), which puts `src/` itself on the import path, so every module is importable and `make test-fast` and `make ci` pass. The editable install hides the bug.
+- `bank_agent/Dockerfile` (`pip install .`) and `evaluation/Dockerfile` (`pip install ... ./bank_agent ...`) install non-editable, which copies only the listed packages. In both images `python -c "import onepledge_bank_agent.interface.http"` raised `ModuleNotFoundError`. So the bank could not serve from its image, and the harness could not provision a bank database from its image.
+
+**Decision (DECIDED, Vedant's instruction of 2026-12-06).** Fixed on `l3/build` under decision 53, as commit `24b4813` "Layer 1 fix: package list missing three packages", which changes only `bank_agent/pyproject.toml`: the three names are added to `packages` in the file's existing order and style. After the fix the three imports succeed in the rebuilt bank image, and `make test-fast` passes. No code or behaviour changes. Listed under "Fixes outside layer 3" below.
+
+**Affects.** WP2a, WP2b, layer 1 (Nayan is told through the final PR description).
+
+## 53. Fixing a bug in layer 1 or layer 2 that blocks a work package
+
+**Decision (DECIDED, Vedant's standing rule of 2026-12-06).** When a bug in layer 1 or layer 2 blocks a work package, the package fixes it on `l3/build` without waiting for anyone, if all of these hold:
+
+- the fix is the smallest possible change;
+- it is its own commit, separate from the work package, touching only the files the fix needs;
+- it changes no behaviour beyond fixing the bug;
+- it is recorded as a numbered entry here, with the bug and its evidence, and added to "Fixes outside layer 3, for the final PR description" below.
+
+Never change `contracts/` this way, and never redesign another layer's logic. If a fix would need either, the package stops and asks Vedant. This narrows `CLAUDE.md` "Where you may edit" and `WORK_PACKAGES.md` rule 3 for that one case; `CLAUDE.md` states the same rule.
+
+**Affects.** Every package, `CLAUDE.md`.
+
 ---
 
 ## Contract gaps
 
 With decisions 3, 6, 9 and 24, every scene uses endpoints and fields that exist in `contracts/*.yaml`. No endpoint is invented. FULL's Contract A row for `GET /v1/cases` is not used (decision 3).
+
+## Fixes outside layer 3, for the final PR description
+
+Each fix was made under decision 53, as its own commit on `l3/build`.
+
+| # | Commit | Layer and file | Bug | Fix | Entry |
+|---|---|---|---|---|---|
+| 1 | `24b4813` | Layer 1, `bank_agent/pyproject.toml` | The explicit package list omitted `onepledge_bank_agent.infrastructure.security`, `onepledge_bank_agent.interface.http` and `onepledge_bank_agent.interface.http.routes`. Editable installs hid it; the non-editable `pip install` in `bank_agent/Dockerfile` and `evaluation/Dockerfile` left them out, so neither image could import the bank's HTTP layer | The three names added to `packages` | 52 |
 
 ## Notes for teammates
 
