@@ -58,7 +58,7 @@ Status words:
 | 42 | Re-check of 2026-12-06 | DECIDED | Vedant's seven re-check fixes and three wording follow-ups, applied. Index of where each is recorded. |
 | 43 | Verdicts on contract decisions 3, 6, 7, 9, 10, 11, 12 | DECIDED | All seven ACCEPTED as written and as implemented on `main` (WP0). |
 | 44 | Source-of-truth rule | DECIDED | FULL, PLAN, ARCH, what is merged on `main`, SPEC and this file are approved. Decision 1 settles conflicts. A silent source gives an assumption; ask only on a correctness, security or cross-layer gap, or a conflict decision 1 cannot settle. |
-| 45 | CI runner settings | ASSUMED | Python 3.12, `postgres:16` with trust auth on port 55432, `PG_ADMIN_URL` set to its default, 60 minute timeout, pip cache keyed by `constraints.txt`, no artifacts (WP1). |
+| 45 | CI runner settings | ASSUMED | Python 3.12, `postgres:16` with trust auth on port 55432, `PG_ADMIN_URL` set to its default, 60 minute timeout, pip cache keyed by `constraints.txt`, no artifacts, push on every branch, only pull request runs cancelled by a newer run (WP1). |
 
 ---
 
@@ -588,6 +588,7 @@ Edited by the WP0 review of 2026-12-06: the sources now include `SPEC.md` and th
 - **Timeout 60 minutes.** WP1 asks for more than 18. `README.md` "Status" records 37 minutes for the last full `make ci` on two CPUs.
 - **`make env` after `make setup`.** `make setup` already runs `make env` when `.env` is missing; the second call prints that `.env` exists and exits 0 (`evaluation/src/onepledge_evaluation/interface/stack_commands.py`). Both are kept because WP1 names both.
 - **Cache and artifacts.** pip's cache is keyed by `constraints.txt`. The job uploads no artifact, so `.env` stays on the runner. No repository secret is used. `permissions: contents: read`. No `continue-on-error`, so the job fails when `make ci` fails.
+- **Triggers and concurrency.** `on: push` has no branch filter, so every pushed branch gets CI, `l3/build` on Vedant's fork included (decision 36), and every merge to `main` gets a run. `on: pull_request` runs CI on pull requests. Runs share the group `ci-${{ github.ref }}`, and `cancel-in-progress` is true only for `pull_request` events: a newer push to a pull request cancels its older run, but a push run is never cancelled. RC-13 grades the run of the reviewed commit, which needs a completed run for that commit, and a merge to `main` pushed right after another must still get its own result.
 
 **Affects.** WP1, WP4b and WP15 (they add jobs to the same file).
 
