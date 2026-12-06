@@ -1,6 +1,6 @@
 # OnePledge layer 3: release rubric (FIXED)
 
-Version 1.1, 2026-12-06. Version 1.1 holds the changes Vedant approved in the plan review (`SPEC_DECISIONS.md` decisions 31 and 38). This rubric is fixed. It is not edited to make a build pass. A change needs Vedant's written approval and a new version number, recorded in `SPEC_DECISIONS.md`.
+Version 1.2, 2026-12-06. Version 1.1 holds the changes Vedant approved in the plan review (`SPEC_DECISIONS.md` decisions 31 and 38). Version 1.2 holds the re-check changes he approved: release procedure step 1 and SC-04 (`SPEC_DECISIONS.md` decision 42). This rubric is fixed. It is not edited to make a build pass. A change needs Vedant's written approval and a new version number, recorded in `SPEC_DECISIONS.md`.
 
 The specification is `docs/layer3/SPEC.md` together with `docs/layer3/SPEC_DECISIONS.md` (D1 to D41). Contract files win on the wire. Release checklist lines are quoted from `docs/layer3/BUILD_PLAN_FULL.md` "Release checklist"; scene outcomes from its "The role-play" table.
 
@@ -31,7 +31,7 @@ Console at `http://localhost:3000`. Bank logins from `README.md` "Demo logins", 
 
 The reviewer runs the lines in this order, on one commit (D32):
 
-1. On a machine with no previous stack: `infra/scripts/up.sh`, `e2e/run-scenes.sh`, `infra/scripts/health.sh` (RC-11, DL-02 axe results).
+1. With no stack running and no volumes from a previous run (`down.sh` removing volumes): `infra/scripts/up.sh`, `e2e/run-scenes.sh`, `infra/scripts/health.sh` (RC-11, DL-02 axe results).
 2. `infra/scripts/reset.sh`, then SC-01 to SC-08 in the console, in order, grading RC-01, RC-02, RC-04 and RC-05 from them. RC-10 runs after SC-06.
 3. RC-09, while the stack is up and holds scenes 1 to 8.
 4. SC-09 (RC-08), which ends with `reset.sh`.
@@ -68,7 +68,7 @@ The reviewer runs the lines in this order, on one commit (D32):
 | SC-01 | 1 Joining | Upload S01 to S05 as each bank's analyst, from the console. | "Loans move through clean, check, scramble, lock. A signed certificate appears": the progress screen shows each stage reached in order, ends `COMPLETED`, and a certificate for that submission is listed. |
 | SC-02 | 2 Honest pledge | Upload S06 and S07 as Harbor analyst. | "All clean. Certificate issued. Harbor funds": the tape items show no `CONFLICT`, the certificate detail opens, and for each tape the counts summed over all the submission's certificates equal the tape counts: `checked` = `items_submitted`, `locked` = `items_locked`, `held` = `items_conflict`, `released` = `items_released`, `rejected` = `items_rejected` (`CertificateSummary`, `TapeCounts`; D38). ("Harbor funds" is narration, D17.) |
 | SC-03 | 3 Double pledge | Upload S08 as Northgate analyst; open alerts in a Harbor and a Northgate window. | "An alert on both banks' screens, each about its own loan. Neither names the other bank": RC-01's pass condition holds. |
-| SC-04 | 4 Disguised copy | Upload S09 as Calder analyst (D11); open a likely alert. | "Likely match", with the fields that agreed and a plain-words explanation: one alert with `match_kind` LIKELY and `match_basis` ASSET and one with `match_kind` LIKELY and `match_basis` FIELDS, each with `kinds_matched` listed and `explanation_text` shown. |
+| SC-04 | 4 Disguised copy | Upload S09 as Calder analyst (D11); open both likely alerts, the one with `match_basis` ASSET and the one with `match_basis` FIELDS. | "Likely match", with the fields that agreed and a plain-words explanation: one alert with `match_kind` LIKELY and `match_basis` ASSET and one with `match_kind` LIKELY and `match_basis` FIELDS, each with `kinds_matched` listed and `explanation_text` shown. |
 | SC-05 | 5 Invented loan | Upload S10 as Harbor analyst (D11); filter loans `HELD_LOCAL`; open a lineage. | "Loans with no title, stopped inside the bank. The registry never received them": RC-04's pass condition holds. |
 | SC-06 | 6 What OnePledge sees | Log in as operator; search a VIN from the S08 tape. | "Codes only. The search finds nothing": the ledger and latest checkpoint show, no VIN or amount is on the page, and the search shows 0 hits. |
 | SC-07 | 7 Release | As `officer@harbor.example`, release the S11 loans (D22); upload S12 at Northgate and S13 at Harbor. | "Locked for Northgate with no alert": RC-05's pass condition holds. |
