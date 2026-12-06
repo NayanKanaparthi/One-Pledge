@@ -1,8 +1,8 @@
 # OnePledge layer 3: release rubric (FIXED)
 
-Version 1.2, 2026-12-06. Version 1.1 holds the changes Vedant approved in the plan review (`SPEC_DECISIONS.md` decisions 31 and 38). Version 1.2 holds the re-check changes he approved: release procedure step 1 and SC-04 (`SPEC_DECISIONS.md` decision 42). This rubric is fixed. It is not edited to make a build pass. A change needs Vedant's written approval and a new version number, recorded in `SPEC_DECISIONS.md`.
+Version 1.2, 2026-12-06. Version 1.1 holds the changes Vedant approved in the plan review (`SPEC_DECISIONS.md` decisions 31 and 38). Version 1.2 holds the re-check changes he approved: release procedure step 1, RC-11 and SC-04 (`SPEC_DECISIONS.md` decision 42). This rubric is fixed. It is not edited to make a build pass. A change needs Vedant's written approval and a new version number, recorded in `SPEC_DECISIONS.md`.
 
-The specification is `docs/layer3/SPEC.md` together with `docs/layer3/SPEC_DECISIONS.md` (D1 to D41). Contract files win on the wire. Release checklist lines are quoted from `docs/layer3/BUILD_PLAN_FULL.md` "Release checklist"; scene outcomes from its "The role-play" table.
+The specification is `docs/layer3/SPEC.md` together with `docs/layer3/SPEC_DECISIONS.md` (D1 to D42). Contract files win on the wire. Release checklist lines are quoted from `docs/layer3/BUILD_PLAN_FULL.md` "Release checklist"; scene outcomes from its "The role-play" table.
 
 ## Rules of grading
 
@@ -31,7 +31,7 @@ Console at `http://localhost:3000`. Bank logins from `README.md` "Demo logins", 
 
 The reviewer runs the lines in this order, on one commit (D32):
 
-1. With no stack running and no volumes from a previous run (`down.sh` removing volumes): `infra/scripts/up.sh`, `e2e/run-scenes.sh`, `infra/scripts/health.sh` (RC-11, DL-02 axe results).
+1. With no stack running and no volumes from a previous run (`infra/scripts/down.sh --volumes`): `infra/scripts/up.sh`, `e2e/run-scenes.sh`, `infra/scripts/health.sh` (RC-11, DL-02 axe results).
 2. `infra/scripts/reset.sh`, then SC-01 to SC-08 in the console, in order, grading RC-01, RC-02, RC-04 and RC-05 from them. RC-10 runs after SC-06.
 3. RC-09, while the stack is up and holds scenes 1 to 8.
 4. SC-09 (RC-08), which ends with `reset.sh`.
@@ -55,7 +55,7 @@ The reviewer runs the lines in this order, on one commit (D32):
 | RC-08 | The database refuses an update or delete on the ledger. A change forced by an administrator makes verification fail, and the auditor screen shows where. | SC-09. | `tamper-try.sh` prints four refusals. After `tamper-force.sh`, the Auditor screen's verify shows status BROKEN and marks the seq the script printed. |
 | RC-09 | An automated scan finds no car ID, name, amount or date in the registry or key holder databases. | Release procedure step 3, after SC-08 and before any reset: `PG_ADMIN_URL=<the stack's PostgreSQL superuser URL> python3 registry/scripts/scan_raw_values.py --data-dir var/data/full-20261117 <registry> <kh1> <kh2>`, with the three layer 2 database names from `infra/README.md` (D32). | The script exits 0 and reports no hit in any of the three databases. |
 | RC-10 | A Bank B login cannot read Bank A's loans or alerts. The operator login sees codes only. | `npx playwright test cross-bank operator-scan` in `e2e/` after scenes 1 to 6. | Both pass: the Northgate login on a Harbor loan URL shows not found and no loan field; the Northgate login on a Harbor alert URL shows not found and no alert field; the operator page and its `/api/registry/` responses contain no VIN pattern and no S08 amount. |
-| RC-11 | On a fresh laptop, one command starts everything and one script runs all nine scenes. | Release procedure step 1. On a machine with no previous stack and without `make setup`, unless `infra/README.md` states it as a prerequisite (D34): `infra/scripts/up.sh`, then `e2e/run-scenes.sh`. | Both exit 0; `infra/scripts/health.sh` exits 0; the Playwright report lists nine scene specs passed. |
+| RC-11 | On a fresh laptop, one command starts everything and one script runs all nine scenes. | Release procedure step 1. With no stack running and no volumes from a previous run (`infra/scripts/down.sh --volumes`), and without `make setup`, unless `infra/README.md` states it as a prerequisite (D34): `infra/scripts/up.sh`, then `e2e/run-scenes.sh`. | Both exit 0; `infra/scripts/health.sh` exits 0; the Playwright report lists nine scene specs passed. |
 | RC-12 | The scorecard reports, as measured numbers, how many planted cases were caught and how many false alarms were raised. Every planted exact copy is caught. | The same run as RC-03: release procedure step 6, with the stack stopped, recorded as "layer 1 scorecard on the doubles" (D32). | The output has caught and false-alarm counts, and exact copies caught equals exact copies planted. |
 | RC-13 | CI is green: lint, types, tests, contract check. | Open the GitHub Actions run for the reviewed commit. | Jobs `python` (`make ci`), `console` and `e2e` all succeeded. |
 
