@@ -58,11 +58,11 @@ git diff --stat -- contracts/
 
 **Handoff (2026-12-06).**
 
-1. Built: `SPEC_DECISIONS.md` entry 43, all seven contract decisions ACCEPTED (source: merged on main) with summary, YAML path and layer 3 impact; entry 44 and two `CLAUDE.md` lines for the source-of-truth rule.
+1. Built: `SPEC_DECISIONS.md` entry 43, all seven contract decisions ACCEPTED (source: merged on main) with summary, YAML path and layer 3 impact; entry 44 and a `CLAUDE.md` block under "Read first" for the source-of-truth rule. Both revised by the WP0 review of 2026-12-06.
 2. Done-check: `make contracts-check` exit 0; `git diff --stat -- contracts/` empty; entry 43 lists seven decisions.
 3. Shown: entry 43 printed. Decision 7 drives the Auditor headers route (WP13) and the operator `view=full` routes (WP12); 10 drives the endpoints of WP5 to WP11 and WP13; 11 limits ADMIN to the Auditor screen (WP5, WP13); 12 sets the Auditor screen fields (WP13).
 4. Decisions added: 43 (verdicts), 44 (source-of-truth rule; `CLAUDE.md` changes a third time).
-5. Next: WP1 has no dependency; WP4a's "WP0 verdicts recorded" is now met.
+5. Next: Vedant gave the go-ahead for WP1 on 2026-12-06, which meets WP0's "Stop"; WP1 has no dependency. WP4a's "WP0 verdicts recorded" is now met.
 
 ---
 
