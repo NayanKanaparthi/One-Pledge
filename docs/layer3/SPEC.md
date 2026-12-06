@@ -1,6 +1,6 @@
 # OnePledge layer 3: product contract (SPEC)
 
-Version 1.0, 2026-12-06. Owner: Vedant Chawardol (layer 3). Binding inputs: `contracts/bank_agent.yaml`, `contracts/registry.yaml`, `docs/layer3/BUILD_PLAN_FULL.md` (FULL), `docs/BUILD_PLAN.md` (PLAN), `docs/layer3/ARCHITECTURE.md` (ARCH), `docs/layer3/CONTEXT.md` (CONTEXT), `docs/layer3/SPEC_DECISIONS.md` (decisions, cited as D1 to D41).
+Version 1.0, 2026-12-06. Owner: Vedant Chawardol (layer 3). Binding inputs: `contracts/bank_agent.yaml`, `contracts/registry.yaml`, `docs/layer3/BUILD_PLAN_FULL.md` (FULL), `docs/BUILD_PLAN.md` (PLAN), `docs/layer3/ARCHITECTURE.md` (ARCH), `docs/layer3/CONTEXT.md` (CONTEXT), `docs/layer3/SPEC_DECISIONS.md` (decisions, cited as D1 to D42).
 
 Layer 3 is `console/`, `infra/`, `e2e/`, `.github/`, `docs/layer3/`, `docs/THREAT_MODEL.md` and `docs/DEMO_SCRIPT.md` (`CLAUDE.md` "Where you may edit"; D12).
 
@@ -142,7 +142,7 @@ Constraints [CONTEXT 6.2 "Facts that constrain a reset"]:
 
 ### 4.4 One command
 
-`infra/scripts/up.sh` runs `make env` if `.env` is missing (its command, `onepledge-eval env init`, inside the evaluation image [D34]), `secrets.sh` if `infra/.env.stack` is missing, `docker compose up -d --build`, then `health.sh`. `infra/scripts/down.sh` stops the stack [G1].
+`infra/scripts/up.sh` runs `make env` if `.env` is missing (its command, `onepledge-eval env init`, inside the evaluation image [D34]), `secrets.sh` if `infra/.env.stack` is missing, `docker compose up -d --build`, then `health.sh`. `infra/scripts/down.sh` stops the stack; `infra/scripts/down.sh --volumes` also removes the stack's volumes [G1; D42].
 
 ---
 

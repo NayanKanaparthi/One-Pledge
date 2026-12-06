@@ -55,7 +55,7 @@ Status words:
 | 39 | Replay-to-step helper | DECIDED | `infra/scripts/replay-to.sh Sn`, built in WP3, used by "show it working" from WP7 on. |
 | 40 | Accessibility checks | DECIDED | axe checks and a keyboard path on each scene page. Release quality, owner's choice. One rubric line. |
 | 41 | CI Playwright report | DECIDED | Uploaded with traces off, so no password or token is stored. |
-| 42 | Re-check of 2026-12-06 | DECIDED | Vedant's seven re-check fixes, applied. Index of where each is recorded. |
+| 42 | Re-check of 2026-12-06 | DECIDED | Vedant's seven re-check fixes and three wording follow-ups, applied. Index of where each is recorded. |
 
 ---
 
@@ -380,7 +380,7 @@ Item 17's citation fixes are corrections, not decisions: SPEC 8.2 cites `ledger_
 
 **Decision (DECIDED).** `RUBRIC.md` gains one ordered release procedure that the reviewer follows:
 
-1. With no stack running and no volumes from a previous run (`down.sh` removing volumes): `infra/scripts/up.sh`, `e2e/run-scenes.sh`, `infra/scripts/health.sh` (RC-11).
+1. With no stack running and no volumes from a previous run (`infra/scripts/down.sh --volumes`): `infra/scripts/up.sh`, `e2e/run-scenes.sh`, `infra/scripts/health.sh` (RC-11).
 2. `infra/scripts/reset.sh`, then scenes 1 to 8 in the console (SC-01 to SC-08), with RC-10 after SC-06.
 3. The raw value scan (RC-09), while the stack is up and holds scenes 1 to 8: `registry/scripts/scan_raw_values.py` with `PG_ADMIN_URL` set to the stack's PostgreSQL superuser, `--data-dir var/data/full-20261117` (decision 33) and the stack's registry, kh1 and kh2 database names from `infra/README.md`. The script exits 0 only when no database holds a raw value of any tape (its module docstring). It runs before any reset, because after a reset the ledger holds only genesis and the scan would pass trivially.
 4. Scene 9 (SC-09), ending with `reset.sh` (decision 7).
@@ -389,7 +389,7 @@ Item 17's citation fixes are corrections, not decisions: SPEC 8.2 cites `ledger_
 
 The scorecard measures layer 1 on the doubles, not the layer 3 stack; the label says so.
 
-Edited by the re-check (decision 42, item 3): step 1 starts with no stack running and no volumes from a previous run, consistent with the reviewer setup.
+Edited by the re-check (decision 42, items 3 and 9): step 1 starts with no stack running and no volumes from a previous run (`down.sh --volumes`), consistent with the reviewer setup.
 
 **Affects.** `RUBRIC.md`, WP17 (the demo script's rehearsal notes refer to it).
 
@@ -478,19 +478,22 @@ Edited by the re-check (decision 42, item 2): the secrets script and `make env` 
 
 **Question.** Vedant re-checked the plan after the plan review (decision 31) and gave seven fixes.
 
-**Decision (DECIDED).** All seven are applied. Source for every item: Vedant's re-check, 2026-12-06. As in decision 31, with his approval, the affected entries are edited in place; each says so and names the item. `RUBRIC.md` becomes version 1.2, because its own rule requires a new version number for any change.
+**Decision (DECIDED).** All seven are applied, plus three follow-up items (8 to 10) Vedant approved the same day to align the release wording. Source for every item: Vedant's re-check, 2026-12-06. As in decision 31, with his approval, the affected entries are edited in place; each says so and names the item. `RUBRIC.md` becomes version 1.2, because its own rule requires a new version number for any change.
 
 | Item | Change | Recorded in | Files changed |
 |---|---|---|---|
 | 1 | The decision 24 Auditor headers route (`view=headers` only) is the single exception to "registry server routes refuse a request without the operator session cookie". Every other registry route still requires it | 20 | WP12 edge cases; WP13 edge cases |
 | 2 | `secrets.sh` and running `make env` move from WP2b to WP2a, so `infra/.env.stack` and `.env` exist before WP2a's `docker compose config -q` done-check. WP2b keeps up, down, health, `infra/README.md` and the CI step | 37; Affects of 20, 21, 28, 34 | WP2a and WP2b goal, dependencies, files, work, edge cases, done-checks |
-| 3 | Release procedure step 1 starts with "no stack running and no volumes from a previous run (`down.sh` removing volumes)", consistent with the reviewer setup | 32 | RUBRIC release procedure step 1 |
+| 3 | Release procedure step 1 starts with "no stack running and no volumes from a previous run", consistent with the reviewer setup (the command is set by item 9) | 32 | RUBRIC release procedure step 1 |
 | 4 | Scene 4 asserts one LIKELY alert with basis ASSET and one with basis FIELDS; SC-04 opens both alerts | this entry | WP14 scene outcome; RUBRIC SC-04 procedure |
 | 5 | Entry 24's change from ASSUMED to DECIDED is credited to decision 31, item 1 | 24 | this file |
 | 6 | WP14 depends on WP8 and WP9 as well; WP13 depends on WP8 as well | this entry | WP13, WP14 dependencies |
 | 7 | CONTEXT 4.4: the Auditor row lists `GET /v1/ledger/events?view=headers`, not `view=full` | this entry | CONTEXT 4.4 |
+| 8 | RC-11's procedure uses the same starting condition as release step 1 | this entry | RUBRIC RC-11 |
+| 9 | `down.sh` stops the stack; `down.sh --volumes` also removes the stack's volumes. Release step 1 uses `down.sh --volumes` | 32 | SPEC 4.4; WP2b work and edge cases; RUBRIC release procedure step 1, RC-11 |
+| 10 | Decision ranges in SPEC and RUBRIC read D1 to D42 | this entry | SPEC header; RUBRIC header |
 
-**Affects.** WP2a, WP2b, WP12, WP13, WP14, `RUBRIC.md`, `CONTEXT.md`.
+**Affects.** WP2a, WP2b, WP12, WP13, WP14, `SPEC.md`, `RUBRIC.md`, `CONTEXT.md`.
 
 ---
 

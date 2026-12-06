@@ -131,9 +131,9 @@ All exit 0. `.env` and `infra/.env.stack` exist before `docker compose config -q
 
 **Files.** `infra/scripts/up.sh`, `infra/scripts/down.sh`, `infra/scripts/health.sh`, `infra/README.md`, CI step that runs `docker compose -f infra/compose.yaml config -q`.
 
-**Work.** `up.sh`, `down.sh` and `health.sh` as SPEC 4.3 and 4.4. `up.sh` calls WP2a's `make env` step and `secrets.sh` only when `.env` or `infra/.env.stack` is missing (D34). `infra/README.md` says how to start and stop the stack, where to read the operator password (`infra/.env.stack`, never the value), and any prerequisite a step needs (D34).
+**Work.** `up.sh`, `down.sh` and `health.sh` as SPEC 4.3 and 4.4. `down.sh` stops the stack; `down.sh --volumes` also removes the stack's volumes (D42). `up.sh` calls WP2a's `make env` step and `secrets.sh` only when `.env` or `infra/.env.stack` is missing (D34). `infra/README.md` says how to start and stop the stack, where to read the operator password (`infra/.env.stack`, never the value), and any prerequisite a step needs (D34).
 
-**Edge cases.** A service that fails health makes `up.sh` exit 1 and name it. `healthz` of kh1, kh2 and registry has no `"test_double": true`. No script prints a secret.
+**Edge cases.** After `down.sh --volumes`, `docker volume ls` lists none of the stack's volumes; after plain `down.sh` they remain. A service that fails health makes `up.sh` exit 1 and name it. `healthz` of kh1, kh2 and registry has no `"test_double": true`. No script prints a secret.
 
 **Done-check.**
 
