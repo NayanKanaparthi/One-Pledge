@@ -1,8 +1,8 @@
 # OnePledge layer 3: release rubric (FIXED)
 
-Version 1.0, 2026-12-06. This rubric is fixed. It is not edited to make a build pass. A change needs Vedant's written approval and a new version number, recorded in `SPEC_DECISIONS.md`.
+Version 1.1, 2026-12-06. Version 1.1 holds the changes Vedant approved in the plan review (`SPEC_DECISIONS.md` decisions 31 and 38). This rubric is fixed. It is not edited to make a build pass. A change needs Vedant's written approval and a new version number, recorded in `SPEC_DECISIONS.md`.
 
-The specification is `docs/layer3/SPEC.md` together with `docs/layer3/SPEC_DECISIONS.md` (D1 to D30). Contract files win on the wire. Release checklist lines are quoted from `docs/layer3/BUILD_PLAN_FULL.md` "Release checklist"; scene outcomes from its "The role-play" table.
+The specification is `docs/layer3/SPEC.md` together with `docs/layer3/SPEC_DECISIONS.md` (D1 to D41). Contract files win on the wire. Release checklist lines are quoted from `docs/layer3/BUILD_PLAN_FULL.md` "Release checklist"; scene outcomes from its "The role-play" table.
 
 ## Rules of grading
 
@@ -23,7 +23,21 @@ infra/scripts/up.sh
 infra/scripts/reset.sh
 ```
 
-Console at `http://localhost:3000`. Bank logins from `README.md` "Demo logins", password `DEMO_USER_PASSWORD` from `.env`. Operator password from `infra/README.md`. Data set `var/data/full-20261117` (D11). Scene steps and banks per D11.
+Console at `http://localhost:3000`. Bank logins from `README.md` "Demo logins", password `DEMO_USER_PASSWORD` from `.env`. Operator password: read it from `infra/.env.stack`, where `infra/README.md` says; no doc gives the value (D20). Data set `var/data/full-20261117` on the host (D11, D33). Scene steps and banks per D11.
+
+`make setup` is not needed for `up.sh`, `reset.sh` or `run-scenes.sh` unless `infra/README.md` states it as a prerequisite (D34). The release procedure's own tools (scorecard, raw value scan, REG-01, REG-04) need `make setup` on the host.
+
+## Release procedure
+
+The reviewer runs the lines in this order, on one commit (D32):
+
+1. On a machine with no previous stack: `infra/scripts/up.sh`, `e2e/run-scenes.sh`, `infra/scripts/health.sh` (RC-11, DL-02 axe results).
+2. `infra/scripts/reset.sh`, then SC-01 to SC-08 in the console, in order, grading RC-01, RC-02, RC-04 and RC-05 from them. RC-10 runs after SC-06.
+3. RC-09, while the stack is up and holds scenes 1 to 8.
+4. SC-09 (RC-08), which ends with `reset.sh`.
+5. RC-06, then `infra/scripts/reset.sh`. RC-07, then `infra/scripts/reset.sh`.
+6. `infra/scripts/down.sh`. Then RC-03 and RC-12 with `make scorecard`, recorded as "layer 1 scorecard on the doubles". Never run it while the stack is up. If layer 1's PostgreSQL is not running, start it with `make db-up DOCKER=1` first.
+7. RC-13, DL-01 and the keyboard part of DL-02, at any point.
 
 ---
 
@@ -32,17 +46,17 @@ Console at `http://localhost:3000`. Bank logins from `README.md` "Demo logins", 
 | ID | Checklist line | Procedure | PASS when |
 |---|---|---|---|
 | RC-01 | The same loan sent by two banks alerts both, and neither sees the other's name or list. | Run scenes 1 to 3 in the console (SC-01 to SC-03). Open the alert of one shared loan as Harbor analyst and as Northgate analyst. | Each bank shows one alert on its own loan, Harbor role `HOLDER`, Northgate role `CLAIMANT`. Neither page text contains the other bank's name, member id or loan list. |
-| RC-02 | A copy with one car ID character or the amount changed is flagged as likely, with the fields that agreed. | SC-04. | The alert shows `LIKELY`, a non-empty list of fields that agreed, and `explanation_text`. |
-| RC-03 | Honest look-alikes raise no alert: one borrower with two cars, a refinanced loan, a loan moved after release. | After `e2e/run-scenes.sh`, run `make scorecard` (layer 1). | The scorecard reports 0 false alarms for the three look-alike kinds. |
+| RC-02 | A copy with one car ID character or the amount changed is flagged as likely, with the fields that agreed. | SC-04. | One alert with `match_kind` `LIKELY` and `match_basis` `ASSET`, and one with `match_kind` `LIKELY` and `match_basis` `FIELDS`. Each shows a non-empty list of fields that agreed and `explanation_text`. |
+| RC-03 | Honest look-alikes raise no alert: one borrower with two cars, a refinanced loan, a loan moved after release. | Release procedure step 6: stop the stack with `infra/scripts/down.sh`, then run `make scorecard`, recorded as "layer 1 scorecard on the doubles" (D32). Not run while the stack is up. | The scorecard reports 0 false alarms for the three look-alike kinds. |
 | RC-04 | An invented loan with no title is stopped inside the bank and nothing is sent. | SC-05. | Held loans show a failed title check, an empty token list and no registry request in lineage; tape `items_submitted` excludes `loans_held_local`. |
-| RC-05 | After a release, another bank locks that loan with no alert. | SC-07. | Released loans are `RELEASED` at Harbor; the same cars are `LOCKED` at Northgate; alert totals at all three banks are unchanged from before the release. |
-| RC-06 | The same request sent twice produces one set of locks and the same certificate. | Run the procedure of `docs/layer2/RUBRIC.md` REG-01 against the layer 3 stack's registry, with Harbor's registry key from `.env`. | REG-01's pass condition holds: 201, then 200 with `Idempotent-Replay: true` and a byte-identical body, then 409; the ledger event count does not grow on the second call. |
-| RC-07 | Two banks submitting the same loan at the same instant, 100 times over, get exactly one lock every time. | Run the layer 2 race test (`docs/layer2/RUBRIC.md` REG-04). Then SC-08 once in the console. | REG-04 reports 100 of 100 rounds with one `LOCKED` and one `CONFLICT`. SC-08 passes. |
+| RC-05 | After a release, another bank locks that loan with no alert. | SC-07. | Released loans are `RELEASED` at Harbor; the same cars are `LOCKED` at Northgate (S12) or Harbor (S13); alert totals at all three banks are unchanged from before the release. |
+| RC-06 | The same request sent twice produces one set of locks and the same certificate. | Layer 2 procedure, run at release check (release procedure step 5): `docs/layer2/RUBRIC.md` REG-01 against the layer 3 stack's registry, with Harbor's registry key from `.env`. Then `infra/scripts/reset.sh`. | REG-01's pass condition holds: 201, then 200 with `Idempotent-Replay: true` and a byte-identical body, then 409; the ledger event count does not grow on the second call. |
+| RC-07 | Two banks submitting the same loan at the same instant, 100 times over, get exactly one lock every time. | Layer 2 procedure, run at release check (release procedure step 5): the layer 2 race test (`docs/layer2/RUBRIC.md` REG-04) against the layer 3 stack's registry. Then `infra/scripts/reset.sh`. SC-08 is graded in step 2. | REG-04 reports 100 of 100 rounds with one `LOCKED` and one `CONFLICT`. SC-08 passes. |
 | RC-08 | The database refuses an update or delete on the ledger. A change forced by an administrator makes verification fail, and the auditor screen shows where. | SC-09. | `tamper-try.sh` prints four refusals. After `tamper-force.sh`, the Auditor screen's verify shows status BROKEN and marks the seq the script printed. |
-| RC-09 | An automated scan finds no car ID, name, amount or date in the registry or key holder databases. | Run the layer 2 scan (`docs/layer2/RUBRIC.md` PR-05) on the layer 3 stack's databases after `e2e/run-scenes.sh`, with a VIN, borrower, amount and date from the S08 tape. | No match in any of the three databases. |
-| RC-10 | A Bank B login cannot read Bank A's loans or alerts. The operator login sees codes only. | `npx playwright test cross-bank operator-scan` in `e2e/` after scenes 1 to 6. | Both pass: the Northgate login on a Harbor loan URL shows not found and no loan field; the operator page and its `/api/registry/` responses contain no VIN pattern and no S08 amount. |
-| RC-11 | On a fresh laptop, one command starts everything and one script runs all nine scenes. | On a machine with no previous stack: `infra/scripts/up.sh`, then `e2e/run-scenes.sh`. | Both exit 0; `infra/scripts/health.sh` exits 0; the Playwright report lists nine scene specs passed. |
-| RC-12 | The scorecard reports, as measured numbers, how many planted cases were caught and how many false alarms were raised. Every planted exact copy is caught. | `make scorecard` (layer 1). | The output has caught and false-alarm counts, and exact copies caught equals exact copies planted. |
+| RC-09 | An automated scan finds no car ID, name, amount or date in the registry or key holder databases. | Release procedure step 3, after SC-08 and before any reset: `PG_ADMIN_URL=<the stack's PostgreSQL superuser URL> python3 registry/scripts/scan_raw_values.py --data-dir var/data/full-20261117 <registry> <kh1> <kh2>`, with the three layer 2 database names from `infra/README.md` (D32). | The script exits 0 and reports no hit in any of the three databases. |
+| RC-10 | A Bank B login cannot read Bank A's loans or alerts. The operator login sees codes only. | `npx playwright test cross-bank operator-scan` in `e2e/` after scenes 1 to 6. | Both pass: the Northgate login on a Harbor loan URL shows not found and no loan field; the Northgate login on a Harbor alert URL shows not found and no alert field; the operator page and its `/api/registry/` responses contain no VIN pattern and no S08 amount. |
+| RC-11 | On a fresh laptop, one command starts everything and one script runs all nine scenes. | Release procedure step 1. On a machine with no previous stack and without `make setup`, unless `infra/README.md` states it as a prerequisite (D34): `infra/scripts/up.sh`, then `e2e/run-scenes.sh`. | Both exit 0; `infra/scripts/health.sh` exits 0; the Playwright report lists nine scene specs passed. |
+| RC-12 | The scorecard reports, as measured numbers, how many planted cases were caught and how many false alarms were raised. Every planted exact copy is caught. | The same run as RC-03: release procedure step 6, with the stack stopped, recorded as "layer 1 scorecard on the doubles" (D32). | The output has caught and false-alarm counts, and exact copies caught equals exact copies planted. |
 | RC-13 | CI is green: lint, types, tests, contract check. | Open the GitHub Actions run for the reviewed commit. | Jobs `python` (`make ci`), `console` and `e2e` all succeeded. |
 
 ---
@@ -52,11 +66,20 @@ Console at `http://localhost:3000`. Bank logins from `README.md` "Demo logins", 
 | ID | Scene | Procedure | PASS when (outcome quoted from FULL) |
 |---|---|---|---|
 | SC-01 | 1 Joining | Upload S01 to S05 as each bank's analyst, from the console. | "Loans move through clean, check, scramble, lock. A signed certificate appears": the progress screen shows each stage reached in order, ends `COMPLETED`, and a certificate for that submission is listed. |
-| SC-02 | 2 Honest pledge | Upload S06 and S07 as Harbor analyst. | "All clean. Certificate issued. Harbor funds": the tape items show no `CONFLICT`, the certificate detail opens and its counts equal the tape counts. ("Harbor funds" is narration, D17.) |
+| SC-02 | 2 Honest pledge | Upload S06 and S07 as Harbor analyst. | "All clean. Certificate issued. Harbor funds": the tape items show no `CONFLICT`, the certificate detail opens, and for each tape the counts summed over all the submission's certificates equal the tape counts: `checked` = `items_submitted`, `locked` = `items_locked`, `held` = `items_conflict`, `released` = `items_released`, `rejected` = `items_rejected` (`CertificateSummary`, `TapeCounts`; D38). ("Harbor funds" is narration, D17.) |
 | SC-03 | 3 Double pledge | Upload S08 as Northgate analyst; open alerts in a Harbor and a Northgate window. | "An alert on both banks' screens, each about its own loan. Neither names the other bank": RC-01's pass condition holds. |
-| SC-04 | 4 Disguised copy | Upload S09 as Calder analyst (D11); open a likely alert. | "Likely match", with the fields that agreed and a plain-words explanation: `match_kind` LIKELY, `kinds_matched` listed, `explanation_text` shown. |
+| SC-04 | 4 Disguised copy | Upload S09 as Calder analyst (D11); open a likely alert. | "Likely match", with the fields that agreed and a plain-words explanation: one alert with `match_kind` LIKELY and `match_basis` ASSET and one with `match_kind` LIKELY and `match_basis` FIELDS, each with `kinds_matched` listed and `explanation_text` shown. |
 | SC-05 | 5 Invented loan | Upload S10 as Harbor analyst (D11); filter loans `HELD_LOCAL`; open a lineage. | "Loans with no title, stopped inside the bank. The registry never received them": RC-04's pass condition holds. |
 | SC-06 | 6 What OnePledge sees | Log in as operator; search a VIN from the S08 tape. | "Codes only. The search finds nothing": the ledger and latest checkpoint show, no VIN or amount is on the page, and the search shows 0 hits. |
 | SC-07 | 7 Release | As `officer@harbor.example`, release the S11 loans (D22); upload S12 at Northgate and S13 at Harbor. | "Locked for Northgate with no alert": RC-05's pass condition holds. |
 | SC-08 | 8 Race | In two windows, Harbor analyst and Calder analyst upload S14 and S15 at the same moment (D5, D11). | "Exactly one lock, one conflict": for every raced loan, one bank shows `LOCKED` and the other `CONFLICT`. |
 | SC-09 | 9 Tamper | Run `infra/scripts/tamper-try.sh`; run `infra/scripts/tamper-force.sh`; as `admin@harbor.example` press Verify on the Auditor screen; then `reset.sh` and verify again. | "The database refuses. On a copy with a forced edit, verify fails and points at the entry" (the edit is on the demo registry, D7): four refusals; verify BROKEN with the printed seq marked; after reset, verify OK. |
+
+---
+
+## 3. Delivery
+
+| ID | Requirement | Procedure | PASS when |
+|---|---|---|---|
+| DL-01 | G7: a demo script, a threat model and a recorded backup video procedure exist (SPEC 1.1 G7, 11). | Open `docs/DEMO_SCRIPT.md` and `docs/THREAT_MODEL.md`. | `DEMO_SCRIPT.md` covers all nine scenes with who logs in, what they click and what the room sees, says each difference from FULL aloud, gives recovery with `reset.sh`, and has a backup video procedure. `THREAT_MODEL.md` has FULL's threat table and the layer 3 rows of SPEC 11. Neither contains a secret or password value. |
+| DL-02 | Accessibility: release quality, owner's choice (D40). | The axe results in the Playwright report of release procedure step 1. Then, by keyboard alone, the main action of each scene page (upload, open alert, review, release, operator search, verify). | axe reports no violation on any scene page, and every listed action completes by keyboard alone. |

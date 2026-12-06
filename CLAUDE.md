@@ -43,4 +43,5 @@ Main plan source: `docs/layer3/BUILD_PLAN_FULL.md`, with `docs/BUILD_PLAN.md` al
 ## Git
 
 - Commit on `l3/build` after each work package.
-- Never push unless asked.
+- Never push unless asked. Exception: `git push origin l3/build` to Vedant's fork, only when a work package's CI done-check needs it (WP1, WP15).
+- Never open a pull request.

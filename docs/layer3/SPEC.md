@@ -1,6 +1,6 @@
 # OnePledge layer 3: product contract (SPEC)
 
-Version 1.0, 2026-12-06. Owner: Vedant Chawardol (layer 3). Binding inputs: `contracts/bank_agent.yaml`, `contracts/registry.yaml`, `docs/layer3/BUILD_PLAN_FULL.md` (FULL), `docs/BUILD_PLAN.md` (PLAN), `docs/layer3/ARCHITECTURE.md` (ARCH), `docs/layer3/CONTEXT.md` (CONTEXT), `docs/layer3/SPEC_DECISIONS.md` (decisions, cited as D1 to D30).
+Version 1.0, 2026-12-06. Owner: Vedant Chawardol (layer 3). Binding inputs: `contracts/bank_agent.yaml`, `contracts/registry.yaml`, `docs/layer3/BUILD_PLAN_FULL.md` (FULL), `docs/BUILD_PLAN.md` (PLAN), `docs/layer3/ARCHITECTURE.md` (ARCH), `docs/layer3/CONTEXT.md` (CONTEXT), `docs/layer3/SPEC_DECISIONS.md` (decisions, cited as D1 to D41).
 
 Layer 3 is `console/`, `infra/`, `e2e/`, `.github/`, `docs/layer3/`, `docs/THREAT_MODEL.md` and `docs/DEMO_SCRIPT.md` (`CLAUDE.md` "Where you may edit"; D12).
 
@@ -83,7 +83,7 @@ console/              Next.js, TypeScript, Tailwind, shadcn/ui
   test/               unit and component tests, fixtures
 infra/
   compose.yaml        the whole stack
-  scripts/            secrets, up, down, health, reset, tamper
+  scripts/            secrets, up, down, health, reset, replay-to, tamper
   .env.stack          generated, git-ignored (D28)
 e2e/                  Playwright: one spec per scene, helpers, config
 .github/workflows/    ci.yml
@@ -113,13 +113,13 @@ Code rules [FULL "Rules for all code"; `CLAUDE.md` "Console rules"]:
 | Service | Port | Source |
 |---|---|---|
 | postgres | `PG_PORT` from `.env` | `postgres:16`, as `docker-compose.layer1.yml` |
-| provision | none, one-shot | layer 1 databases, data, seed (as `docker-compose.layer1.yml` `provision`) |
+| provision | none, one-shot | layer 1 databases, data, seed (as `docker-compose.layer1.yml` `provision`). Bind-mounts the repository's `./var`, so the data set lands in `var/data/full-20261117` on the host [D33] |
 | layer 2 provision | none, one-shot | `db provision` and `db migrate` for kh1, kh2, registry (`key_holder/README.md`, `registry/README.md` "Configuration") |
 | outside-records | 8200 | `outside_records/` |
 | kh1, kh2 | 8301, 8302 | `key_holder/Dockerfile`, `HOLDER_ID` kh1 and kh2 |
 | registry | 8400 | `registry/Dockerfile` |
 | bank-harbor, bank-northgate, bank-calder | 8101, 8102, 8103 | `bank_agent/Dockerfile` |
-| console | 3000 | `console/` (added in WP4) |
+| console | 3000 | `console/` (added in WP4b) |
 
 Every port is published on `127.0.0.1` only, as `docker-compose.layer1.yml` does.
 
@@ -127,7 +127,7 @@ Each bank gets `KEY_HOLDER_1_URL`, `KEY_HOLDER_1_API_KEY`, `KEY_HOLDER_2_URL`, `
 
 ### 4.2 Secrets
 
-`infra/scripts/secrets.sh` writes `infra/.env.stack`, mode 0600 [D28], with the recipe of `join_bank.sh` [CONTEXT 6.2]: kh1 and kh2 scalars, registry signing seed and its public key, auditor key, six layer 2 database passwords, `REGISTRY_MEMBERS` from the three banks of `.env` in the order Harbor, Northgate, Calder, `MEMBER_KEY_HASHES` for each holder, key versions `1` and `1.1`. It also writes the operator password hash and the console session secret [D20]. It refuses to overwrite an existing file unless told to. It prints no value.
+`infra/scripts/secrets.sh` writes `infra/.env.stack`, mode 0600 [D28], with the recipe of `join_bank.sh` [CONTEXT 6.2]: kh1 and kh2 scalars, registry signing seed and its public key, auditor key, six layer 2 database passwords, `REGISTRY_MEMBERS` from the three banks of `.env` in the order Harbor, Northgate, Calder, `MEMBER_KEY_HASHES` for each holder, key versions `1` and `1.1`. It also writes the operator password, its hash and the console session secret [D20]. The plaintext operator password stays in `infra/.env.stack` for the operator to read; the console service receives only the hash and the session secret; `infra/README.md` says where to read the password and never gives the value [D20; D28]. It refuses to overwrite an existing file unless told to. It prints no value. Its Python steps (scalars, signing seed and public key, auditor key, hashes) run inside the existing key_holder and evaluation images [D34].
 
 Constraints [CONTEXT 6.2 "Facts that constrain a reset"]:
 
@@ -142,7 +142,7 @@ Constraints [CONTEXT 6.2 "Facts that constrain a reset"]:
 
 ### 4.4 One command
 
-`infra/scripts/up.sh` runs `make env` if `.env` is missing, `secrets.sh` if `infra/.env.stack` is missing, `docker compose up -d --build`, then `health.sh`. `infra/scripts/down.sh` stops the stack [G1].
+`infra/scripts/up.sh` runs `make env` if `.env` is missing (its command, `onepledge-eval env init`, inside the evaluation image [D34]), `secrets.sh` if `infra/.env.stack` is missing, `docker compose up -d --build`, then `health.sh`. `infra/scripts/down.sh` stops the stack [G1].
 
 ---
 
@@ -150,12 +150,14 @@ Constraints [CONTEXT 6.2 "Facts that constrain a reset"]:
 
 `infra/scripts/reset.sh` puts the system at the start of scene 1 [G2]:
 
-1. Stop the banks, the registry and both holders.
+1. Stop outside records, the banks, the registry and both holders, before any database is dropped [D35].
 2. Drop and recreate the three bank databases, the outside records database, and the three layer 2 databases. Migrate. Rerun registry genesis with the same members and auditor hash from `infra/.env.stack` [D21].
-3. Generate the data set for `SEED` and `PROFILE`, default 20261117 and full [D11], and seed outside records, reference data and demo users.
+3. Generate the data set for `SEED` and `PROFILE`, default 20261117 and full [D11], into `var/data/<PROFILE>-<SEED>` on the host [D33], and seed outside records, reference data and demo users. These Python steps run inside the evaluation image [D34].
 4. Start the services and run `health.sh`.
 
-After a reset: every bank has zero tapes, zero loans and zero alerts; the registry ledger holds only the genesis events (one `MEMBER_JOINED` per member, then checkpoint 1) [`docs/layer2/SPEC.md` 5.1]; every demo login works. The reset also undoes the scene 9 forced edit [D7]. It never touches the root `.env` or `infra/.env.stack`.
+After a reset: every bank has zero tapes, zero loans and zero alerts; the registry ledger holds only the genesis events (one `MEMBER_JOINED` per member, then checkpoint 1), so `head_seq` is 4 with the three banks [`docs/layer2/SPEC.md` 5.1]; every demo login works. The reset also undoes the scene 9 forced edit [D7]. It never touches the root `.env` or `infra/.env.stack`.
+
+`infra/scripts/replay-to.sh Sn` replays the data set's steps up to and including Sn through the stack's bank APIs (`onepledge-eval replay --until-step`, in the evaluation image), so a fresh stack can be brought to the start of a later scene [D39].
 
 ---
 
@@ -173,7 +175,7 @@ Types are generated by openapi-typescript from `contracts/bank_agent.yaml` and `
 | Role | Screens | Actions |
 |---|---|---|
 | ANALYST | Facilities, Tapes, Loans, Alerts, Certificates | upload BACK_BOOK or PLEDGE, `START_REVIEW` |
-| CREDIT_OFFICER | everything ANALYST has | plus release, `SUBMIT_POSITION`, registry sync |
+| CREDIT_OFFICER | everything ANALYST has | plus release, `SUBMIT_POSITION`, registry sync, retry a FAILED tape (`POST /v1/tapes/{submission_id}/retry`) |
 | ADMIN | Auditor | verify |
 
 Source: `x-roles` in `bank_agent.yaml` (CONTEXT 4.1, 4.2); D4; D9.
@@ -219,14 +221,15 @@ Display rules that carry the outcome:
 
 - Login: console only [D3; D20].
 - Server routes call `GET /v1/ledger/events?view=full` (paging per D29) and `GET /v1/checkpoints/latest` with the auditor key [D3; D21].
-- The screen shows the events (seq, event type, hashes, payload codes, recorded at) and the latest checkpoint (`checkpoint_seq`, `last_event_seq`, `head_hash`, `signing_key_id`, `signed_at`) [`registry.yaml` `LedgerEventPage`, `SignedCheckpoint`].
+- The screen shows the events (seq, event type, hashes, payload codes, recorded at) and the latest checkpoint (`body.checkpoint_seq`, `body.last_event_seq`, `body.head_hash`, `body.signed_at`, and `signing_key_id`) [`registry.yaml` `LedgerEventPage`, `SignedCheckpoint`, `CheckpointBody`].
 - Search filters the fetched events for the typed text and shows the hit count [D3].
 
 ### 8.2 Auditor and tamper (scene 9)
 
 - `infra/scripts/tamper-try.sh`: `UPDATE` and `DELETE` on `ledger_events` as the registry app role and the owner role. Both are refused and the script prints the refusals [D6; `docs/layer2/SPEC.md` 5.1].
-- `infra/scripts/tamper-force.sh`: as a superuser on the demo registry database, sets one chosen event's `payload_hash` to 64 zeros, bypassing the trigger only for that statement [D6; D7; `docs/layer2/RUBRIC.md` VER-02 method]. It prints the seq it changed.
+- `infra/scripts/tamper-force.sh`: as a superuser on the demo registry database, sets one chosen event's `payload_hash` to 64 zeros, bypassing the trigger only for that statement [D6; D7; `ledger_verifier/README.md` "Tampering with a copy"]. It prints the seq it changed.
 - Auditor screen (ADMIN, via `roles.ts`, D9, D10): shows `GET /v1/integrity`; a Verify button calls `POST /v1/integrity/verify`; the result shows `registry_chain.status`, each failure's `failure_reason`, `checkpoint_seq` and `first_bad_event_seq`, and the ledger rows around that seq with the bad seq marked [D6; D24].
+- The ledger rows come from a console server route that calls `GET /v1/ledger/events` with `view=headers` only: seq, event type and hashes, never a payload [`contracts/README.md` "Decisions in this draft" decision 7; `registry.yaml` "Privacy"; D24]. The route has no console-side token or role gate. The operator screen keeps `view=full` with the auditor key (section 8.1).
 - After scene 9 the stack is reset [D7].
 
 ---
@@ -238,7 +241,7 @@ Display rules that carry the outcome:
 - Selectors: role and test-id only [D30].
 - Steps, banks and tape files are read from the data set's `manifest.json` [D11]. The answer key is never read [FULL "Rules for all code"].
 - Assertions check what the room sees, from the screen: counts, states, alert fields, verify result.
-- Extra tests [D30]: a Bank B login opening a Bank A loan URL is blocked; the operator page text and its network responses contain no VIN pattern (17 characters of `[A-HJ-NPR-Z0-9]`) and no amount from the scene 3 tape; axe finds no violation on each scene page.
+- Extra tests [D30]: a Bank B login opening a Bank A loan URL is blocked; a Northgate login opening a Harbor alert URL is blocked; the operator page text and its network responses contain no VIN pattern (17 characters of `[A-HJ-NPR-Z0-9]`) and no amount from the scene 3 tape; axe finds no violation on each scene page.
 - At most 3 failed logins in the whole run [D8].
 
 ## 10. CI
@@ -246,13 +249,13 @@ Display rules that carry the outcome:
 `.github/workflows/ci.yml` [D26]:
 
 1. Job `python`: PostgreSQL 16 service, `make setup`, `make env`, `make ci`.
-2. Job `console` (from WP4): install, generated-client drift check, ESLint, Prettier check, `tsc --noEmit`, unit tests.
-3. Job `e2e` (from WP15): `infra/scripts/up.sh`, `reset.sh`, `e2e/run-scenes.sh`, upload the Playwright report.
+2. Job `console` (from WP4b): install, generated-client drift check, ESLint, Prettier check, `tsc --noEmit`, unit tests.
+3. Job `e2e` (from WP15): `infra/scripts/up.sh`, `reset.sh`, `e2e/run-scenes.sh`, upload the Playwright report with traces off, so no password or token is stored in the artifact [D41].
 
 ## 11. Docs
 
 - `docs/DEMO_SCRIPT.md`: each scene with who logs in, what they click, what the room sees, narrated in the datagen casting, with the differences from FULL said aloud (D5, D7, D9, D11, D17); recovery with `reset.sh`; how the backup video is recorded in phase 4 [FULL phase 4 gate].
-- `docs/THREAT_MODEL.md`: FULL's threat table, plus the layer 3 rows: operator credential and auditor key on the console server only; bank token in `sessionStorage`; shared loopback address and the login limit (D8) [FULL "Security and privacy"].
+- `docs/THREAT_MODEL.md`: FULL's threat table, plus the layer 3 rows: operator password hash and auditor key on the console server only, operator password plaintext only in `infra/.env.stack` (D20); the Auditor screen's ledger route serves headers only, with no payload and no gate (D24); bank token in `sessionStorage`; shared loopback address and the login limit (D8) [FULL "Security and privacy"].
 - READMEs in `console/`, `infra/`, `e2e/`.
 - Root `README.md` "Status" and start-up lines, only in WP17 [D27].
 

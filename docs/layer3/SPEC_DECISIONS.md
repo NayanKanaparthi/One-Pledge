@@ -21,29 +21,40 @@ Status words:
 | 5 | Scene 8, race | DECIDED | Two real bank logins upload at the same moment. No race endpoint. |
 | 6 | Scene 9, tamper and verify | DECIDED | The tamper stays a script. Verify is the bank's `POST /v1/integrity/verify`. |
 | 7 | Scene 9, which database is edited | DECIDED | The demo registry database. The reset undoes it. A difference from FULL, to tell Shreyas. |
-| 8 | Where calls go | DECIDED | Bank calls from the browser over CORS. Registry calls through console server routes. |
+| 8 | Where calls go | DECIDED | Bank calls from the browser over the CORS setting layer 1 built for the console. Registry calls through console server routes. |
 | 9 | Who the auditor is | DECIDED | A bank ADMIN login. The team is told. |
 | 10 | Role to screen mapping | DECIDED | One config file in `console/`. No other ADMIN check. |
-| 11 | Scene casting and data | DECIDED | Steps and banks follow datagen's catalog. SEED 20261117, PROFILE full. Race tapes: Nayan to confirm. |
+| 11 | Scene casting and data | DECIDED | Steps and banks follow datagen's catalog. SEED 20261117, PROFILE full. Race tapes S14 and S15, marked RACE in `catalog.py`. |
 | 12 | Where the threat model and demo script live | DECIDED | `docs/THREAT_MODEL.md` and `docs/DEMO_SCRIPT.md`. `CLAUDE.md` allows those two files. |
 | 13 | The seven contract decisions marked for Vedant | DECIDED (process) | WP0 appends Vedant's verdicts here as a note. `contracts/` is not edited. |
-| 14 | Typed client | ASSUMED, approved | openapi-typescript from the YAML. |
-| 15 | Console test fixtures | ASSUMED, approved | `contracts/examples/`. One gap recorded. |
+| 14 | Typed client | DECIDED | openapi-typescript from the YAML. |
+| 15 | Console test fixtures | DECIDED | `contracts/examples/`. One gap recorded. |
 | 16 | Bank token storage | ASSUMED, approved | `sessionStorage`, one tab, one login. |
 | 17 | Scene 2 "Harbor funds" | ASSUMED, approved | Narration only. |
 | 18 | Audit-log screen | ASSUMED, approved | None. |
 | 19 | Console port and CORS origin | ASSUMED, approved | Port 3000, origin `http://localhost:3000`. |
-| 20 | Operator login mechanics | ASSUMED | Console server checks a hashed password from the stack secrets file and sets an httpOnly session cookie. |
-| 21 | Auditor key provisioning | ASSUMED | `infra/` makes the key with the other stack secrets. The registry gets only its SHA-256. |
-| 22 | Scene 7, which loans the officer releases | ASSUMED | The rows of datagen's S11 release tape, found with `POST /v1/loans/search`. |
-| 23 | Scene 5, "the registry never received them" | ASSUMED | Shown from the bank's own data: held loans, empty codes in lineage, tape counts. |
-| 24 | Ledger rows on the auditor screen | ASSUMED | A server route reads them after it checks the tab's bank token with `GET /v1/auth/me`. |
+| 20 | Operator login mechanics | DECIDED | Plaintext password in `infra/.env.stack` for the operator to read. The console server holds only its hash and sets an httpOnly session cookie. |
+| 21 | Auditor key provisioning | DECIDED | `infra/` makes the key with the other stack secrets. The registry gets only its SHA-256. |
+| 22 | Scene 7, which loans the officer releases | DECIDED | The rows of datagen's S11 release tape, found with `POST /v1/loans/search`. |
+| 23 | Scene 5, "the registry never received them" | DECIDED | Shown from the bank's own data: held loans, empty codes in lineage, tape counts. |
+| 24 | Ledger rows on the auditor screen | DECIDED | A server route requests `view=headers` only. No console-side token or role gate. |
 | 25 | Phase 0 "fake services generated from the contracts" | ASSUMED | Not built. The doubles and the real layer 2 already exist. |
 | 26 | CI shape | ASSUMED | GitHub Actions runs the existing `make ci`, then console and e2e jobs. The root `Makefile` is not changed. |
 | 27 | Shared root files | DECIDED | Only WP17 changes a root file: the layer 3 lines of `README.md` "Status" and its start-up section. |
-| 28 | Stack secrets file | DECIDED | `infra/.env.stack`, ignored by the existing `.env.*` rule. Root `.env.example` is not changed. |
+| 28 | Stack secrets file | DECIDED | `infra/.env.stack`, ignored by the existing `.env.*` rule. Holds the operator password. Root `.env.example` is not changed. |
 | 29 | Ledger paging on the operator screen | ASSUMED | Read `head_seq` first, then page with `after_seq` and `limit=1000` up to it. |
-| 30 | E2E test rules | DECIDED | Role and test-id selectors only. Cross-bank negative test, raw value scan, axe check. WP16 ends by rerunning all e2e tests. |
+| 30 | E2E test rules | DECIDED | Role and test-id selectors only. Cross-bank negative tests on a loan URL and an alert URL, raw value scan, axe check. WP16 ends by rerunning all e2e tests. |
+| 31 | Plan review of 2026-12-06 | DECIDED | Vedant's 24 review items, applied. Index of where each is recorded. |
+| 32 | Release procedure | DECIDED | One ordered procedure in `RUBRIC.md`: scenes, raw value scan, layer 2 procedures then reset, then the scorecard with the stack stopped. |
+| 33 | Data location | DECIDED | Provisioning bind-mounts `./var`; the data set lands in `var/data/full-20261117` on the host. |
+| 34 | Python steps of the infra scripts | DECIDED | Run inside the existing evaluation and key_holder images. A step that cannot becomes a stated `make setup` prerequisite. |
+| 35 | Reset order | DECIDED | Reset stops outside records too, before any database is dropped. |
+| 36 | Pushing | DECIDED | `git push origin l3/build` to Vedant's fork only for a CI done-check (WP1, WP15). Never a pull request. |
+| 37 | Package split and order | DECIDED | WP2 becomes WP2a and WP2b, WP4 becomes WP4a and WP4b. Generated and lock files do not count toward 400 lines. WP1 has no dependency. |
+| 38 | Rubric version 1.1 | DECIDED | Rubric lines changed by the plan review, approved by Vedant. |
+| 39 | Replay-to-step helper | DECIDED | `infra/scripts/replay-to.sh Sn`, built in WP3, used by "show it working" from WP7 on. |
+| 40 | Accessibility checks | DECIDED | axe checks and a keyboard path on each scene page. Release quality, owner's choice. One rubric line. |
+| 41 | CI Playwright report | DECIDED | Uploaded with traces off, so no password or token is stored. |
 
 ---
 
@@ -67,7 +78,7 @@ Status words:
 
 **Decision (DECIDED).** The real ones. FULL phase 2 wires the screens "to the real bank agent", and the operator and auditor screens need a real registry ledger. The `infra/` Compose file starts PostgreSQL, outside records, kh1, kh2, the registry and the three banks, with each bank pointed at layer 2 through the variables of ARCH 2.6 and `registry/README.md` "Pointing the bank at layer 2". The doubles in `contracts/fakes/` stay where they are and layer 3 does not start them.
 
-**Affects.** WP2, WP3 and every later package.
+**Affects.** WP2a, WP2b, WP3 and every later package.
 
 ## 3. Scene 6: what the operator sees
 
@@ -126,11 +137,13 @@ Status words:
 
 **Decision (DECIDED).**
 
-- Bank calls go from the browser straight to the bank agents, using their existing `CORS_ALLOWED_ORIGINS` setting (`bank_agent/README.md` configuration table; `docs/layer1/SPEC.md` table row). The bank agent allows methods GET, POST, PATCH and headers `Authorization`, `Content-Type`, `X-Request-ID` (`bank_agent/src/.../interface/http/app.py`), which covers every bank call the console makes.
+- Bank calls go from the browser straight to the bank agents. Reason: this uses the CORS setting layer 1 built for the console, `CORS_ALLOWED_ORIGINS` ("Comma separated origins ... for the console", `bank_agent/README.md` configuration table; `docs/layer1/SPEC.md` table row). It does not avoid a shared address (third bullet). The bank agent allows methods GET, POST, PATCH and headers `Authorization`, `Content-Type`, `X-Request-ID` (`bank_agent/src/.../interface/http/app.py`), which covers every bank call the console makes.
 - Registry calls go through console server routes (decision 3).
 - E2E tests keep failed logins well below 20 per window. On one demo laptop every window still shares the loopback address, so the limit counts all failures together. The tests that need a failed login use at most 3.
 
-**Affects.** WP2 (CORS variable), WP5, WP12, WP14, WP15.
+Edited by the plan review (decision 31, item 22): the reason is the CORS setting, not the shared address.
+
+**Affects.** WP2a (CORS variable), WP5, WP12, WP14, WP15.
 
 ## 9. The auditor is a bank ADMIN login
 
@@ -167,7 +180,7 @@ The mapping follows `x-roles` in `bank_agent.yaml`. The bank still enforces ever
 | 8 | S14 and S15, `concurrent_group` RACE | HARBOR and CALDER | PLEDGE |
 
 - Data: `SEED=20261117`, `PROFILE=full`, the `Makefile` defaults.
-- The race tapes are S14 (Harbor) and S15 (Calder). Nayan to confirm.
+- The race tapes are S14 (Harbor) and S15 (Calder). `catalog.py` already marks both with `concurrent_group` RACE, so no confirmation is needed (closed by the plan review, decision 31, item 18).
 - E2E tests and the demo script read the bank for each step from the data set's `manifest.json` (`datagen/README.md` "Output"), not from a table copied into code, so a change in the catalog flows through.
 - The demo script narrates the datagen casting. Where it differs from FULL's cast, the script says so.
 
@@ -185,23 +198,27 @@ This replaces CONTEXT open question 2.
 
 **Question.** `contracts/README.md` "Decisions in this draft" marks decisions 3, 6, 7, 9, 10, 11 and 12 for Vedant. The contracts are DRAFT until Shreyas and Vedant approve them (CONTEXT open question 10).
 
-**Decision (DECIDED, process).** WP0 produces Vedant's verdict on each of the seven as a note appended to this file, for Vedant to send to the team. WP0 does not edit `contracts/`. The client is generated in WP4 only after that note exists.
+**Decision (DECIDED, process).** WP0 produces Vedant's verdict on each of the seven as a note appended to this file, for Vedant to send to the team. WP0 does not edit `contracts/`. The client is generated in WP4a only after that note exists.
 
-**Affects.** WP0, WP4.
+**Affects.** WP0, WP4a.
 
 ## 14. Typed client from the YAML
 
-**Decision (ASSUMED, approved).** `openapi-typescript` generates TypeScript types from `contracts/bank_agent.yaml` and `contracts/registry.yaml` into `console/src/generated/`. Calls use `openapi-fetch`, the fetch wrapper from the same project, so a path, method or field that is not in the YAML fails the type check. FULL "Technology choices": "Typed API client generated from the contract files, so the screens cannot drift from the services". A check regenerates the types and fails if the committed files differ.
+**Decision (DECIDED).** `openapi-typescript` generates TypeScript types from `contracts/bank_agent.yaml` and `contracts/registry.yaml` into `console/src/generated/`. Calls use `openapi-fetch`, the fetch wrapper from the same project, so a path, method or field that is not in the YAML fails the type check. FULL "Technology choices": "Typed API client generated from the contract files, so the screens cannot drift from the services". A check regenerates the types and fails if the committed files differ.
 
-**Affects.** WP4 and every screen package.
+Status changed from ASSUMED to DECIDED, approved by Vedant (decision 31, item 24).
+
+**Affects.** WP4a and every screen package.
 
 ## 15. Console test fixtures come from `contracts/examples/`
 
-**Decision (ASSUMED, approved).** Component and hook tests use the JSON files in `contracts/examples/bank_agent/` and `contracts/examples/registry/` as responses, read in place.
+**Decision (DECIDED).** Component and hook tests use the JSON files in `contracts/examples/bank_agent/` and `contracts/examples/registry/` as responses, read in place.
 
 Gap: there is no example of `GET /v1/ledger/events` with `view=full`; only `ledger_events.headers.response.json` exists. WP12 records one response from the real registry of the layer 3 stack, checks it against `registry.yaml` `LedgerEventPage`, and stores it under `console/test/fixtures/`. It is a recording, not a hand-written body.
 
-**Affects.** WP4 onward.
+Status changed from ASSUMED to DECIDED, approved by Vedant (decision 31, item 24).
+
+**Affects.** WP4a onward.
 
 ## 16. The bank token lives in the tab's `sessionStorage`
 
@@ -223,33 +240,41 @@ Gap: there is no example of `GET /v1/ledger/events` with `view=full`; only `ledg
 
 **Decision (ASSUMED, approved).** The console listens on port 3000 (ARCH section 6 suggests it). Each bank agent in the layer 3 stack gets `CORS_ALLOWED_ORIGINS=http://localhost:3000`. Tests and the demo open the console at that origin.
 
-**Affects.** WP2, WP4.
+**Affects.** WP2a, WP4b.
 
 ## 20. Operator login mechanics
 
 **Question.** Decision 3 says the operator logs in to the console only. How is that login checked?
 
-**Decision (ASSUMED).** `infra/` generates an operator password with the other stack secrets (decision 28). The console server holds only its hash and a session secret. A correct password sets an httpOnly, SameSite=Strict session cookie, and the registry server routes refuse a request without it. No operator credential reaches a `NEXT_PUBLIC_` variable or the browser bundle. The login form counts as a login in decision 8's rule.
+**Decision (DECIDED).** The `infra/` secrets script generates an operator password with the other stack secrets (decision 28). The plaintext is stored in `infra/.env.stack` (git-ignored, mode 0600), where the operator reads it. `infra/README.md` says where to read it and never gives the value. The console server holds only its hash and a session secret; the plaintext is never passed to the console service. A correct password sets an httpOnly, SameSite=Strict session cookie, and the registry server routes refuse a request without it. No operator credential reaches a `NEXT_PUBLIC_` variable or the browser bundle. The login form counts as a login in decision 8's rule.
 
-**Affects.** WP12.
+Edited by the plan review (decision 31, items 2 and 24): where the plaintext lives; status ASSUMED to DECIDED, approved by Vedant.
+
+**Affects.** WP2b, WP12, WP17.
 
 ## 21. Auditor key provisioning
 
 **Question.** CONTEXT open question 3. Today the key is made fresh per run and lives only in the `join_bank.sh` shell (CONTEXT section 6.2).
 
-**Decision (ASSUMED).** The `infra/` secrets script makes the auditor key (`opa_` plus 32 url-safe random bytes, as `join_bank.sh` does) together with the layer 2 scalars, signing seed and database passwords. The registry receives only `REGISTRY_AUDITOR_KEY_SHA256` at `db migrate` (`registry/README.md` "Configuration"). The console server receives the key. The reset (WP3) recreates the registry database, so it reruns genesis with the same member list and the same auditor hash. Only one auditor credential is active at a time (`docs/layer2/SPEC_DECISIONS.md` decision 27). One key serves the operator routes; there is no separate operator principal in the registry.
+**Decision (DECIDED).** The `infra/` secrets script makes the auditor key (`opa_` plus 32 url-safe random bytes, as `join_bank.sh` does) together with the layer 2 scalars, signing seed and database passwords. The registry receives only `REGISTRY_AUDITOR_KEY_SHA256` at `db migrate` (`registry/README.md` "Configuration"). The console server receives the key. The reset (WP3) recreates the registry database, so it reruns genesis with the same member list and the same auditor hash. Only one auditor credential is active at a time (`docs/layer2/SPEC_DECISIONS.md` decision 27). One key serves the console server's registry routes: `view=full` and the latest checkpoint for the operator screen, and `view=headers` for the Auditor screen's ledger rows (decision 24). There is no separate operator principal in the registry.
 
-**Affects.** WP2, WP3, WP12.
+Edited by the plan review (decision 31, items 1 and 24): which routes use the key; status ASSUMED to DECIDED, approved by Vedant.
+
+**Affects.** WP2b, WP3, WP12, WP13.
 
 ## 22. Scene 7: which loans the officer releases
 
-**Decision (ASSUMED).** The loans released are the rows of datagen's S11 release tape (`tapes/HARBOR/S11_HARBOR-SUMMIT_RELEASE.csv`, from `StepDefinition.relative_path`). On screen the officer selects them in the loans table and presses release. The e2e test reads the VINs from that tape file, which is lender input and not the answer key, and finds the loan ids with `POST /v1/loans/search` (values in the body, `bank_agent.yaml` "Conventions"). Only the scorecard reads the answer key (FULL "Rules for all code").
+**Decision (DECIDED).** The loans released are the rows of datagen's S11 release tape (`tapes/HARBOR/S11_HARBOR-SUMMIT_RELEASE.csv`, from `StepDefinition.relative_path`). On screen the officer selects them in the loans table and presses release. The e2e test reads the VINs from that tape file, which is lender input and not the answer key, and finds the loan ids with `POST /v1/loans/search` (values in the body, `bank_agent.yaml` "Conventions"). Only the scorecard reads the answer key (FULL "Rules for all code").
+
+Status changed from ASSUMED to DECIDED, approved by Vedant (decision 31, item 24).
 
 **Affects.** WP11, WP15.
 
 ## 23. Scene 5: "The registry never received them"
 
-**Decision (ASSUMED).** The demo proves it with the doubles' `/_test/stats` counters (`SceneFiveInventedLoan`), which the real registry does not have (CONTEXT open question 11). The screen shows it from the bank's own data: loans in state `HELD_LOCAL`, each lineage with failed checks, an empty `tokens` list and no `registry_request`, and tape counts where `items_submitted` excludes `loans_held_local` (`bank_agent.yaml` `LoanLineage`, `TapeCounts`).
+**Decision (DECIDED).** Because the real registry has no `/_test/stats` counters, which is how the demo proves it against the doubles (`SceneFiveInventedLoan`; CONTEXT open question 11), the screen shows it from the bank's own data: loans in state `HELD_LOCAL`, each lineage with failed checks, an empty `tokens` list and no `registry_request`, and tape counts where `items_submitted` excludes `loans_held_local` (`bank_agent.yaml` `LoanLineage`, `TapeCounts`).
+
+Edited by the plan review (decision 31, items 17 and 24): the first sentence is the reason; status ASSUMED to DECIDED, approved by Vedant.
 
 **Affects.** WP10, WP14.
 
@@ -257,7 +282,9 @@ Gap: there is no example of `GET /v1/ledger/events` with `view=full`; only `ledg
 
 **Question.** The auditor (decision 9) is a bank ADMIN login, but ledger rows come from the registry, which the browser does not call (decision 8).
 
-**Decision (ASSUMED).** The Auditor screen shows the integrity report from the bank. To point at the entry, it asks a console server route for the ledger events around `first_bad_event_seq`. That route accepts the tab's bank token, calls the bank's `GET /v1/auth/me` with it, and serves the rows only if the role returned is allowed the auditor screen in `roles.ts` (decision 10). The route never stores the token. Alternative if this is refused later: the Auditor screen shows only the seq, failure reason and checkpoint from the bank's report.
+**Decision (DECIDED).** The Auditor screen shows the integrity report from the bank. To point at the entry, it asks a console server route for the ledger events around `first_bad_event_seq`. That route calls `GET /v1/ledger/events` with `view=headers` only, so it returns seq, event type and hashes and never a payload. Headers are open to every member and carry no payload (`contracts/README.md` "Decisions in this draft" decision 7; `registry.yaml` `info.description` "Privacy"; `registry.yaml` `paths./v1/ledger/events.get` description). The route has no console-side token or role gate and accepts no bank token. The operator screen keeps `view=full` with the auditor key (decisions 3, 21).
+
+Edited by the plan review (decision 31, item 1). This replaces the earlier form, in which the route checked the tab's bank token with `GET /v1/auth/me` and served payloads.
 
 **Affects.** WP13.
 
@@ -269,9 +296,9 @@ Gap: there is no example of `GET /v1/ledger/events` with `view=full`; only `ledg
 
 ## 26. CI shape
 
-**Decision (ASSUMED).** `.github/workflows/ci.yml` runs the existing `make ci` on a runner with a PostgreSQL 16 service (FULL "How we work in GitHub": lint, types, tests, contract check). WP4 adds a console job (ESLint, Prettier check, `tsc`, unit tests, client drift check). WP15 adds an e2e job that starts the `infra/` stack and runs all nine scenes. The root `Makefile` is not changed; `infra/` scripts are called directly.
+**Decision (ASSUMED).** `.github/workflows/ci.yml` runs the existing `make ci` on a runner with a PostgreSQL 16 service (FULL "How we work in GitHub": lint, types, tests, contract check). WP4b adds a console job (ESLint, Prettier check, `tsc`, unit tests, client drift check). WP15 adds an e2e job that starts the `infra/` stack and runs all nine scenes. The root `Makefile` is not changed; `infra/` scripts are called directly.
 
-**Affects.** WP1, WP4, WP15.
+**Affects.** WP1, WP4b, WP15.
 
 ## 27. Shared root files
 
@@ -279,9 +306,11 @@ Gap: there is no example of `GET /v1/ledger/events` with `view=full`; only `ledg
 
 ## 28. Stack secrets file
 
-**Decision (DECIDED).** The layer 3 stack's extra secrets (layer 2 scalars, signing seed, layer 2 database passwords, auditor key, operator password hash, console session secret) are written by the `infra/` secrets script to `infra/.env.stack`, mode 0600. The existing `.gitignore` rule `.env.*` already ignores it. Root `.env.example` is not changed. Layer 1 values still come from the root `.env` written by `make env`.
+**Decision (DECIDED).** The layer 3 stack's extra secrets (layer 2 scalars, signing seed, layer 2 database passwords, auditor key, operator password and its hash, console session secret) are written by the `infra/` secrets script to `infra/.env.stack`, mode 0600. The console service receives only the operator password hash, never the plaintext (decision 20). The existing `.gitignore` rule `.env.*` already ignores the file; `git check-ignore -q infra/.env.stack` exits 0 to prove it. Root `.env.example` is not changed. Layer 1 values still come from the root `.env` written by `make env`.
 
-**Affects.** WP2, WP3, WP12.
+Edited by the plan review (decision 31, items 2 and 8): the plaintext operator password; the ignore check.
+
+**Affects.** WP2b, WP3, WP12.
 
 ## 29. Ledger paging on the operator screen
 
@@ -294,10 +323,141 @@ Gap: there is no example of `GET /v1/ledger/events` with `view=full`; only `ledg
 **Decision (DECIDED).**
 
 - Playwright uses role selectors and `data-testid` selectors only. No CSS or text-position selectors.
-- WP14 and WP15 include: a Bank B login opening a Bank A loan URL and being blocked; a scan of the operator page and its network responses for VIN patterns and amounts; an axe accessibility check on each scene page.
+- WP14 and WP15 include: a Bank B login opening a Bank A loan URL and being blocked; a Northgate login opening a Harbor alert URL and being blocked (plan review, decision 31, item 13); a scan of the operator page and its network responses for VIN patterns and amounts; an axe accessibility check on each scene page.
 - WP16 ends by rerunning every e2e test.
 
 **Affects.** WP14, WP15, WP16.
+
+## 31. Plan review of 2026-12-06
+
+**Question.** Vedant reviewed the plan (this file, `SPEC.md`, `WORK_PACKAGES.md`, `RUBRIC.md`, `CONTEXT.md`) and gave 24 items: 9 must fix, 15 also do.
+
+**Decision (DECIDED).** All 24 are applied. Source for every item: Vedant's plan review, 2026-12-06. With his approval, this review edits entries 8, 11, 14, 15, 20 to 24, 28 and 30 in place instead of appending a replacement; each edited entry says so and names the item. Entries 2, 13, 19 and 26 get only the package names renumbered by entry 37. New decisions are entries 32 to 41.
+
+| Item | Change | Recorded in | Files changed |
+|---|---|---|---|
+| 1 | Auditor screen ledger route requests `view=headers` only; no console-side gate | 24, 21 | SPEC 8.2, 11; WP13 |
+| 2 | Operator password plaintext in `infra/.env.stack`; console holds only the hash | 20, 28 | SPEC 4.2; WP2b, WP17; RUBRIC setup |
+| 3 | Scorecard at release check with the stack stopped | 32, 38 | RUBRIC RC-03, RC-12, release procedure |
+| 4 | Provisioning bind-mounts `./var` | 33 | SPEC 4.1; WP2a, WP3 |
+| 5 | Python steps of the infra scripts in the existing images | 34 | SPEC 4.2, 4.4, 5; WP2b, WP3; RUBRIC setup, RC-11 |
+| 6 | Reset stops outside records first | 35 | SPEC 5 |
+| 7 | Push to the fork only for a CI done-check; never a pull request | 36 | `CLAUDE.md` "Git"; WORK_PACKAGES rule 8, WP1, WP15 |
+| 8 | WP2 ignore check uses `git check-ignore -q` | 28 | WP2b |
+| 9 | WP2 and WP4 split; generated and lock files not counted | 37 | WORK_PACKAGES; SPEC 4.1, 10 |
+| 10 | One LIKELY alert with basis ASSET and one with basis FIELDS | 38 | RUBRIC RC-02, SC-04 |
+| 11 | "LOCKED at Northgate (S12) or Harbor (S13)" | 38 | RUBRIC RC-05 |
+| 12 | Certificate counts summed over all the submission's certificates, field mapping written out | 38 | RUBRIC SC-02; WP7 |
+| 13 | A Northgate login cannot open a Harbor alert URL | 30, 38 | WP14; SPEC 9; RUBRIC RC-10 |
+| 14 | RC-09 wired to `registry/scripts/scan_raw_values.py` | 32, 38 | RUBRIC RC-09, release procedure |
+| 15 | RC-06 and RC-07 are layer 2 procedures run at release check, then a reset | 32, 38 | RUBRIC RC-06, RC-07 |
+| 16 | Rubric line for G7 | 38 | RUBRIC DL-01 |
+| 17 | Citation fixes | 23 | SPEC 5, 6.2, 8.1, 8.2; CONTEXT 4.4; WP3 |
+| 18 | Race tapes confirmation closed | 11 | this file, notes for teammates |
+| 19 | Replay-to-step helper | 39 | SPEC 3, 5; WP3, WP7 to WP13 |
+| 20 | WP1 has no dependency; WP10 in phase 2 | 37 | WORK_PACKAGES phase table, WP1 |
+| 21 | Accessibility is an owner decision | 40, 38 | RUBRIC DL-02 |
+| 22 | Reason for browser-to-bank calls | 8 | this file |
+| 23 | CI Playwright report with traces off | 41 | SPEC 10; WP15 |
+| 24 | Entries 14, 15, 20, 21, 22, 23 marked DECIDED | 14, 15, 20 to 23 | this file |
+
+Item 17's citation fixes are corrections, not decisions: SPEC 8.2 cites `ledger_verifier/README.md` "Tampering with a copy" for the forced edit; CONTEXT 4.4 names `registry_chain.failures[].first_bad_event_seq`; SPEC 8.1 puts `checkpoint_seq`, `last_event_seq`, `head_hash` and `signed_at` under `body` (`registry.yaml` `SignedCheckpoint`, `CheckpointBody`); SPEC 5 and WP3 say `head_seq` is 4 after genesis with three banks (three `MEMBER_JOINED`, then the first `CHECKPOINT_SIGNED`); entry 23's first sentence is the reason; the SPEC 6.2 role table gives CREDIT_OFFICER the retry action (`bank_agent.yaml` `paths./v1/tapes/{submission_id}/retry.post`, `x-roles: [CREDIT_OFFICER]`).
+
+**Affects.** Every package.
+
+## 32. Release procedure
+
+**Question.** Some rubric lines cannot run while the layer 3 stack is up (the scorecard), some leave the stack changed (the layer 2 procedures), and one passes trivially on an empty ledger (the raw value scan after a reset).
+
+**Decision (DECIDED).** `RUBRIC.md` gains one ordered release procedure that the reviewer follows:
+
+1. On a machine with no previous stack: `infra/scripts/up.sh`, `e2e/run-scenes.sh`, `infra/scripts/health.sh` (RC-11).
+2. `infra/scripts/reset.sh`, then scenes 1 to 8 in the console (SC-01 to SC-08), with RC-10 after SC-06.
+3. The raw value scan (RC-09), while the stack is up and holds scenes 1 to 8: `registry/scripts/scan_raw_values.py` with `PG_ADMIN_URL` set to the stack's PostgreSQL superuser, `--data-dir var/data/full-20261117` (decision 33) and the stack's registry, kh1 and kh2 database names from `infra/README.md`. The script exits 0 only when no database holds a raw value of any tape (its module docstring). It runs before any reset, because after a reset the ledger holds only genesis and the scan would pass trivially.
+4. Scene 9 (SC-09), ending with `reset.sh` (decision 7).
+5. The layer 2 procedures RC-06 (`docs/layer2/RUBRIC.md` REG-01) and RC-07 (REG-04) against the stack's registry, each followed by `infra/scripts/reset.sh`, because they write locks and ledger events no scene expects.
+6. `infra/scripts/down.sh`. Then `make scorecard`, recorded as "layer 1 scorecard on the doubles" (RC-03, RC-12). It is never run while the stack is up: `make scorecard` starts layer 1's own stack against the doubles "From fresh databases" (`Makefile` target `scorecard`), with the ports and database names of the same root `.env`. If layer 1's PostgreSQL is not running, `make db-up DOCKER=1` starts it first (`CLAUDE.md` "Environment").
+
+The scorecard measures layer 1 on the doubles, not the layer 3 stack; the label says so.
+
+**Affects.** `RUBRIC.md`, WP17 (the demo script's rehearsal notes refer to it).
+
+## 33. Data location
+
+**Decision (DECIDED).** The `infra/compose.yaml` provisioning job bind-mounts the repository's `./var` at the job's `var/` (`docker-compose.layer1.yml` `provision` uses the named volume `provision-data` there instead). The data set therefore lands in `var/data/full-20261117` on the host, the `Makefile`'s `var/data/<PROFILE>-<SEED>`. The e2e tests read `manifest.json` and the tape files there (decision 11), and the replay helper (decision 39), the raw value scan and the scorecard use the same directory.
+
+**Affects.** WP2a, WP3, WP14, WP15, `RUBRIC.md`.
+
+## 34. Python steps of the infra scripts
+
+**Question.** `up.sh`, `secrets.sh` and `reset.sh` need Python: `make env` (`onepledge-eval env init`), the OPRF scalars and the Ed25519 public key of `join_bank.sh`, data generation and seeding. A fresh laptop may have no Python environment.
+
+**Decision (DECIDED).** Those steps run inside the existing images: the evaluation image (`evaluation/Dockerfile`: `onepledge-eval`, `onepledge-datagen`, the bank agent and outside records packages) and the key_holder image (`key_holder/Dockerfile`: the OPRF library). No new image is built for them. If a step cannot run in either image, the package that finds it records `make setup` as a stated prerequisite in `infra/README.md`, appends a decision entry, and the rubric already covers it: the reviewer setup and RC-11 require `make setup` only where `infra/README.md` states it as a prerequisite.
+
+The release procedure's own tools (the scorecard, the raw value scan, REG-01, REG-04) run on the host after `make setup`; that is the reviewer's setup, not the product's.
+
+**Affects.** WP2b, WP3, `RUBRIC.md`.
+
+## 35. Reset order
+
+**Decision (DECIDED).** `reset.sh` stops outside records as well as the banks, the registry and both key holders, before any database is dropped. PostgreSQL drops a database only when nothing is connected to it, and outside records holds a connection to the outside records database, which the reset drops. The console is not stopped (WP3).
+
+**Affects.** WP3.
+
+## 36. Pushing
+
+**Decision (DECIDED).** `CLAUDE.md` "Git" now allows `git push origin l3/build` to Vedant's fork (`origin`, `vedant9527/One-Pledge`) only when a work package's CI done-check needs it: WP1 (job `python` green) and WP15 (job `e2e` green). Nothing else is pushed, nothing is pushed to `upstream`, and no pull request is opened. This replaces the last sentence of decision 27: `CLAUDE.md` changes a second time, for this rule.
+
+**Affects.** WP1, WP15, `CLAUDE.md`.
+
+## 37. Package split and order
+
+**Decision (DECIDED).**
+
+- WP2 becomes WP2a (Compose and provisioning) and WP2b (secrets script, up, down and health scripts, `infra/README.md`).
+- WP4 becomes WP4a (Next.js scaffold, generated client, layout) and WP4b (shared table and state views, health page, Compose service, CI job).
+- Existing package numbers are kept; only dependencies are renumbered: WP2b depends on WP2a, WP3 on WP2b, WP4b on WP4a, WP5 and WP12 on WP4b.
+- Generated files (`console/src/generated/`) and lock files (for example `console/package-lock.json`) do not count toward the about 400 changed lines of a package.
+- WP1 depends on nothing: it only runs the existing `make ci` and needs no contract verdict.
+- In the phase table WP10 sits in phase 2 with WP7, its dependency.
+
+**Affects.** `WORK_PACKAGES.md`.
+
+## 38. Rubric version 1.1
+
+**Decision (DECIDED).** Vedant approved, in the plan review, these rubric changes; `RUBRIC.md` is now version 1.1:
+
+- Reviewer setup: where the operator password is read (decision 20); when `make setup` is needed (decision 34); the release procedure (decision 32).
+- RC-02 and SC-04: one LIKELY alert with `match_basis` ASSET and one with `match_basis` FIELDS (item 10).
+- RC-03 and RC-12: `make scorecard` at release check with the stack stopped, labelled "layer 1 scorecard on the doubles" (item 3).
+- RC-05: "LOCKED at Northgate (S12) or Harbor (S13)" (item 11).
+- RC-06 and RC-07: layer 2 procedures run at release check, each followed by a reset (item 15).
+- RC-09: `registry/scripts/scan_raw_values.py` against the stack's databases, in the release procedure (item 14).
+- RC-10: also a Northgate login on a Harbor alert URL (item 13).
+- RC-11: `make setup` only if `infra/README.md` states it (item 5).
+- SC-02: certificate counts summed over all the submission's certificates, with the mapping of `evaluation/src/onepledge_evaluation/demo/scenes_onboarding.py` `SUMMARY_COUNTS`: `checked` to `items_submitted`, `locked` to `items_locked`, `held` to `items_conflict`, `released` to `items_released`, `rejected` to `items_rejected` (`bank_agent.yaml` `CertificateSummary`, `TapeCounts`) (item 12).
+- DL-01: G7, the demo script, threat model and backup video procedure exist (item 16).
+- DL-02: accessibility (item 21, decision 40).
+
+**Affects.** `RUBRIC.md`, WP7, WP14.
+
+## 39. Replay-to-step helper
+
+**Decision (DECIDED).** WP3 adds `infra/scripts/replay-to.sh Sn`. It runs `onepledge-eval replay --data-dir var/data/<PROFILE>-<SEED> --until-step Sn` (`evaluation/src/onepledge_evaluation/interface/cli.py`, command `replay`, option `--until-step`) in the evaluation image (decision 34) against the stack's banks, so every manifest step up to and including Sn is uploaded through the bank APIs. "Show it working" uses it from WP7 onward to bring a fresh stack to the scene before the one being shown. It is a setup tool: it never replaces a console step that a scene's rubric line requires.
+
+**Affects.** WP3, WP7 to WP13.
+
+## 40. Accessibility checks
+
+**Decision (DECIDED).** axe finds no violation on each scene page (SPEC 9; decision 30), and each scene page can be used by keyboard alone (WP16). Reason: release quality, owner's choice. FULL's release checklist has no accessibility line; this is Vedant's addition, graded by `RUBRIC.md` DL-02.
+
+**Affects.** WP14, WP15, WP16, `RUBRIC.md`.
+
+## 41. CI Playwright report
+
+**Decision (DECIDED).** The CI e2e job uploads the Playwright report with traces off (Playwright `trace: 'off'` for the CI run), so no password typed into a login form and no bearer token or session cookie from a recorded request is stored in a CI artifact.
+
+**Affects.** WP15.
 
 ---
 
@@ -311,5 +471,4 @@ With decisions 3, 6, 9 and 24, every scene uses endpoints and fields that exist 
 |---|---|---|
 | Shreyas | The scene 9 forced edit is on the demo registry database, not a copy | 7 |
 | Team | The auditor is a bank ADMIN login | 9 |
-| Nayan | Confirm S14 and S15 as the race tapes | 11 |
 | Team | Vedant's verdicts on contract decisions 3, 6, 7, 9, 10, 11, 12 | 13, written by WP0 |
