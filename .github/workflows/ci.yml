@@ -1,0 +1,56 @@
+# OnePledge CI (layer 3, WP1). Runs the repository's existing `make ci` unchanged
+# (docs/layer3/SPEC_DECISIONS.md decisions 26 and 45).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: python
+    runs-on: ubuntu-latest
+    # README.md: the last full make ci took 37 minutes on two CPUs.
+    timeout-minutes: 60
+    services:
+      # Same server as docker-compose.layer1.yml, on the port of the PG_ADMIN_URL default.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # The one variable the tests read (tools/src/onepledge_testtools/settings.py).
+      PG_ADMIN_URL: postgresql://postgres@localhost:55432/postgres
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: constraints.txt
+
+      - name: make setup
+        run: make setup
+
+      - name: make env
+        run: make env
+
+      - name: make ci
+        run: make ci
