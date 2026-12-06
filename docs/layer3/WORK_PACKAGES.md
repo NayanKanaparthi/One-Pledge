@@ -135,6 +135,19 @@ All exit 0. `.env` and `infra/.env.stack` exist before `docker compose config -q
 
 **Stop.** Ask whether to build WP2b.
 
+**Handoff (2026-12-06).**
+
+1. Built: `infra/compose.yaml`, which includes `infra/compose.services.yaml` with `.env` and `infra/.env.stack` as interpolation files. It defines postgres (host port 55433), `provision`, `provision-kh1`, `provision-kh2`, `provision-registry`, outside-records, kh1, kh2, the registry, and three banks pointed at the real layer 2 with the real registry key and the CORS origin. Also built: `infra/scripts/secrets.sh`, which writes `.env` if missing and `infra/.env.stack` (0600), printing no value. The layer 1 package list fix is its own commit, `24b4813`, and the standing rule is in `CLAUDE.md`.
+2. Done-check: all six commands exit 0, starting from an empty `var/data` and with no layer 1 database in the stack. Extra checks:
+   - `secrets.sh` keeps the file on a second run (same checksum), and its `.env`-missing path works (shown in a throwaway clone).
+   - No secret value appears in any script output or YAML, and `git status` shows no secret file.
+   - `config -q` exits 1 without `.env.stack` or with a variable missing.
+   - Every port is on 127.0.0.1, and no test double or doubles' key is used.
+   - The data files belong to the host user, a second `provision` run is safe, and `make test-fast` passes.
+3. Shown: `provision` created the four layer 1 databases, `var/data/full-20261117` (manifest, 15 tapes) and nine demo users. The layer 2 jobs recorded genesis (`head_seq` 4: three `MEMBER_JOINED`, then `CHECKPOINT_SIGNED`) in `onepledge_kh1`, `onepledge_kh2` and `onepledge_registry`. Banks reach kh1, kh2 and the registry as `http://kh1:8301`, `http://kh2:8302` and `http://registry:8400` on the Compose network.
+4. Decisions added: 46 to 53 (stack port, two Compose files, provisioning access, layer 2 databases, `.env.stack` and the operator hash, image tags, the layer 1 bug, the rule for fixing a blocking bug in layer 1 or 2).
+5. Next: WP2b. No long-running service has been started yet, so health of kh1, kh2, the registry and the banks is unproven. The volume `onepledge-stack_pgdata` already holds provisioned databases. `up.sh` needs `--build` because `secrets.sh` builds only the evaluation and key holder images.
+
 ---
 
 ## WP2b. Up, down, health
