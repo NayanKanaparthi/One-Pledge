@@ -70,6 +70,10 @@ Status words:
 | 54 | Health checks and the wait in `up.sh` | ASSUMED | `health.sh` makes one pass over ten checks; `--wait SECONDS` repeats it; `up.sh` waits 180 s. The console check comes with WP4b. |
 | 55 | How `down.sh` finds the stack | ASSUMED | By Compose project name `onepledge-stack`, without the Compose files, so it needs neither `.env` nor `infra/.env.stack`. |
 | 56 | CI step for the stack's Compose file | ASSUMED | A separate job `compose`: `secrets.sh` on the fresh clone, then `docker compose -f infra/compose.yaml config -q`. |
+| 57 | Stack PostgreSQL trust auth | DECIDED | Known demo limitation: every role connects without a password from the Compose network and `127.0.0.1:55433`. Kept as is; WP17 carries it into `docs/THREAT_MODEL.md`. |
+| 58 | Reset and the provisioning jobs that `up.sh` reruns | DECIDED | `reset.sh` stops, drops, then lets the same one-shot jobs rebuild through `docker compose up -d`. One provisioning path; `up.sh` after a reset changes nothing. |
+| 59 | `replay-to.sh` in the evaluation image | ASSUMED | A loopback forwarder in the replay container maps `127.0.0.1:8101` to `8103` to the banks; it refuses unless the stack is at the start of scene 1. |
+| 60 | The state check of `reset.sh` and `replay-to.sh` | ASSUMED | `infra/scripts/stack_state.py` in the evaluation image reads contract endpoints only and exits 1 unless the stack is in the expected state. |
 
 ---
 
@@ -717,6 +721,72 @@ Edited by the WP2a review of 2026-12-06: the rule makes an exception that loosen
 **Decision (ASSUMED, WP2b).** `.github/workflows/ci.yml` gets a separate job `compose` on `ubuntu-latest`, 20 minute timeout, which runs `infra/scripts/secrets.sh` on the fresh checkout and then `docker compose -f infra/compose.yaml config -q`. On the runner `secrets.sh` writes `.env` with `onepledge-eval env init` in the evaluation image, then `infra/.env.stack`, exactly as `up.sh` does on a laptop with no Python (decision 34). The secrets exist only on the runner; nothing is uploaded and plain `config`, which prints values, is never run. A separate job runs in parallel with `python` instead of adding image builds to it.
 
 **Affects.** WP2b, WP4b and WP15 (more jobs in the same file).
+
+## 57. The stack's PostgreSQL uses trust auth
+
+**Question.** The WP2b handoff found that the stack's PostgreSQL accepts any role without checking its password. Is that changed, and where is it recorded?
+
+**Evidence.** `infra/compose.services.yaml` `postgres` sets `POSTGRES_HOST_AUTH_METHOD: trust`, copied from `docker-compose.layer1.yml` `postgres` (CI does the same, decision 45). The server's `pg_hba.conf` then ends with `host all all all trust`, after `trust` lines for the local socket and loopback. So any client that can reach the server connects as any role, `postgres` included, with no password: every container on the `onepledge-stack_default` network, and every process on the laptop through `127.0.0.1:55433` (decision 46). The owner and app passwords in `.env` and `infra/.env.stack` are sent and never checked.
+
+**Decision (DECIDED, Vedant's instruction of 2026-12-06).** Not changed now. It is a known demo limitation:
+
+- What still holds: role privileges and triggers. The app roles still cannot `UPDATE` or `DELETE` `ledger_events`, `loans_raw` or `audit_log` (`docs/layer2/SPEC.md` 5.1; layer 1 scene 9 part a), because those checks are grants and triggers, not authentication. What does not hold: a password as a barrier. Anyone who reaches the port can connect as the superuser and bypass both, which is exactly what the scene 9 forced edit does on purpose (decision 7).
+- Mitigations: the port is published on `127.0.0.1` only, never on another interface; the demo runs on one single-user laptop; the CI runner is discarded after the job.
+- WP17 carries this row into `docs/THREAT_MODEL.md` as a known limitation, next to the missing TLS (SPEC 12).
+- It is why WP2b's failure test used a too-short `JWT_SECRET` instead of a wrong role password: a wrong password still connects.
+- `reset.sh` (decision 58) reaches the server with `docker compose exec postgres psql -U postgres`, over the container's local socket, and sends no password.
+
+**Affects.** WP2b (finding), WP3, WP13 (the tamper scripts connect as the superuser), WP17 (`docs/THREAT_MODEL.md`).
+
+## 58. Reset and the provisioning jobs that `up.sh` reruns
+
+**Question.** `up.sh` runs `docker compose up -d --build`, which reruns the one-shot jobs `provision`, `provision-kh1`, `provision-kh2` and `provision-registry` on every call (WP2b handoff). How does `reset.sh` stay correct with that, and how do the two interact?
+
+**Decision (DECIDED, Vedant's instruction of 2026-12-06 to settle it in WP3).** `reset.sh` does not provision anything itself. It removes the state and lets the same one-shot jobs rebuild it:
+
+1. Refuses to run without `.env` and `infra/.env.stack` and never writes either (it points at `up.sh`).
+2. `docker compose up -d --wait postgres`, so a reset also works after a plain `down.sh`.
+3. `docker compose stop` of outside-records, kh1, kh2, the registry and the three banks, named one by one (decision 35). PostgreSQL and the console (WP4b) are not stopped.
+4. Drops the seven databases (`{prefix}_bank_harbor`, `_bank_northgate`, `_bank_calder`, `_outside`, `_kh1`, `_kh2`, `_registry`), then their 14 `_owner` and `_app` roles, in one `psql` session with `ON_ERROR_STOP`. `DROP DATABASE` is used without `FORCE`: after step 3 nothing should be connected, so a refusal means a service was left running and the reset must stop rather than pull the database from under it.
+5. `docker compose up -d`, without `--build`, so a reset in the middle of a demo never rebuilds an image. Compose reruns the four one-shot jobs: `onepledge-eval db up` and `db migrate`, the data set (kept when `onepledge-datagen verify` passes, generated otherwise), `onepledge-eval seed`; and `db provision` and `db migrate` for kh1, kh2 and the registry, whose migrate writes genesis on the empty ledger with `REGISTRY_MEMBERS` and the auditor hash of `infra/.env.stack`. Services already running with an unchanged configuration, PostgreSQL and the console, are left running. The banks start only after the jobs finish (`depends_on` in `infra/compose.services.yaml`).
+6. `health.sh --wait 180`, then the state check of decision 60 with `--expect start`.
+
+How the two commands interact:
+
+- `reset.sh` after `up.sh`, or after any scenes: everything the scenes wrote is in the dropped databases, so it is gone. The data set in `var/data` is kept, because it is deterministic from `SEED` and `PROFILE` and `provision` only keeps it when its checksums verify.
+- `up.sh` after `reset.sh`: the jobs rerun on the fresh databases and change nothing. `db up` and `db provision` create only what is missing; `db migrate` is at head; registry genesis is written only on an empty ledger; seed adds only missing outside records clients and demo users (`evaluation/.../runtime/seeder.py`). Verified in WP3: `up.sh` after `replay-to.sh S02` leaves the S02 state exactly as it was.
+- Genesis always gets the same member list, because both paths read `REGISTRY_MEMBERS` from the same `infra/.env.stack`, which the reset never rewrites. A different list would make `db migrate` exit 1 on a ledger that already has genesis (`docs/layer2/SPEC_DECISIONS.md` decision 20); on a dropped ledger it would silently give the registry members the banks do not know, which is why the file is made once (SPEC 4.2).
+- `SEED` and `PROFILE` come from the environment of each command (defaults 20261117 and full). `up.sh` reruns `provision`, which seeds the data set of the `SEED` and `PROFILE` it is given. So an override must be given to `up.sh`, `reset.sh` and `replay-to.sh` alike; otherwise `up.sh` seeds the default data set's reference data on top of the other one.
+
+**Affects.** WP2b (`up.sh` is unchanged), WP3, WP13 (the reset undoes the forced edit, decision 7), WP14, WP15.
+
+## 59. `replay-to.sh` runs in the evaluation image through a loopback forwarder
+
+**Question.** Decision 39 runs `onepledge-eval replay --until-step Sn` in the evaluation image (decision 34). The harness always calls each bank at `http://127.0.0.1:<ONEPLEDGE_PORT_BASE + offset>` (`evaluation/.../runtime/stack_config.py`, `LOOPBACK` and `url_of`; no setting changes the host), and inside a container on the Compose network nothing listens on its own loopback. Docker's host network mode is not available by default on Docker Desktop for Mac, and on Linux CI the banks are published on the host's `127.0.0.1` only.
+
+**Decision (ASSUMED, WP3).**
+
+- A tools service `replay` in `infra/compose.services.yaml` (`profiles: [tools]`, so `docker compose up` never starts it) runs the evaluation image as the caller's uid and gid, with the read-only `.env` copied into a tmpfs as `provision` does (decision 48; the harness reads the whole file), and `var/data` mounted read-only.
+- It runs `infra/scripts/loopback_replay.py`, mounted read-only: an asyncio forwarder that listens on `127.0.0.1:8101`, `8102` and `8103` inside that one container, forwards each connection to `bank-harbor:8101`, `bank-northgate:8102` and `bank-calder:8103`, starts `onepledge-eval replay --data-dir var/data/<PROFILE>-<SEED> --until-step Sn` as a child process, and exits with the child's code. The listening ports are `.env` `ONEPLEDGE_PORT_BASE` plus the bank offsets 101, 102 and 103 (`evaluation/.../runtime/topology.py`), as the harness computes them; the targets are the ports the banks listen on inside the network (`PORT` in `infra/compose.services.yaml`), so another port base still reaches the right bank. Layer 1 code is used unchanged, as a black box. The same container works on Docker Desktop and on Linux CI.
+- `replay-to.sh` first runs the state check with `--expect start` and refuses when the stack is not at the start of scene 1: a replay onto a stack that already holds tapes would hit `TAPE_DUPLICATE` or produce a state no scene expects. The message names `infra/scripts/reset.sh`.
+- After the replay it runs the state check with `--expect Sn`.
+- The step must match `S` and two digits; `onepledge-eval` checks it against the manifest.
+
+**Affects.** WP3, WP7 to WP13 ("show it working"), WP14 and WP15 if they use it.
+
+## 60. The state check of `reset.sh` and `replay-to.sh`
+
+**Question.** WP3's done-check asks for a check in the reset that prints each bank's tapes, loans and alerts, the registry `head_seq` and its genesis events, and that `analyst@harbor.example` logs in; and that after `replay-to.sh S02` Harbor lists two tapes COMPLETED. JSON cannot be read reliably with bash alone, and no Python is needed on the host (decision 34).
+
+**Decision (ASSUMED, WP3).**
+
+- `infra/scripts/stack_state.py`, standard library only, runs in the evaluation image as a tools service `stack-check` (`profiles: [tools]`, `docker compose run --rm --no-deps`) on the Compose network. Compose passes it only `DEMO_USER_PASSWORD` (from `.env`), `STACK_AUDITOR_API_KEY` (from `infra/.env.stack`), `SEED` and `PROFILE`; `var/data` is mounted read-only. It prints no secret, no token and no loan value.
+- It uses contract endpoints only. At each bank: `POST /v1/auth/login` as `analyst@<bank>.example` (three successful logins, no failed one, decision 8), then `total` of `GET /v1/tapes`, `GET /v1/loans` and `GET /v1/alerts`, and the tapes' `status` and `file_sha256`. At the registry: `GET /v1/ledger/events?view=headers&after_seq=0&limit=1000` with the auditor key, which may read it (decision 21; `docs/layer2/SPEC_DECISIONS.md` decision 27), for `head_seq` and each event's `event_type`. No payload is requested.
+- `--expect start` exits 0 only when every bank has 0 tapes, 0 loans and 0 alerts, `head_seq` is 4 and the events are `MEMBER_JOINED`, `MEMBER_JOINED`, `MEMBER_JOINED`, `CHECKPOINT_SIGNED` (SPEC 5).
+- `--expect Sn` exits 0 only when, for every manifest step up to and including Sn, the step's bank lists exactly one tape whose `file_sha256` is the SHA-256 of the step's file and whose status is COMPLETED; no bank lists any other tape; and `head_seq` is above 4. It reads `manifest.json` and the tape files, which are lender input, never `answer_key/` (FULL "Rules for all code").
+- On a failure it prints which expectation failed and exits 1, so `reset.sh` and `replay-to.sh` exit 1.
+
+**Affects.** WP3, WP7 to WP13.
 
 ---
 

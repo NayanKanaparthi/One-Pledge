@@ -54,6 +54,41 @@ This also removes the stack's volume, so every database is gone and the next `up
 
 Either way, `var/data` is a folder on the host and stays. `down.sh` acts on the project by name, so it works even when `.env` or `infra/.env.stack` is missing.
 
+## Reset and replay
+
+```bash
+infra/scripts/reset.sh
+```
+
+This puts the stack back at the start of scene 1, to rehearse or to recover in the middle of a demo (`docs/layer3/SPEC.md` 5; decision 58). It:
+
+1. Needs `.env` and `infra/.env.stack`, which `up.sh` writes, and never changes either.
+2. Starts PostgreSQL if it is not running.
+3. Stops outside records, kh1, kh2, the registry and the three banks. PostgreSQL and the console keep running.
+4. Drops the seven databases listed under "Services" and their owner and app roles.
+5. Runs `docker compose up -d`. The same one-shot jobs that `up.sh` runs recreate and migrate the databases, write registry genesis and seed the data set and the demo users. Then the services start.
+6. Runs `health.sh --wait 180` and a state check.
+
+The state check prints what it found and exits 1 on any difference: each bank has 0 tapes, 0 loans and 0 alerts; the registry ledger holds only genesis (`head_seq` 4: three `MEMBER_JOINED`, then the first `CHECKPOINT_SIGNED`); and each bank's analyst can log in.
+
+What is dropped: everything the scenes wrote. That covers tapes, loans, alerts, certificates, the audit log, locks, cases, ledger events and checkpoints, and also a scene 9 forced edit (decision 7).
+
+What is kept, and why:
+
+- `.env` and `infra/.env.stack`. Genesis must get the same registry members and the same auditor key hash every time. The banks keep their member ids and API keys, and the registry fixes its member list at genesis (`docs/layer2/SPEC_DECISIONS.md` decision 20). A different list would leave the registry with members the banks do not know.
+- The data set in `var/data`. It is deterministic from `SEED` and `PROFILE`, and it is regenerated only if its checksums do not verify.
+- The images. Nothing is rebuilt during a reset.
+
+```bash
+infra/scripts/replay-to.sh S07
+```
+
+This uploads every manifest step up to and including the given one through the banks' APIs, so a fresh stack reaches the start of a later scene (decision 39). It refuses unless the stack is at the start of scene 1, so run `reset.sh` first. Afterwards it checks that each step is exactly one COMPLETED tape at its bank, matched by the file's SHA-256, and that no other tape exists. The replay runs `onepledge-eval replay` in the evaluation image. Inside that container, a small forwarder (`infra/scripts/loopback_replay.py`) points the harness's `127.0.0.1` bank ports at the banks (decision 59).
+
+Another data set: `SEED=... PROFILE=... infra/scripts/reset.sh`, with the same values for `replay-to.sh` and for `up.sh`. `up.sh` reruns the provisioning job, which seeds the data set of the `SEED` and `PROFILE` it is given (decision 58). The defaults are 20261117 and full.
+
+Running `up.sh` after a reset, or between scenes, changes no data. Its jobs create only what is missing, write genesis only on an empty ledger, and add only missing demo users.
+
 ## Services
 
 | Service | Address on the host | Inside the Compose network |
@@ -64,6 +99,7 @@ Either way, `var/data` is a folder on the host and stays. `down.sh` acts on the 
 | registry | `http://127.0.0.1:8400` | `http://registry:8400` |
 | bank-harbor, bank-northgate, bank-calder | `http://127.0.0.1:8101`, `8102`, `8103` | `http://bank-harbor:8101` and so on |
 | provision, provision-kh1, provision-kh2, provision-registry | one-shot jobs, no port | |
+| stack-check, replay | tools (profile `tools`), run only by `reset.sh` and `replay-to.sh` | |
 
 The banks reach kh1, kh2, the registry and outside records by those network names. They get the real registry's public key and the API keys from `.env` and `infra/.env.stack` through Compose.
 
