@@ -67,6 +67,9 @@ Status words:
 | 51 | Image tags | ASSUMED, approved | `onepledge-stack/<name>:local`, built by `secrets.sh` and reused by Compose (WP2a). |
 | 52 | Layer 1 bug: `bank_agent` package list | DECIDED | Three packages missing from `bank_agent/pyproject.toml`; fixed on `l3/build` in its own commit (WP2a). |
 | 53 | Fixing a blocking bug in layer 1 or 2 | DECIDED | Fixed on `l3/build` without waiting: smallest change, own commit, no other behaviour change, listed below. Never `contracts/` or a redesign. |
+| 54 | Health checks and the wait in `up.sh` | ASSUMED | `health.sh` makes one pass over ten checks; `--wait SECONDS` repeats it; `up.sh` waits 180 s. The console check comes with WP4b. |
+| 55 | How `down.sh` finds the stack | ASSUMED | By Compose project name `onepledge-stack`, without the Compose files, so it needs neither `.env` nor `infra/.env.stack`. |
+| 56 | CI step for the stack's Compose file | ASSUMED | A separate job `compose`: `secrets.sh` on the fresh clone, then `docker compose -f infra/compose.yaml config -q`. |
 
 ---
 
@@ -646,9 +649,9 @@ Edited by the WP0 review of 2026-12-06: the sources now include `SPEC.md` and th
 - `OPERATOR_PASSWORD_HASH` is `scrypt:N=131072,r=8,p=1:<salt>:<key>`, salt 16 random bytes and key 32 bytes, both URL-safe base64 without padding. scrypt is in the standard library of Python (`hashlib.scrypt`) and Node (`crypto.scrypt`); WP12 verifies with Node and must pass `maxmem` of at least 256 MiB (N times r times 128 bytes is 128 MiB). No `$` is used, so nothing needs escaping in either reader.
 - Before writing, the generator compares the new seed with `signing_seed_b64` of `contracts/examples/vectors/signatures.json` and each scalar with `holder_1_scalar_b64` and `holder_2_scalar_b64` of `tokenization.json`, mounted read-only, and exits 1 on a match. The published values are read only to compare (WP2a edge case; `docs/layer2/SPEC_DECISIONS.md` decision 21).
 - `secrets.sh` leaves an existing file alone and exits 0 (WP2a "run twice keeps the file"); `--force` replaces it, which also needs the stack's volumes removed (`down.sh --volumes`, WP2b), because genesis fixes the members and the auditor hash.
-- Before `--force` replaces an existing `infra/.env.stack`, `secrets.sh` prints a warning on standard error: the stack's volumes must be removed too, because genesis fixes the members and the auditor hash, with the command that removes them. It prints no value. The warning names `docker compose -f infra/compose.yaml down --volumes` until `down.sh` exists (WP2b), then `infra/scripts/down.sh --volumes`.
+- Before `--force` replaces an existing `infra/.env.stack`, `secrets.sh` prints a warning on standard error: the stack's volumes must be removed too, because genesis fixes the members and the auditor hash, with the command that removes them. It prints no value. The warning names `infra/scripts/down.sh --volumes` (WP2b; until WP2b it named `docker compose -f infra/compose.yaml down --volumes`). The message for a `.env` written after `infra/.env.stack` names the same command.
 
-Edited by the WP2a review of 2026-12-06: the `--force` warning.
+Edited by the WP2a review of 2026-12-06: the `--force` warning. Edited by WP2b: the warning names `down.sh --volumes`.
 
 **Affects.** WP2a, WP2b, WP3, WP12, WP13.
 
@@ -686,6 +689,34 @@ Never change `contracts/` this way, and never redesign another layer's logic. If
 Edited by the WP2a review of 2026-12-06: the rule makes an exception that loosens "Where you may edit" and rule 3, rather than narrowing them; `WORK_PACKAGES.md` rule 3 now points here.
 
 **Affects.** Every package, `CLAUDE.md`.
+
+## 54. Health checks and the wait in `up.sh`
+
+**Question.** SPEC 4.3 says what `health.sh` calls and when it exits 0. It is silent on how `up.sh` waits for services that are still starting, on how the `test_double` field is read without host Python (decision 34), and on the console line before the console exists.
+
+**Decision (ASSUMED, WP2b).**
+
+- `infra/scripts/health.sh` makes one pass over ten checks on `127.0.0.1`, at the ports `infra/compose.services.yaml` publishes: `GET /healthz` on outside records, kh1, kh2 and the registry; `GET /healthz` and `GET /readyz` on each bank. A check passes on HTTP 200. kh1, kh2 and the registry also fail if the body matches `"test_double"` followed by `:` and `true` (a text match with `grep -E`, so only bash and curl are needed); the real holders and registry send no such field, the `contracts/fakes` doubles send `true` (`docs/layer2/SPEC.md` section 2; `contracts/fakes/README.md`). One line per check, `ok` or `FAIL` with the service, the URL and the reason (`no answer`, `HTTP <code>`, `test_double true`); bodies are never printed. Exit 0 only when all pass; otherwise the failing services are named once each and the exit is 1.
+- `health.sh --wait SECONDS` repeats the pass every 2 seconds until all pass or the time is up, and prints only the last pass. `up.sh` runs `health.sh --wait 180` after `docker compose up -d --build`. Compose already waits for the one-shot jobs and the healthy dependencies before it starts a bank (Docker `HEALTHCHECK` of each image on `/healthz`), so the wait covers only the banks' own start, 20 seconds of start period in `bank_agent/Dockerfile`. A bank that never comes up makes `up.sh` exit 1 after 180 seconds, naming it.
+- The console line of SPEC 4.3 is added by WP4b, whose file list includes the `health.sh` console check, when the console service exists.
+
+**Affects.** WP2b, WP3 (the reset ends with `health.sh`), WP4b.
+
+## 55. How `down.sh` finds the stack
+
+**Question.** Every command against `infra/compose.yaml` needs `.env` and `infra/.env.stack` (decision 47). `down.sh --volumes` is the command a person runs after `secrets.sh --force` replaced the secrets file (decision 50), and the cleanup must also work when a secrets file is gone.
+
+**Decision (ASSUMED, WP2b).** `down.sh` runs `docker compose --project-name onepledge-stack down --remove-orphans`, adding `--volumes` for `down.sh --volumes`, from an empty temporary folder, with no Compose file. Compose then acts on the containers, network and volumes labelled with that project, so neither secrets file is read. Layer 1's PostgreSQL is project `onepledge-layer1` and is never touched. Afterwards `down.sh` lists the stack's volumes by label: with `--volumes` it exits 1 if any remain; without it, it names the kept volume. `var/data` is a bind mount on the host and is never removed.
+
+**Affects.** WP2b, `RUBRIC.md` release procedure step 1 (`down.sh --volumes`).
+
+## 56. CI step for the stack's Compose file
+
+**Question.** WP2b adds a CI step that runs `docker compose -f infra/compose.yaml config -q`. That command exits 1 without `.env` and `infra/.env.stack` (decision 47), and job `python` takes about 36 minutes.
+
+**Decision (ASSUMED, WP2b).** `.github/workflows/ci.yml` gets a separate job `compose` on `ubuntu-latest`, 20 minute timeout, which runs `infra/scripts/secrets.sh` on the fresh checkout and then `docker compose -f infra/compose.yaml config -q`. On the runner `secrets.sh` writes `.env` with `onepledge-eval env init` in the evaluation image, then `infra/.env.stack`, exactly as `up.sh` does on a laptop with no Python (decision 34). The secrets exist only on the runner; nothing is uploaded and plain `config`, which prints values, is never run. A separate job runs in parallel with `python` instead of adding image builds to it.
+
+**Affects.** WP2b, WP4b and WP15 (more jobs in the same file).
 
 ---
 

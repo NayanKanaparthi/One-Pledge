@@ -1,5 +1,5 @@
-# OnePledge CI (layer 3, WP1). Runs the repository's existing `make ci` unchanged
-# (docs/layer3/SPEC_DECISIONS.md decisions 26 and 45).
+# OnePledge CI (layer 3, WP1 and WP2b). Runs the repository's existing `make ci` unchanged
+# (docs/layer3/SPEC_DECISIONS.md decisions 26 and 45) and checks the stack's Compose file (decision 56).
 name: CI
 
 on:
@@ -56,3 +56,20 @@ jobs:
 
       - name: make ci
         run: make ci
+
+  # WP2b: the stack's Compose file resolves on a fresh clone (decision 56). secrets.sh writes .env
+  # with onepledge-eval env init in the evaluation image and then infra/.env.stack, as up.sh does on
+  # a laptop with no Python. config -q prints nothing; plain config would print the values.
+  compose:
+    name: compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Write .env and infra/.env.stack
+        run: infra/scripts/secrets.sh
+
+      - name: docker compose config -q
+        run: docker compose -f infra/compose.yaml config -q

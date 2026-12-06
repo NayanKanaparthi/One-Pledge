@@ -3,8 +3,8 @@
 #
 #   infra/scripts/secrets.sh            write the file unless it exists (an existing file is kept)
 #   infra/scripts/secrets.sh --force    replace it, after a warning on stderr: the stack's volumes
-#                                       must then be removed too, because registry genesis fixes
-#                                       the members and auditor hash
+#                                       must then be removed too (infra/scripts/down.sh --volumes),
+#                                       because registry genesis fixes the members and auditor hash
 #
 # It first writes the root .env when it is missing, with `onepledge-eval env init` in the evaluation
 # image (make env, SPEC_DECISIONS 34), because it reads the three banks from .env. Then it follows
@@ -70,7 +70,7 @@ if [ ! -f .env ]; then
   trap - EXIT
   say ".env written with mode 0600"
   if [ -f "$STACK_FILE" ] && [ "$FORCE" -eq 0 ]; then
-    fail "$STACK_FILE was made from an earlier .env and no longer matches its banks; remove the stack's volumes and run infra/scripts/secrets.sh --force."
+    fail "$STACK_FILE was made from an earlier .env and no longer matches its banks; remove the stack's volumes (infra/scripts/down.sh --volumes) and run infra/scripts/secrets.sh --force."
   fi
 fi
 
@@ -193,7 +193,7 @@ if [ -f "$STACK_FILE" ]; then
   # Registry genesis in the stack's volume fixed the members and the auditor hash of the old file
   # (SPEC_DECISIONS 50), so the old volumes do not fit the new file.
   printf 'secrets: WARNING: replacing %s. Remove the stack'"'"'s volumes too, because genesis fixes the members and the auditor hash: %s\n' \
-    "$STACK_FILE" "docker compose -f infra/compose.yaml down --volumes" >&2
+    "$STACK_FILE" "infra/scripts/down.sh --volumes" >&2
 fi
 mv "$TEMPORARY" "$STACK_FILE"
 trap - EXIT
