@@ -1,14 +1,14 @@
 # OnePledge layer 3: work packages
 
-Version 1.0, 2026-12-06. Eighteen packages, in order. Each is one implementer run of about 400 changed lines (FULL "How we work in GitHub": "Pull requests stay small, about 400 changed lines or fewer").
+Version 1.0, 2026-12-06. Twenty packages, in order. Each is one implementer run of about 400 changed lines (FULL "How we work in GitHub": "Pull requests stay small, about 400 changed lines or fewer"). Generated files and lock files do not count toward that size (D37).
 
 These packages are Vedant's column of the FULL phase table, split into steps:
 
 | FULL phase | Days | Vedant's column in FULL | Packages |
 |---|---|---|---|
-| 0 Contracts | 1 | The repository, CI, Docker Compose skeleton, fake services generated from the contracts | WP0, WP1, WP2 (fake services not built, D25) |
-| 1 Build alone | 2 to 5 | Login and roles. File upload and its progress screen. Loans table | WP3, WP4, WP5, WP6, WP10 |
-| 2 Join | 6 to 7 | Alerts screen and certificate view, wired to the real bank agent | WP7, WP8, WP9 |
+| 0 Contracts | 1 | The repository, CI, Docker Compose skeleton, fake services generated from the contracts | WP0, WP1, WP2a, WP2b (fake services not built, D25) |
+| 1 Build alone | 2 to 5 | Login and roles. File upload and its progress screen. Loans table | WP3, WP4a, WP4b, WP5, WP6 (the loans table is WP10, in phase 2 with its dependency WP7, D37) |
+| 2 Join | 6 to 7 | Alerts screen and certificate view, wired to the real bank agent | WP7, WP8, WP9, WP10 |
 | 3 Harden | 8 to 10 | Operator view and auditor view. End-to-end tests for all nine scenes. Seed and reset script | WP11 to WP16 (seed and reset is earlier, WP3, so every later package starts clean) |
 | 4 Rehearse | 11 to 12 | Runs Nayan's checklist items | WP17 prepares the script and video procedure. Rehearsal is not a package |
 
@@ -23,9 +23,9 @@ Scene outcomes are quoted from FULL "The role-play". `D<n>` is entry n of `SPEC_
 5. No stubs, no TODO, no test that passes trivially, no em dashes. A component holds no business rule and stays under about 150 lines.
 6. Every new assumption is appended to `SPEC_DECISIONS.md` as the next numbered entry before the code that relies on it.
 7. A package is done when its done-check passes and its "show it working" command has been run. Then write a 5-line handoff (what was built, done-check result, what was shown, decisions added, what the next package needs) and stop.
-8. Commit on `l3/build` after each package. Never push unless asked.
+8. Commit on `l3/build` after each package. Never push unless asked, except `git push origin l3/build` to Vedant's fork when the package's CI done-check needs it (WP1, WP15). Never open a pull request (D36).
 9. Environment: Docker Desktop open; `. ~/.venvs/one-pledge/bin/activate`; after a Docker restart `make db-up DOCKER=1`. `make ci` takes about 18 minutes; use `make test-fast` for quick checks.
-10. From WP3 onward, every "show it working" starts from `infra/scripts/reset.sh`.
+10. From WP3 onward, every "show it working" starts from `infra/scripts/reset.sh`. From WP7 onward it then uses `infra/scripts/replay-to.sh Sn` to reach the scene before the one shown (D39).
 
 ---
 
@@ -35,7 +35,7 @@ Scene outcomes are quoted from FULL "The role-play". `D<n>` is entry n of `SPEC_
 
 **Depends on.** Nothing.
 
-**Scene outcome.** None. It unblocks WP4.
+**Scene outcome.** None. It unblocks WP4a.
 
 **Files.** Append one entry to `docs/layer3/SPEC_DECISIONS.md`. Nothing under `contracts/`.
 
@@ -62,7 +62,7 @@ git diff --stat -- contracts/
 
 **Goal.** GitHub Actions runs the repository's existing `make ci` on every push and pull request (D26).
 
-**Depends on.** WP0.
+**Depends on.** Nothing (D37).
 
 **Scene outcome.** None. FULL phase 0 gate: "CI is green".
 
@@ -77,37 +77,67 @@ git diff --stat -- contracts/
 ```
 docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest
 make test-fast
+git push origin l3/build
 ```
 
-actionlint exits 0. `make test-fast` exits 0 locally.
+actionlint exits 0. `make test-fast` exits 0 locally. After the push to Vedant's fork (D36), job `python` is green on `l3/build`. No pull request is opened.
 
 **Show it working.** Run the job locally with `act -j python` if available, otherwise show the workflow and the local `make ci` output it will run. Explain each step and why no layer 1 or 2 file changed.
 
-**Stop.** Ask whether to build WP2.
+**Stop.** Ask whether to build WP2a.
 
 ---
 
-## WP2. Compose with real layer 2
+## WP2a. Compose and provisioning
 
-**Goal.** One command starts PostgreSQL, outside records, kh1, kh2, the registry and the three banks, each bank pointed at the real layer 2, and every service answers a health check (SPEC 4; D2).
+**Goal.** `infra/compose.yaml` defines PostgreSQL, the provisioning jobs, outside records, kh1, kh2, the registry and the three banks, each bank pointed at the real layer 2 (SPEC 4.1; D2, D33).
 
 **Depends on.** WP1.
 
-**Scene outcome.** None. FULL phase 0 gate: "One command starts every service and each answers a health check".
+**Scene outcome.** None. Groundwork for the FULL phase 0 gate: "One command starts every service and each answers a health check".
 
-**Files.** `infra/compose.yaml`, `infra/scripts/secrets.sh`, `infra/scripts/up.sh`, `infra/scripts/down.sh`, `infra/scripts/health.sh`, `infra/README.md`, CI step that runs `docker compose -f infra/compose.yaml config -q`.
+**Files.** `infra/compose.yaml`, CI step that runs `docker compose -f infra/compose.yaml config -q`.
 
-**Work.** Follow `docker-compose.layer1.yml` for PostgreSQL, provisioning, outside records and banks. Replace the doubles with kh1, kh2 and registry built from their Dockerfiles, configured per `key_holder/README.md` and `registry/README.md` "Configuration". `secrets.sh` follows `join_bank.sh` (CONTEXT 6.2) and writes `infra/.env.stack` (D28, D21). Banks get the layer 2 URLs, keys, member id, `REGISTRY_PUBLIC_KEYS` and `CORS_ALLOWED_ORIGINS=http://localhost:3000` (D19).
+**Work.** Follow `docker-compose.layer1.yml` for PostgreSQL, provisioning, outside records and banks. Replace the doubles with kh1, kh2 and registry built from their Dockerfiles, configured per `key_holder/README.md` and `registry/README.md` "Configuration", with a layer 2 provisioning job (`db provision`, `db migrate`). Layer 2 secrets come from `infra/.env.stack`, which WP2b writes (D28). The provisioning job bind-mounts the repository's `./var`, so the data set lands in `var/data/full-20261117` on the host (D33). Banks get the layer 2 URLs, keys, member id, `REGISTRY_PUBLIC_KEYS` and `CORS_ALLOWED_ORIGINS=http://localhost:3000` (D19).
 
-**Edge cases.** `secrets.sh` run twice keeps the file. Published test-vector seed or scalars are never used. A service that fails health makes `up.sh` exit 1 and name it. Ports on `127.0.0.1` only. `healthz` of kh1, kh2 and registry has no `"test_double": true`. `git status` shows no secret file.
+**Edge cases.** Ports on `127.0.0.1` only. Published test-vector seed or scalars are never referenced. The provisioning container's user (uid 10001, `evaluation/Dockerfile`) can write the bind-mounted `./var`. No secret value is written into `compose.yaml`.
 
 **Done-check.**
 
 ```
 docker compose -f infra/compose.yaml config -q
-infra/scripts/up.sh && infra/scripts/health.sh
-git status --porcelain | grep -c env.stack   # prints 0
+docker compose -f infra/compose.yaml run --rm provision
+test -f var/data/full-20261117/manifest.json
 ```
+
+**Show it working.** Run the provisioning job and list `var/data/full-20261117` on the host. Explain which service is kh1, kh2 and the registry and how each bank will find them.
+
+**Stop.** Ask whether to build WP2b.
+
+---
+
+## WP2b. Secrets, up, down, health
+
+**Goal.** One command starts every service of `infra/compose.yaml`, and every service answers a health check (SPEC 4.2 to 4.4; D20, D21, D28, D34).
+
+**Depends on.** WP2a.
+
+**Scene outcome.** None. FULL phase 0 gate: "One command starts every service and each answers a health check".
+
+**Files.** `infra/scripts/secrets.sh`, `infra/scripts/up.sh`, `infra/scripts/down.sh`, `infra/scripts/health.sh`, `infra/README.md`.
+
+**Work.** `secrets.sh` follows `join_bank.sh` (CONTEXT 6.2) and writes `infra/.env.stack`, mode 0600 (D28, D21), including the operator password, its hash and the console session secret (D20). Its Python steps run inside the existing key_holder and evaluation images; so does `make env` in `up.sh` (D34). `up.sh`, `down.sh` and `health.sh` as SPEC 4.3 and 4.4. `infra/README.md` says how to start and stop the stack, where to read the operator password (`infra/.env.stack`, never the value), and any prerequisite a step needs (D34).
+
+**Edge cases.** `secrets.sh` run twice keeps the file. Published test-vector seed or scalars are never used. A service that fails health makes `up.sh` exit 1 and name it. `healthz` of kh1, kh2 and registry has no `"test_double": true`. `git status` shows no secret file. No script prints a secret.
+
+**Done-check.**
+
+```
+infra/scripts/up.sh && infra/scripts/health.sh
+git check-ignore -q infra/.env.stack
+```
+
+Both exit 0.
 
 **Show it working.** `infra/scripts/up.sh`, then `curl -s` each `/healthz`. Explain which process is kh1, kh2 and the registry, how each bank found them, and where the auditor key's hash went.
 
@@ -117,15 +147,15 @@ git status --porcelain | grep -c env.stack   # prints 0
 
 ## WP3. Seed and reset
 
-**Goal.** One command returns the stack to the start of scene 1 (SPEC 5; D11).
+**Goal.** One command returns the stack to the start of scene 1, and a helper replays the data set up to a chosen step (SPEC 5; D11, D35, D39).
 
-**Depends on.** WP2.
+**Depends on.** WP2b.
 
 **Scene outcome.** "A seed-and-reset script puts the system back to the start of scene 1 in one command, so we can rehearse and recover mid-demo" (FULL "The role-play").
 
-**Files.** `infra/scripts/reset.sh`, `infra/README.md` section.
+**Files.** `infra/scripts/reset.sh`, `infra/scripts/replay-to.sh`, `infra/README.md` section.
 
-**Work.** As SPEC 5. `SEED` and `PROFILE` default to 20261117 and full and can be overridden. The data directory follows the Makefile's `var/data/<PROFILE>-<SEED>`.
+**Work.** As SPEC 5. `SEED` and `PROFILE` default to 20261117 and full and can be overridden. The data directory follows the Makefile's `var/data/<PROFILE>-<SEED>`, on the host through the bind-mounted `./var` (D33). The reset stops outside records with the other services before any database is dropped (D35). Its Python steps run inside the evaluation image (D34). `replay-to.sh Sn` runs `onepledge-eval replay --until-step Sn` against the stack's banks in the evaluation image (D39).
 
 **Edge cases.** Run twice in a row: same result. Run after a scene 9 forced edit: the ledger verifies again (D7). The registry member list matches genesis (layer 2 decision 20). A running console is not stopped. `.env` and `infra/.env.stack` unchanged (checksum before and after).
 
@@ -134,36 +164,62 @@ git status --porcelain | grep -c env.stack   # prints 0
 ```
 infra/scripts/reset.sh && infra/scripts/reset.sh
 infra/scripts/health.sh
+infra/scripts/replay-to.sh S02 && infra/scripts/reset.sh
 ```
 
-Both exit 0. A check in the script prints: each bank 0 tapes, 0 loans, 0 alerts; registry `head_seq` equals the genesis count; `analyst@harbor.example` logs in.
+All exit 0. A check in the reset script prints: each bank 0 tapes, 0 loans, 0 alerts; registry `head_seq` is 4 (three `MEMBER_JOINED`, then the first checkpoint); `analyst@harbor.example` logs in. After `replay-to.sh S02`, Harbor lists two tapes `COMPLETED`.
 
 **Show it working.** Upload one tape with `curl`, run `reset.sh`, and show the tape list empty and the ledger back at genesis. Explain what was dropped, what was kept and why the member list must not change.
 
-**Stop.** Ask whether to build WP4.
+**Stop.** Ask whether to build WP4a.
 
 ---
 
-## WP4. Console scaffold and generated client
+## WP4a. Console scaffold, generated client, layout
 
-**Goal.** A Next.js console in Compose, with the typed client generated from the YAML, shared layout and table, and a console CI job (SPEC 3, 6.1; D14, D15, D26).
+**Goal.** A Next.js console with the typed client generated from the YAML and the shared layout (SPEC 3, 6.1; D14, D15).
 
 **Depends on.** WP0 verdicts recorded, WP3.
 
 **Scene outcome.** None.
 
-**Files.** `console/` (Next.js, TypeScript strict, Tailwind, shadcn/ui, ESLint, Prettier, test runner), `console/src/generated/`, `console/src/components/` (layout, table, state views), `console/src/app/healthz/`, `console/README.md`; `infra/compose.yaml` console service; `infra/scripts/health.sh` console check; `.github/workflows/ci.yml` job `console`.
+**Files.** `console/` (Next.js, TypeScript strict, Tailwind, shadcn/ui, ESLint, Prettier, test runner), `console/src/generated/`, `console/src/components/` (layout), `console/README.md`.
 
-**Edge cases.** Drift check fails when the YAML changes and the types were not regenerated. A test renders the table with `contracts/examples/bank_agent/loans.response.json`. A lint rule or test fails on any `NEXT_PUBLIC_` variable holding a key.
+**Edge cases.** Drift check fails when the YAML changes and the types were not regenerated. A lint rule or test fails on any `NEXT_PUBLIC_` variable holding a key. `console/src/generated/` and lock files do not count toward the package size (D37).
 
 **Done-check.**
 
 ```
 cd console && npm ci && npm run generate:check && npm run lint && npm run typecheck && npm test
-infra/scripts/up.sh && curl -sf http://localhost:3000/healthz
 ```
 
-**Show it working.** Open `http://localhost:3000`. Explain how a field missing from the YAML would fail the type check.
+**Show it working.** Run the console locally and open the layout. Explain how a field missing from the YAML would fail the type check.
+
+**Stop.** Ask whether to build WP4b.
+
+---
+
+## WP4b. Shared table, health page, Compose service, CI job
+
+**Goal.** The shared table and state views, the console's health page, the console in Compose, and a console CI job (SPEC 3, 4.1, 4.3, 10; D15, D26).
+
+**Depends on.** WP4a.
+
+**Scene outcome.** None.
+
+**Files.** `console/src/components/` (table, loading, empty and error views), `console/src/app/healthz/`; `infra/compose.yaml` console service; `infra/scripts/health.sh` console check; `.github/workflows/ci.yml` job `console`.
+
+**Edge cases.** A test renders the table with `contracts/examples/bank_agent/loans.response.json`. The health page answers 200 without a login. The CI job runs the drift check.
+
+**Done-check.**
+
+```
+cd console && npm run lint && npm run typecheck && npm test
+infra/scripts/up.sh && curl -sf http://localhost:3000/healthz
+docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest
+```
+
+**Show it working.** Open `http://localhost:3000` from the stack and run `infra/scripts/health.sh` with the console line. Explain what the table shows for each state.
 
 **Stop.** Ask whether to build WP5.
 
@@ -173,7 +229,7 @@ infra/scripts/up.sh && curl -sf http://localhost:3000/healthz
 
 **Goal.** Bank login from the browser straight to the chosen bank, token in the tab's `sessionStorage`, navigation by role from one config file (SPEC 6.2; D8, D10, D16).
 
-**Depends on.** WP4.
+**Depends on.** WP4b.
 
 **Scene outcome.** Groundwork for every scene: "Each of us logs in as a different party on a different browser window" (FULL "The role-play"). Release checklist: "A Bank B login cannot read Bank A's loans or alerts".
 
@@ -219,11 +275,11 @@ infra/scripts/up.sh && curl -sf http://localhost:3000/healthz
 
 **Files.** `console/src/features/tapes/` (items view), `console/src/features/certificates/` (detail), tests.
 
-**Edge cases.** Items paging over 500 rows. Certificate summary counts equal tape counts. A row with no loan (rejected in cleaning) shows its issues. The certificate signature and body hash are shown as text, not checked by the console.
+**Edge cases.** Items paging over 500 rows. The certificate counts, summed over all the submission's certificates, equal the tape counts: `checked` and `items_submitted`, `locked` and `items_locked`, `held` and `items_conflict`, `released` and `items_released`, `rejected` and `items_rejected` (D38; `bank_agent.yaml` `CertificateSummary`, `TapeCounts`). The console shows both sets of numbers; it does not judge them. A row with no loan (rejected in cleaning) shows its issues. The certificate signature and body hash are shown as text, not checked by the console.
 
 **Done-check.** Console checks as WP5.
 
-**Show it working.** After scene 1, upload S06 and S07 as Harbor analyst; show zero conflicts and the certificate counts. Explain where the signature was checked (by the bank).
+**Show it working.** After `reset.sh` and `replay-to.sh S05`, upload S06 and S07 as Harbor analyst; show zero conflicts and the certificate counts. Explain where the signature was checked (by the bank).
 
 **Stop.** Ask whether to build WP8.
 
@@ -243,7 +299,7 @@ infra/scripts/up.sh && curl -sf http://localhost:3000/healthz
 
 **Done-check.** Console checks as WP5.
 
-**Show it working.** After scenes 1 and 2, upload S08 as Northgate analyst; show the CLAIMANT alert at Northgate and the HOLDER alert at Harbor in two windows. Explain where the alert came from (registry outbox to bank) and why neither names the other.
+**Show it working.** After `reset.sh` and `replay-to.sh S07`, upload S08 as Northgate analyst; show the CLAIMANT alert at Northgate and the HOLDER alert at Harbor in two windows. Explain where the alert came from (registry outbox to bank) and why neither names the other.
 
 **Stop.** Ask whether to build WP9.
 
@@ -263,7 +319,7 @@ infra/scripts/up.sh && curl -sf http://localhost:3000/healthz
 
 **Done-check.** Console checks as WP5.
 
-**Show it working.** Upload S09 as Calder analyst (D11); open a LIKELY alert. Explain which rule fired and that the console only displays it.
+**Show it working.** After `reset.sh` and `replay-to.sh S08`, upload S09 as Calder analyst (D11); open a LIKELY alert. Explain which rule fired and that the console only displays it.
 
 **Stop.** Ask whether to build WP10.
 
@@ -283,7 +339,7 @@ infra/scripts/up.sh && curl -sf http://localhost:3000/healthz
 
 **Done-check.** Console checks as WP5.
 
-**Show it working.** Upload S10 as Harbor analyst; filter `HELD_LOCAL`; open one lineage. Explain why the empty token list and the tape counts show the registry never got the loan.
+**Show it working.** After `reset.sh` and `replay-to.sh S09`, upload S10 as Harbor analyst; filter `HELD_LOCAL`; open one lineage. Explain why the empty token list and the tape counts show the registry never got the loan.
 
 **Stop.** Ask whether to build WP11.
 
@@ -303,7 +359,7 @@ infra/scripts/up.sh && curl -sf http://localhost:3000/healthz
 
 **Done-check.** Console checks as WP5.
 
-**Show it working.** Release the S11 loans as `officer@harbor.example`, upload S12 at Northgate and S13 at Harbor; show LOCKED and no new alert. Then upload S14 and S15 from two windows at once; show one LOCKED and one CONFLICT per raced loan. Explain that the registry's unique index decided, not the console.
+**Show it working.** After `reset.sh` and `replay-to.sh S10`, release the S11 loans as `officer@harbor.example`, upload S12 at Northgate and S13 at Harbor; show LOCKED and no new alert. Then upload S14 and S15 from two windows at once; show one LOCKED and one CONFLICT per raced loan. Explain that the registry's unique index decided, not the console.
 
 **Stop.** Ask whether to build WP12.
 
@@ -313,7 +369,7 @@ infra/scripts/up.sh && curl -sf http://localhost:3000/healthz
 
 **Goal.** Console-only operator login; server routes that read the ledger (`view=full`) and latest checkpoint with the auditor key; search over fetched events (D3, D20, D21, D29).
 
-**Depends on.** WP4. Run after WP11 so the ledger has scene 3 events.
+**Depends on.** WP4b. Run after WP11 so the ledger has scene 3 events.
 
 **Scene outcome.** "Codes only. The search finds nothing".
 
@@ -323,7 +379,7 @@ infra/scripts/up.sh && curl -sf http://localhost:3000/healthz
 
 **Done-check.** Console checks as WP5, plus a test that reads the auditor key from the environment, searches `console/.next/static` for it after `npm run build`, and finds nothing.
 
-**Show it working.** Log in as operator; show events and checkpoint; search a VIN taken from the S08 tape; zero hits. Explain what the auditor key may read and why the browser never sees it.
+**Show it working.** After `reset.sh` and `replay-to.sh S08`, log in as operator; show events and checkpoint; search a VIN taken from the S08 tape; zero hits. Explain what the auditor key may read and why the browser never sees it.
 
 **Stop.** Ask whether to build WP13.
 
@@ -337,15 +393,15 @@ infra/scripts/up.sh && curl -sf http://localhost:3000/healthz
 
 **Scene outcome.** "The database refuses. On a copy with a forced edit, verify fails and points at the entry" (the edit is on the demo registry, D7).
 
-**Files.** `infra/scripts/tamper-try.sh`, `infra/scripts/tamper-force.sh`, `console/src/features/integrity/` (auditor screen), `console/src/app/api/registry/` (rows around a seq, D24), tests.
+**Files.** `infra/scripts/tamper-try.sh`, `infra/scripts/tamper-force.sh`, `console/src/features/integrity/` (auditor screen), `console/src/app/api/registry/` (headers around a seq, `view=headers` only, D24), tests.
 
 **Work.** First, confirm the bank flags the edit: run `tamper-force.sh`, call `POST /v1/integrity/verify` as `admin@harbor.example` with `curl`, and check `registry_chain.failures[].first_bad_event_seq`. If the bank does not name the seq, stop and report.
 
-**Edge cases.** `tamper-try.sh` shows both refusals for both roles and exits 0 only if all four were refused. `tamper-force.sh` refuses to run unless the stack is the layer 3 stack. Clean ledger: status OK, no marked row. 502 or 503 from verify shows an error. The ledger route rejects a token whose role `roles.ts` does not allow.
+**Edge cases.** `tamper-try.sh` shows both refusals for both roles and exits 0 only if all four were refused. `tamper-force.sh` refuses to run unless the stack is the layer 3 stack. Clean ledger: status OK, no marked row. 502 or 503 from verify shows an error. The headers route sends `view=headers` and never `view=full`; a test asserts the registry request's `view` and that the response carries no payload. The route has no token or role gate (D24).
 
 **Done-check.** Console checks as WP5; `infra/scripts/tamper-try.sh`; `reset.sh` after `tamper-force.sh` leaves verify OK.
 
-**Show it working.** Run `tamper-try.sh`, then `tamper-force.sh`, then press Verify as Harbor ADMIN; show the marked seq equals the one the script printed. Run `reset.sh` and show verify OK. Explain that the bank recomputed the chain and the console only showed it.
+**Show it working.** After `reset.sh` and `replay-to.sh S08`, run `tamper-try.sh`, then `tamper-force.sh`, then press Verify as Harbor ADMIN; show the marked seq equals the one the script printed. Run `reset.sh` and show verify OK. Explain that the bank recomputed the chain and the console only showed it.
 
 **Stop.** Ask whether to build WP14.
 
@@ -361,7 +417,7 @@ infra/scripts/up.sh && curl -sf http://localhost:3000/healthz
 
 **Files.** `e2e/` (config, helpers reading `manifest.json`, `scene1.spec.ts` to `scene5.spec.ts`, `cross-bank.spec.ts`, axe helper), `e2e/README.md`.
 
-**Edge cases.** Role and test-id selectors only. Cross-bank test: log in as a Northgate user, open a Harbor loan URL, assert no loan data and a not-found message. Axe on every page each scene visits. At most 3 failed logins (D8). No read of `answer_key/`.
+**Edge cases.** Role and test-id selectors only. Cross-bank tests: log in as a Northgate user, open a Harbor loan URL, assert no loan data and a not-found message; open a Harbor alert URL, assert no alert data and a not-found message (D30). Axe on every page each scene visits. At most 3 failed logins (D8). No read of `answer_key/`.
 
 **Done-check.**
 
@@ -385,9 +441,9 @@ infra/scripts/reset.sh && cd e2e && npx playwright test scene1 scene2 scene3 sce
 
 **Files.** `e2e/scene6.spec.ts` to `e2e/scene9.spec.ts`, `e2e/operator-scan.spec.ts`, `e2e/run-scenes.sh`, `.github/workflows/ci.yml` job `e2e`.
 
-**Edge cases.** Scene 8 opens two browser contexts and releases both uploads together. Scene 9 runs the tamper scripts from the test and is last; `run-scenes.sh` resets before and after. Operator scan: page text and every response body from `/api/registry/` contain no VIN pattern and no amount from the S08 tape. Axe on operator and auditor pages.
+**Edge cases.** Scene 8 opens two browser contexts and releases both uploads together. Scene 9 runs the tamper scripts from the test and is last; `run-scenes.sh` resets before and after. Operator scan: page text and every response body from `/api/registry/` contain no VIN pattern and no amount from the S08 tape. Axe on operator and auditor pages. The CI job uploads the Playwright report with traces off, so no password or token is stored (D41).
 
-**Done-check.** `e2e/run-scenes.sh` exits 0, and the CI e2e job is green on the branch.
+**Done-check.** `e2e/run-scenes.sh` exits 0. After `git push origin l3/build` to Vedant's fork (D36), the CI e2e job is green on the branch. No pull request is opened.
 
 **Show it working.** Run `e2e/run-scenes.sh` from a fresh stack. Explain the order and why scene 9 must be last.
 
@@ -425,7 +481,7 @@ infra/scripts/reset.sh && cd e2e && npx playwright test scene1 scene2 scene3 sce
 
 **Files.** `docs/DEMO_SCRIPT.md`, `docs/THREAT_MODEL.md`, `console/README.md`, `infra/README.md`, `e2e/README.md`, root `README.md` "Status" layer 3 lines and start-up section.
 
-**Edge cases.** The script narrates datagen's casting and says aloud each difference from FULL (D5, D7, D9, D11, D17). Recovery steps use `reset.sh`. No secret or password value in any doc.
+**Edge cases.** The script narrates datagen's casting and says aloud each difference from FULL (D5, D7, D9, D11, D17). Recovery steps use `reset.sh`. No secret or password value in any doc. `infra/README.md` says the operator password is read from `infra/.env.stack` and never gives the value (D20).
 
 **Done-check.** A fresh clone: `infra/scripts/up.sh`, `infra/scripts/reset.sh`, `e2e/run-scenes.sh`, all exit 0. `grep -rn` for em dashes in the changed docs finds none.
 

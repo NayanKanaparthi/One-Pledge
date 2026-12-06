@@ -130,7 +130,7 @@ What the real registry accepts today: there is exactly one non-member key, the A
 | `GET /v1/ledger/events?view=full` | `registry.yaml` `paths./v1/ledger/events.get` | listLedgerEvents | auditor key | Every event with payload, hashes, `head_seq` |
 | `GET /v1/checkpoints/latest` | `registry.yaml` `paths./v1/checkpoints/latest.get` | getLatestCheckpoint | auditor key | Signed end of the ledger |
 | `GET /v1/integrity` | `bank_agent.yaml` `paths./v1/integrity.get` | getIntegrity | a bank login (ANALYST, CREDIT_OFFICER, ADMIN) | Each bank's registry chain section, with `first_bad_event_seq` on failure (`scene_history.py` part c) |
-| `POST /v1/integrity/verify` | `bank_agent.yaml` `paths./v1/integrity/verify.post` | runDeepVerification | a bank login (CREDIT_OFFICER, ADMIN) | Deep verification, names `first_bad_seq` (`scene_history.py` part b) |
+| `POST /v1/integrity/verify` | `bank_agent.yaml` `paths./v1/integrity/verify.post` | runDeepVerification | a bank login (CREDIT_OFFICER, ADMIN) | Deep verification; on a registry chain break the report names `registry_chain.failures[].first_bad_event_seq` (`bank_agent.yaml` `components.schemas.CheckpointFailure`; `scene_history.py` part b) |
 
 The ledger verifier the plan names for the auditor screen ("`ledger_verifier/` tool and the auditor screen", FULL "Design rules", Transparency row) is a command line that reads the registry database. It is not in any contract. See open questions 1 and 6.
 
