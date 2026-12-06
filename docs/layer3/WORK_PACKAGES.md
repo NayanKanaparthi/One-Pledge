@@ -98,7 +98,7 @@ actionlint exits 0. `make test-fast` exits 0 locally. After the push to Vedant's
 
 1. Built: `.github/workflows/ci.yml`, job `python` on `ubuntu-latest`: `postgres:16` service (trust auth, port 55432), Python 3.12, pip cache keyed by `constraints.txt`, `make setup`, `make env`, `make ci`; 60 minute timeout, no `continue-on-error`, no artifact. No layer 1, layer 2 or root file changed.
 2. Done-check: actionlint exit 0 (and exit 1 on a deliberately broken copy, so it reads the file); `make test-fast` exit 0 (1985 passed); after `git push origin l3/build`, run 47696140340 on `b7ff29f`: job `python` success in 36 minutes, log shows lint, all nine typecheck packages, contracts-check OK, 6200 passed and every coverage gate at 85% or above. No pull request.
-3. Shown: `act` is not installed, so the workflow was shown and the same `make ci` ran locally: exit 0 in 18 minutes, 6198 passed, the same coverage gates.
+3. Shown: `act` is not installed, so the workflow was shown and the same `make ci` commands ran locally, on Python 3.13.18 where CI used Python 3.12.16: exit 0 in 18 minutes, 6198 passed locally against 6200 in CI (the difference was not investigated), 0 failures in both, the same coverage gates.
 4. Decisions added: 45 (CI runner settings).
 5. Next: WP2a depends on WP1, now met. WP2b adds its `docker compose config -q` step to this file, and WP4b and WP15 add jobs `console` and `e2e`.
 
