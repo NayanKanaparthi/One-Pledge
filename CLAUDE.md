@@ -7,6 +7,8 @@
 
 Main plan source: `docs/layer3/BUILD_PLAN_FULL.md`, with `docs/BUILD_PLAN.md` alongside. Cite the one you use.
 
+Source of truth: `docs/layer3/BUILD_PLAN_FULL.md`, `docs/BUILD_PLAN.md`, `docs/layer3/ARCHITECTURE.md`, and the code and docs merged on `main` (`contracts/`, layers 1 and 2). Anything grounded in these is already approved and needs no sign-off; stop and ask Vedant only when they do not cover something or contradict each other (`docs/layer3/SPEC_DECISIONS.md` decision 44).
+
 ## Where you may edit
 
 - Only `console/`, `infra/`, `e2e/`, `docs/layer3/` and `.github/`, plus the two files `docs/THREAT_MODEL.md` and `docs/DEMO_SCRIPT.md` (`docs/layer3/SPEC_DECISIONS.md` decision 12).
