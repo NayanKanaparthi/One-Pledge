@@ -399,3 +399,68 @@ onepledge/
 4. Root `README.md` (how L1 and L2 run; join script)  
 5. `docs/layer1/CONTEXT.md` and `docs/layer2/CONTEXT.md`  
 6. `registry/README.md` (pointing the bank at layer 2)
+
+---
+
+## Detailed layer 2 view
+
+```mermaid
+flowchart TB
+  subgraph L3["Layer 3 · Vedant · TO BUILD"]
+    CONSOLE["console/ · Next.js<br/>analyst · officer · operator · auditor"]
+    INFRA["infra/ · Compose · CI · seed/reset"]
+    E2E["e2e/ · Playwright · nine scenes"]
+  end
+
+  subgraph L1["Layer 1 · Nayan · on main"]
+    BA["bank_agent<br/>TokenizeLoans · SubmitPledge · SyncOutbox"]
+    BDB[("Bank DB")]
+  end
+
+  subgraph L2["Layer 2 · Shreyas · WP1–WP9 merged on main"]
+    subgraph KH["key_holder/ · WP1–WP3"]
+      KH1["kh1 :8301<br/>EvaluateBlinded<br/>POST /v1/evaluate · GET /healthz"]
+      KH2["kh2 :8302<br/>EvaluateBlinded<br/>POST /v1/evaluate · GET /healthz"]
+      KHDB1[("KH1 DB<br/>key_versions · evaluation_log<br/>rate_limits · credentials")]
+      KHDB2[("KH2 DB")]
+      VEC["WP3 · tokenization.json<br/>8 kinds match"]
+    end
+
+    subgraph REG["registry/ · WP4–WP7"]
+      GEN["WP4 · RecordGenesis<br/>MEMBER_JOINED + checkpoint 1"]
+      LEDGER[("ledger_events<br/>insert-only hash chain")]
+      SUB["WP5 · SubmitBatch / ReleaseLocks<br/>POST /v1/submissions<br/>Rules A · B · C"]
+      LOCKS[("pledge_locks · cases · submissions")]
+      CERT["WP6 · IssueCertificate · SignCheckpoint<br/>DeliverOutbox"]
+      ROUTES["WP6/7 HTTP<br/>GET certificates · checkpoints<br/>GET/POST outbox<br/>GET submissions · cases<br/>POST cases/resolution<br/>GET ledger/events<br/>auditor view=full"]
+      JOIN["WP9 · scripts/join_bank.sh<br/>env URLs only"]
+    end
+
+    subgraph VER["ledger_verifier/ · WP8"]
+      VERIFY["onepledge-ledger-verifier verify<br/>recompute hashes · name broken seq"]
+    end
+  end
+
+  CONSOLE -->|"Contract A · login tapes loans alerts"| BA
+  CONSOLE -->|"Contract A · ledger cases checkpoints"| ROUTES
+  INFRA -->|"starts L1 + L2 + console"| BA
+  INFRA -->|"starts holders + registry"| SUB
+  E2E -->|"Playwright nine scenes"| CONSOLE
+
+  BA --> BDB
+  BA -->|"1 blinded points"| KH1
+  KH1 -->|"2 same elements"| KH2
+  KH2 -->|"3 points"| BA
+  BA -.-> VEC
+  BA -->|"4 codes + Idempotency-Key"| SUB
+  SUB --> LOCKS
+  SUB --> LEDGER
+  GEN --> LEDGER
+  SUB --> CERT
+  CERT --> ROUTES
+  ROUTES -->|"5 cert + alerts"| BA
+  VERIFY --> LEDGER
+  KH1 --> KHDB1
+  KH2 --> KHDB2
+  JOIN -.-> BA
+```
