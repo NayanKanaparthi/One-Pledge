@@ -177,6 +177,14 @@ Both exit 0.
 
 **Stop.** Ask whether to build WP3.
 
+**Handoff (2026-12-06).**
+
+1. Built: `infra/scripts/up.sh` (`secrets.sh` only if `.env` or `infra/.env.stack` is missing, `docker compose up -d --build`, `health.sh --wait 180`); `infra/scripts/health.sh` (ten checks, `test_double` refused on kh1, kh2 and the registry, failing services named); `infra/scripts/down.sh` (by project name; `--volumes` removes the stack's volume); `infra/README.md`; CI job `compose` (`secrets.sh` on the fresh checkout, then `config -q`). `secrets.sh` warnings now name `infra/scripts/down.sh --volumes`.
+2. Done-check: `up.sh && health.sh` exit 0 with all ten checks `ok`, both on WP2a's volume and from no volumes (fresh genesis, `head_seq` 4). actionlint exit 0 (exit 3 on a broken copy). Plain `down.sh` keeps `onepledge-stack_pgdata`; `down.sh --volumes` leaves no stack volume; `down.sh` also works with `infra/.env.stack` absent. Layer 1's container on 55432 and its volume were up and present before and after every step. `BANK_CALDER_JWT_SECRET=tooshort up.sh` exits 1 naming `bank-calder`; a registry double on 8400 fails with `test_double true`. A scan of every captured output for every `.env` and `infra/.env.stack` value found none. `make test-fast` exit 0.
+3. Shown: each `/healthz` answers 200 with no `test_double`. kh1 and kh2 are the key holder image with `HOLDER_ID` kh1 and kh2, and the registry is the registry image. The banks reach them as `http://kh1:8301`, `http://kh2:8302` and `http://registry:8400` by Compose DNS (read from bank-harbor's environment). The auditor key's hash went to `provision-registry` as `REGISTRY_AUDITOR_KEY_SHA256` at `db migrate`. It is the one active `AUDITOR` row of `api_credentials` in `onepledge_registry`, and it equals `STACK_AUDITOR_API_KEY_SHA256`.
+4. Decisions added: 54 (health checks and the wait), 55 (`down.sh` by project name), 56 (CI job `compose`); 50 edited (the warning names `down.sh --volumes`).
+5. Next: WP3. The stack's PostgreSQL uses `trust` auth, as `docker-compose.layer1.yml` does, so a wrong role password still connects on the Compose network; the failure test used a too-short JWT secret instead. `up.sh` reruns the one-shot provisioning jobs on every call, so WP3's reset has to account for that. The console check in `health.sh` is WP4b's.
+
 ---
 
 ## WP3. Seed and reset
