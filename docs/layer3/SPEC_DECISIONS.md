@@ -56,6 +56,8 @@ Status words:
 | 40 | Accessibility checks | DECIDED | axe checks and a keyboard path on each scene page. Release quality, owner's choice. One rubric line. |
 | 41 | CI Playwright report | DECIDED | Uploaded with traces off, so no password or token is stored. |
 | 42 | Re-check of 2026-12-06 | DECIDED | Vedant's seven re-check fixes and three wording follow-ups, applied. Index of where each is recorded. |
+| 43 | Verdicts on contract decisions 3, 6, 7, 9, 10, 11, 12 | DECIDED | All seven ACCEPTED as written and as implemented on `main` (WP0). |
+| 44 | Source-of-truth rule | DECIDED | FULL, PLAN, ARCH and what is merged on `main` are approved. Ask only on a gap or a contradiction. |
 
 ---
 
@@ -495,6 +497,75 @@ Edited by the re-check (decision 42, item 2): the secrets script and `make env` 
 
 **Affects.** WP2a, WP2b, WP12, WP13, WP14, `SPEC.md`, `RUBRIC.md`, `CONTEXT.md`.
 
+## 43. Verdicts on contract decisions 3, 6, 7, 9, 10, 11 and 12 (WP0)
+
+**Question.** Decision 13: `contracts/README.md` "Decisions in this draft that need the other owners' eyes" marks decisions 3, 6, 7, 9, 10, 11 and 12 for Vedant. Does layer 3 accept them before the client is generated in WP4a?
+
+**Decision (DECIDED).** All seven are ACCEPTED exactly as written in `contracts/README.md` and as implemented on `main` (source: merged on main). Vedant's instruction of 2026-12-06. `contracts/` is not edited. Checked against `main` at `ecd0803`, which equals `upstream/main`; `git diff main -- contracts/` on `l3/build` is empty.
+
+### Contract decision 3: the lock key is the VIN alone
+
+- **Status.** ACCEPTED (source: merged on main).
+- **What it says.** The ASSET lock key comes from the VIN alone: one car, one lock. A copy with a changed amount or date still collides on the asset and is reported as `match_kind: LIKELY`, `match_basis: ASSET`. EXACT is kept for a copy where borrower, exact amount and day also agree.
+- **Where it is implemented.** `registry.yaml` `info.description` "Decision rules", Rule B; `bank_agent.yaml` `components.schemas.MatchKind`, `MatchBasis`, `Alert.match_kind`, `Alert.match_basis`, `RegistryItemOutcome.match_kind`, `RegistryItemOutcome.match_basis`.
+- **What it means for layer 3.** The alert detail (WP9) shows `match_kind` and `match_basis` as the bank returns them and never derives either. Scene 4 shows one LIKELY alert with basis ASSET and one with basis FIELDS (D38; RUBRIC SC-04).
+
+### Contract decision 6: case resolution and enum positions
+
+- **Status.** ACCEPTED (source: merged on main).
+- **What it says.** A case resolves when both parties record the same position. The registry resolves a case as CLEARED_LATE_RELEASE when the holder releases. Positions are enums only, no free text.
+- **Where it is implemented.** `registry.yaml` `paths./v1/cases/{case_id}/resolution.post` description and `components.schemas.CasePositionRequest`; `bank_agent.yaml` `paths./v1/alerts/{alert_id}/review.post`, `components.schemas.AlertReviewRequest.position` (`DATA_ERROR`, `CONFIRMED_DOUBLE_PLEDGE`), `Alert.bank_position`, `Alert.case_status`, `CaseStatus` (`OPEN`, `CLEARED_DATA_ERROR`, `CLEARED_LATE_RELEASE`, `CONFIRMED`); registry code `registry/src/onepledge_registry/application/release_locks.py`.
+- **What it means for layer 3.** The review controls (WP8) offer only the two enum positions with `SUBMIT_POSITION`, for CREDIT_OFFICER only (D10). The optional `note`, at most 500 characters, stays in the bank (`paths./v1/alerts/{alert_id}/review.post` description). The alert shows `case_status` as returned, CLEARED_LATE_RELEASE included; the release in scene 7 (WP11) sends nothing extra for open cases, because the registry resolves them.
+
+### Contract decision 7: ledger headers for every member, payloads for an auditor or operator key
+
+- **Status.** ACCEPTED (source: merged on main).
+- **What it says.** Any member may read ledger event headers (hashes, no payloads), so a bank can verify that each checkpoint extends the previous one. Payloads need an auditor or operator key.
+- **Where it is implemented.** `registry.yaml` `paths./v1/ledger/events.get`: parameter `view`, enum `headers` and `full`, default `headers`; the description gives `view=full` to "an auditor or operator key" and 403 FORBIDDEN otherwise. `registry.yaml` `info.description` "Privacy".
+- **What it means for layer 3.** The Auditor screen's server route requests `view=headers` only, with no console-side gate (D24). The operator screen's server routes request `view=full` and the latest checkpoint with the auditor key, kept on the console server (D3, D21). The real registry has one non-member key, AUDITOR, and no separate operator key (`docs/layer2/SPEC_DECISIONS.md` decision 27), so one key serves both, as D21 says.
+
+### Contract decision 9: outside records keep the VIN in the URL
+
+- **Status.** ACCEPTED (source: merged on main).
+- **What it says.** Outside records keep the planned paths with the VIN in the URL. Both sides must not log paths or query strings for that API. A body based lookup can be added later as an additive change.
+- **Where it is implemented.** `outside_records.yaml` `paths./v1/titles/{vin}.get`, `paths./v1/contracts/{vin}.get`, `paths./v1/payments.get` (query parameter `vin`), and the privacy note in `info.description`.
+- **What it means for layer 3.** The console never calls outside records; only the bank agent does (CONTEXT 4.6). Layer 3 runs the outside records service in Compose (WP2a) and adds no proxy, access log or request logging in front of it. The console's own rule is unchanged: no raw loan value in a console URL (SPEC 3).
+
+### Contract decision 10: bank agent endpoints beyond the plan's Contract A list
+
+- **Status.** ACCEPTED (source: merged on main).
+- **What it says.** The bank agent adds `/v1/auth/me`, `GET /v1/tapes`, `/v1/tapes/{id}/items`, `/v1/tapes/{id}/retry`, `/v1/releases`, `/v1/loans/search`, `/v1/loans/{id}`, `/v1/loans/{id}/lineage`, `/v1/loans/{id}/resubmit`, `/v1/alerts/{id}`, `/v1/certificates/{id}`, `/v1/integrity/verify`, `/v1/registry/sync`, `/v1/audit-log`, `/v1/users`, `/healthz`, `/readyz`.
+- **Where it is implemented.** `bank_agent.yaml` `paths`, one entry per route above, each with its `x-roles`.
+- **What it means for layer 3.** The screens call: `/v1/auth/me` (WP5, login and roles); `GET /v1/tapes` and `/v1/tapes/{id}/retry` (WP6, tape list and retry); `/v1/tapes/{id}/items` (WP7, WP11); `/v1/certificates/{id}` (WP7); `/v1/alerts/{id}` and `/v1/registry/sync` (WP8, WP9); `/v1/loans/search`, `/v1/loans/{id}` and `/v1/loans/{id}/lineage` (WP10, WP11); `/v1/releases` (WP11); `/v1/integrity/verify` (WP13). `/healthz` and `/readyz` are called by `infra/scripts/health.sh` (WP2b). Not called by any screen: `/v1/audit-log` (D18), `/v1/users` (SPEC N3) and `/v1/loans/{id}/resubmit` (no scene or SPEC screen uses it).
+
+### Contract decision 11: ADMIN cannot read loan, tape, alert or certificate data
+
+- **Status.** ACCEPTED (source: merged on main).
+- **What it says.** ADMIN cannot read loan, tape, alert or certificate data (segregation of duties).
+- **Where it is implemented.** `bank_agent.yaml` `x-roles` on every operation under `/v1/loans`, `/v1/tapes`, `/v1/alerts`, `/v1/certificates` and `/v1/facilities` lists ANALYST and CREDIT_OFFICER only. ADMIN appears on `/v1/auth/me`, `/v1/integrity`, `/v1/integrity/verify`, `/v1/registry/sync`, `/v1/audit-log`, `/v1/users` and `/v1/users/{user_id}`.
+- **What it means for layer 3.** The auditor is a bank ADMIN login (D9). `console/src/config/roles.ts` gives ADMIN the Auditor screen and its verify action only (D10; SPEC 6.2), so an ADMIN login sees no bank data screen (WP5). The bank still enforces the role; the console only decides what it shows.
+
+### Contract decision 12: integrity report sections
+
+- **Status.** ACCEPTED (source: merged on main).
+- **What it says.** The integrity report gained the `evidence` section with its problems, stages and total; the certificate failure reason `CERTIFICATE_MISSING`; the role violations of `database_controls`; and the quarantined messages and outbox state of `registry_messages`.
+- **Where it is implemented.** `bank_agent.yaml` `components.schemas.IntegrityReport` (`evidence`, `registry_messages`), `EvidenceSection` (`problems[].table`, `problems[].row_id`, `problems[].problem`, `problems[].stage`, `problems_total`), `CertificateSection.failures[].failure_reason` (enum includes `CERTIFICATE_MISSING`), `DatabaseControlsSection` (`violations`, `violations_total`), `RegistryMessagesSection` (`quarantined`, `messages`, `outbox`); bank code `bank_agent/src/onepledge_bank_agent/application/integrity_sections.py`.
+- **What it means for layer 3.** The Auditor screen (WP13; SPEC 8.2) uses `status`, `registry_chain.status` and, for each entry of `registry_chain.failures[]`, `failure_reason`, `checkpoint_seq` and `first_bad_event_seq`, which it marks in the ledger rows from the D24 route. It shows the other sections of `GET /v1/integrity` and `POST /v1/integrity/verify` as returned. `evidence`, `registry_messages`, `database_controls.violations` and `database_controls.violations_total` are not in their schema's `required` list, so the screen shows each only when present and never treats its absence as a failure. The console judges none of these results (SPEC 6.3).
+
+### Note for the team
+
+Vedant (layer 3) accepts contract decisions 3, 6, 7, 9, 10, 11 and 12 as written in `contracts/README.md` and as implemented on `main`, with no change requested. The console will show match kind and basis as the bank returns them, offer only the two enum positions, read ledger headers for the Auditor screen and full events with the auditor key on the console server only, never call outside records, use the added bank endpoints listed above, give ADMIN only the Auditor screen, and show the integrity report sections as returned. The contracts are no longer waiting on layer 3.
+
+**Affects.** WP4a (unblocked), WP5, WP7 to WP11, WP13.
+
+## 44. Source-of-truth rule for layer 3 work
+
+**Question.** When does a layer 3 package stop to ask Vedant?
+
+**Decision (DECIDED).** Vedant's instruction of 2026-12-06. The source of truth is `docs/layer3/BUILD_PLAN_FULL.md`, `docs/BUILD_PLAN.md`, `docs/layer3/ARCHITECTURE.md`, and the code and docs merged on `main` (`contracts/`, layers 1 and 2). Anything grounded in these is already approved by the team and needs no further sign-off. A package stops and asks only when these sources do not cover something or contradict each other. Decision 1's precedence order still settles which source wins on a point they all cover. `CLAUDE.md` gains this rule in two lines, so `CLAUDE.md` changes a third time (decision 36 counted two).
+
+**Affects.** Every package, `CLAUDE.md`.
+
 ---
 
 ## Contract gaps
@@ -507,4 +578,4 @@ With decisions 3, 6, 9 and 24, every scene uses endpoints and fields that exist 
 |---|---|---|
 | Shreyas | The scene 9 forced edit is on the demo registry database, not a copy | 7 |
 | Team | The auditor is a bank ADMIN login | 9 |
-| Team | Vedant's verdicts on contract decisions 3, 6, 7, 9, 10, 11, 12 | 13, written by WP0 |
+| Team | Vedant's verdicts on contract decisions 3, 6, 7, 9, 10, 11, 12 | 13; recorded in 43 |
