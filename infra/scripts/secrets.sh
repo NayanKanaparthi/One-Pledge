@@ -2,8 +2,9 @@
 # Writes infra/.env.stack, the layer 3 stack's own secrets (SPEC 4.2; SPEC_DECISIONS 20, 21, 28, 50).
 #
 #   infra/scripts/secrets.sh            write the file unless it exists (an existing file is kept)
-#   infra/scripts/secrets.sh --force    replace it; the stack's volumes must then be removed too,
-#                                       because registry genesis fixes the members and auditor hash
+#   infra/scripts/secrets.sh --force    replace it, after a warning on stderr: the stack's volumes
+#                                       must then be removed too, because registry genesis fixes
+#                                       the members and auditor hash
 #
 # It first writes the root .env when it is missing, with `onepledge-eval env init` in the evaluation
 # image (make env, SPEC_DECISIONS 34), because it reads the three banks from .env. Then it follows
@@ -188,6 +189,12 @@ for name, value in values:
 PY
 
 chmod 600 "$TEMPORARY"
+if [ -f "$STACK_FILE" ]; then
+  # Registry genesis in the stack's volume fixed the members and the auditor hash of the old file
+  # (SPEC_DECISIONS 50), so the old volumes do not fit the new file.
+  printf 'secrets: WARNING: replacing %s. Remove the stack'"'"'s volumes too, because genesis fixes the members and the auditor hash: %s\n' \
+    "$STACK_FILE" "docker compose -f infra/compose.yaml down --volumes" >&2
+fi
 mv "$TEMPORARY" "$STACK_FILE"
 trap - EXIT
 say "wrote $STACK_FILE (mode 0600) with: $(sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p' "$STACK_FILE" | tr '\n' ' ')"

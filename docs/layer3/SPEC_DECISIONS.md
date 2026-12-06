@@ -646,6 +646,9 @@ Edited by the WP0 review of 2026-12-06: the sources now include `SPEC.md` and th
 - `OPERATOR_PASSWORD_HASH` is `scrypt:N=131072,r=8,p=1:<salt>:<key>`, salt 16 random bytes and key 32 bytes, both URL-safe base64 without padding. scrypt is in the standard library of Python (`hashlib.scrypt`) and Node (`crypto.scrypt`); WP12 verifies with Node and must pass `maxmem` of at least 256 MiB (N times r times 128 bytes is 128 MiB). No `$` is used, so nothing needs escaping in either reader.
 - Before writing, the generator compares the new seed with `signing_seed_b64` of `contracts/examples/vectors/signatures.json` and each scalar with `holder_1_scalar_b64` and `holder_2_scalar_b64` of `tokenization.json`, mounted read-only, and exits 1 on a match. The published values are read only to compare (WP2a edge case; `docs/layer2/SPEC_DECISIONS.md` decision 21).
 - `secrets.sh` leaves an existing file alone and exits 0 (WP2a "run twice keeps the file"); `--force` replaces it, which also needs the stack's volumes removed (`down.sh --volumes`, WP2b), because genesis fixes the members and the auditor hash.
+- Before `--force` replaces an existing `infra/.env.stack`, `secrets.sh` prints a warning on standard error: the stack's volumes must be removed too, because genesis fixes the members and the auditor hash, with the command that removes them. It prints no value. The warning names `docker compose -f infra/compose.yaml down --volumes` until `down.sh` exists (WP2b), then `infra/scripts/down.sh --volumes`.
+
+Edited by the WP2a review of 2026-12-06: the `--force` warning.
 
 **Affects.** WP2a, WP2b, WP3, WP12, WP13.
 
@@ -678,7 +681,9 @@ Edited by the WP0 review of 2026-12-06: the sources now include `SPEC.md` and th
 - it changes no behaviour beyond fixing the bug;
 - it is recorded as a numbered entry here, with the bug and its evidence, and added to "Fixes outside layer 3, for the final PR description" below.
 
-Never change `contracts/` this way, and never redesign another layer's logic. If a fix would need either, the package stops and asks Vedant. This narrows `CLAUDE.md` "Where you may edit" and `WORK_PACKAGES.md` rule 3 for that one case; `CLAUDE.md` states the same rule.
+Never change `contracts/` this way, and never redesign another layer's logic. If a fix would need either, the package stops and asks Vedant. This makes an exception that loosens `CLAUDE.md` "Where you may edit" and `WORK_PACKAGES.md` rule 3 for that one case; `CLAUDE.md` states the same rule.
+
+Edited by the WP2a review of 2026-12-06: the rule makes an exception that loosens "Where you may edit" and rule 3, rather than narrowing them; `WORK_PACKAGES.md` rule 3 now points here.
 
 **Affects.** Every package, `CLAUDE.md`.
 
@@ -696,6 +701,8 @@ Each fix was made under decision 53, as its own commit on `l3/build`.
 |---|---|---|---|---|---|
 | 1 | `24b4813` | Layer 1, `bank_agent/pyproject.toml` | The explicit package list omitted `onepledge_bank_agent.infrastructure.security`, `onepledge_bank_agent.interface.http` and `onepledge_bank_agent.interface.http.routes`. Editable installs hid it; the non-editable `pip install` in `bank_agent/Dockerfile` and `evaluation/Dockerfile` left them out, so neither image could import the bank's HTTP layer | The three names added to `packages` | 52 |
 
+Note, not a fix: the `PG_ADMIN_URL`, `PG_HOST` and `PG_PORT` overrides in the `provision` service of `docker-compose.layer1.yml` have no effect, because `onepledge-eval` reads only the `.env` of its working directory and ignores environment variables (`docs/layer1/SPEC_DECISIONS.md` decision 153). Inside a container the harness would still dial `localhost:55432`. Layer 1 code is not changed; layer 3 works around it by giving the job a copy of `.env` with those three lines rewritten (entry 48).
+
 ## Notes for teammates
 
 | To | Note | Entry |
@@ -703,3 +710,4 @@ Each fix was made under decision 53, as its own commit on `l3/build`.
 | Shreyas | The scene 9 forced edit is on the demo registry database, not a copy | 7 |
 | Team | The auditor is a bank ADMIN login | 9 |
 | Team | Vedant's verdicts on contract decisions 3, 6, 7, 9, 10, 11, 12 | 13; recorded in 43 |
+| Nayan | The `PG_ADMIN_URL`, `PG_HOST` and `PG_PORT` overrides in the `provision` service of `docker-compose.layer1.yml` have no effect, because `onepledge-eval` reads only `.env`. Layer 3 works around it | 48 |
