@@ -9,8 +9,8 @@ Main plan source: `docs/layer3/BUILD_PLAN_FULL.md`, with `docs/BUILD_PLAN.md` al
 
 ## Where you may edit
 
-- Only `console/`, `infra/`, `e2e/`, `docs/layer3/` and `.github/`.
-- Never edit any other folder.
+- Only `console/`, `infra/`, `e2e/`, `docs/layer3/` and `.github/`, plus the two files `docs/THREAT_MODEL.md` and `docs/DEMO_SCRIPT.md` (`docs/layer3/SPEC_DECISIONS.md` decision 12).
+- Never edit any other folder, and nothing else under `docs/` outside `docs/layer3/`.
 - Shared root files (`Makefile`, `pyproject.toml`, `.gitignore`, `README.md`) change only if a work package says so.
 
 ## Contracts

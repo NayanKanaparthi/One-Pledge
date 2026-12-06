@@ -1,0 +1,434 @@
+# OnePledge layer 3: work packages
+
+Version 1.0, 2026-12-06. Eighteen packages, in order. Each is one implementer run of about 400 changed lines (FULL "How we work in GitHub": "Pull requests stay small, about 400 changed lines or fewer").
+
+These packages are Vedant's column of the FULL phase table, split into steps:
+
+| FULL phase | Days | Vedant's column in FULL | Packages |
+|---|---|---|---|
+| 0 Contracts | 1 | The repository, CI, Docker Compose skeleton, fake services generated from the contracts | WP0, WP1, WP2 (fake services not built, D25) |
+| 1 Build alone | 2 to 5 | Login and roles. File upload and its progress screen. Loans table | WP3, WP4, WP5, WP6, WP10 |
+| 2 Join | 6 to 7 | Alerts screen and certificate view, wired to the real bank agent | WP7, WP8, WP9 |
+| 3 Harden | 8 to 10 | Operator view and auditor view. End-to-end tests for all nine scenes. Seed and reset script | WP11 to WP16 (seed and reset is earlier, WP3, so every later package starts clean) |
+| 4 Rehearse | 11 to 12 | Runs Nayan's checklist items | WP17 prepares the script and video procedure. Rehearsal is not a package |
+
+Scene outcomes are quoted from FULL "The role-play". `D<n>` is entry n of `SPEC_DECISIONS.md`.
+
+## Rules for every package
+
+1. Read `CLAUDE.md`, `docs/layer3/CONTEXT.md`, `SPEC.md`, `SPEC_DECISIONS.md` and this file before editing.
+2. `SPEC.md` plus `SPEC_DECISIONS.md` is the contract. A gap that affects correctness or security stops the package. Report it. Do not guess and do not edit the SPEC to fit the code.
+3. Edit only `console/`, `infra/`, `e2e/`, `.github/`, `docs/layer3/`, `docs/THREAT_MODEL.md` and `docs/DEMO_SCRIPT.md`. Never edit `contracts/`, layer 1 or layer 2 folders. Root files change only where the package says so (D27).
+4. Use only endpoints and fields in `contracts/*.yaml`. A missing endpoint becomes a decision with options, never an invented call.
+5. No stubs, no TODO, no test that passes trivially, no em dashes. A component holds no business rule and stays under about 150 lines.
+6. Every new assumption is appended to `SPEC_DECISIONS.md` as the next numbered entry before the code that relies on it.
+7. A package is done when its done-check passes and its "show it working" command has been run. Then write a 5-line handoff (what was built, done-check result, what was shown, decisions added, what the next package needs) and stop.
+8. Commit on `l3/build` after each package. Never push unless asked.
+9. Environment: Docker Desktop open; `. ~/.venvs/one-pledge/bin/activate`; after a Docker restart `make db-up DOCKER=1`. `make ci` takes about 18 minutes; use `make test-fast` for quick checks.
+10. From WP3 onward, every "show it working" starts from `infra/scripts/reset.sh`.
+
+---
+
+## WP0. Verdicts on the seven contract decisions
+
+**Goal.** Vedant's verdict on contract decisions 3, 6, 7, 9, 10, 11 and 12 of `contracts/README.md` "Decisions in this draft", recorded before the client is generated (D13).
+
+**Depends on.** Nothing.
+
+**Scene outcome.** None. It unblocks WP4.
+
+**Files.** Append one entry to `docs/layer3/SPEC_DECISIONS.md`. Nothing under `contracts/`.
+
+**Work.** For each of the seven, write: the decision as `contracts/README.md` states it; what layer 3 relies on it for (for example decision 7: member headers versus auditor payloads, D3 and D6; decision 11: ADMIN cannot read loans, D9; decision 10: the extra endpoints the screens call); the YAML path that implements it; a proposed verdict (approve, or approve with a question). Leave the verdict field for Vedant to confirm. Then a short paragraph Vedant can send to the team.
+
+**Edge cases.** Decision 9 (VIN in outside records URLs) is not called by the console; say so. Decision 12 names integrity sections the auditor screen shows; list the fields used (`registry_chain.failures[].first_bad_event_seq`).
+
+**Done-check.**
+
+```
+make contracts-check
+git diff --stat -- contracts/
+```
+
+`contracts-check` exits 0. The diff is empty. The new entry lists seven decisions.
+
+**Show it working.** Print the entry. Explain which screens depend on decisions 7, 10, 11 and 12.
+
+**Stop.** Wait for Vedant's verdicts and his OK to build WP1.
+
+---
+
+## WP1. CI for the existing `make ci`
+
+**Goal.** GitHub Actions runs the repository's existing `make ci` on every push and pull request (D26).
+
+**Depends on.** WP0.
+
+**Scene outcome.** None. FULL phase 0 gate: "CI is green".
+
+**Files.** `.github/workflows/ci.yml`; one line in `docs/layer3/SPEC_DECISIONS.md` if the runner needs a setting the README does not state.
+
+**Work.** Job `python` on `ubuntu-latest`: PostgreSQL 16 service, Python 3.12, `make setup`, `make env`, then `make ci`. Read `README.md` and `Makefile` first for how the tests find PostgreSQL; set only what they read. Cache pip by `constraints.txt`.
+
+**Edge cases.** `make env` writes secrets into the runner only; nothing is uploaded as an artifact. The job fails if `make ci` fails; no `continue-on-error`. A timeout above 18 minutes.
+
+**Done-check.**
+
+```
+docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest
+make test-fast
+```
+
+actionlint exits 0. `make test-fast` exits 0 locally.
+
+**Show it working.** Run the job locally with `act -j python` if available, otherwise show the workflow and the local `make ci` output it will run. Explain each step and why no layer 1 or 2 file changed.
+
+**Stop.** Ask whether to build WP2.
+
+---
+
+## WP2. Compose with real layer 2
+
+**Goal.** One command starts PostgreSQL, outside records, kh1, kh2, the registry and the three banks, each bank pointed at the real layer 2, and every service answers a health check (SPEC 4; D2).
+
+**Depends on.** WP1.
+
+**Scene outcome.** None. FULL phase 0 gate: "One command starts every service and each answers a health check".
+
+**Files.** `infra/compose.yaml`, `infra/scripts/secrets.sh`, `infra/scripts/up.sh`, `infra/scripts/down.sh`, `infra/scripts/health.sh`, `infra/README.md`, CI step that runs `docker compose -f infra/compose.yaml config -q`.
+
+**Work.** Follow `docker-compose.layer1.yml` for PostgreSQL, provisioning, outside records and banks. Replace the doubles with kh1, kh2 and registry built from their Dockerfiles, configured per `key_holder/README.md` and `registry/README.md` "Configuration". `secrets.sh` follows `join_bank.sh` (CONTEXT 6.2) and writes `infra/.env.stack` (D28, D21). Banks get the layer 2 URLs, keys, member id, `REGISTRY_PUBLIC_KEYS` and `CORS_ALLOWED_ORIGINS=http://localhost:3000` (D19).
+
+**Edge cases.** `secrets.sh` run twice keeps the file. Published test-vector seed or scalars are never used. A service that fails health makes `up.sh` exit 1 and name it. Ports on `127.0.0.1` only. `healthz` of kh1, kh2 and registry has no `"test_double": true`. `git status` shows no secret file.
+
+**Done-check.**
+
+```
+docker compose -f infra/compose.yaml config -q
+infra/scripts/up.sh && infra/scripts/health.sh
+git status --porcelain | grep -c env.stack   # prints 0
+```
+
+**Show it working.** `infra/scripts/up.sh`, then `curl -s` each `/healthz`. Explain which process is kh1, kh2 and the registry, how each bank found them, and where the auditor key's hash went.
+
+**Stop.** Ask whether to build WP3.
+
+---
+
+## WP3. Seed and reset
+
+**Goal.** One command returns the stack to the start of scene 1 (SPEC 5; D11).
+
+**Depends on.** WP2.
+
+**Scene outcome.** "A seed-and-reset script puts the system back to the start of scene 1 in one command, so we can rehearse and recover mid-demo" (FULL "The role-play").
+
+**Files.** `infra/scripts/reset.sh`, `infra/README.md` section.
+
+**Work.** As SPEC 5. `SEED` and `PROFILE` default to 20261117 and full and can be overridden. The data directory follows the Makefile's `var/data/<PROFILE>-<SEED>`.
+
+**Edge cases.** Run twice in a row: same result. Run after a scene 9 forced edit: the ledger verifies again (D7). The registry member list matches genesis (layer 2 decision 20). A running console is not stopped. `.env` and `infra/.env.stack` unchanged (checksum before and after).
+
+**Done-check.**
+
+```
+infra/scripts/reset.sh && infra/scripts/reset.sh
+infra/scripts/health.sh
+```
+
+Both exit 0. A check in the script prints: each bank 0 tapes, 0 loans, 0 alerts; registry `head_seq` equals the genesis count; `analyst@harbor.example` logs in.
+
+**Show it working.** Upload one tape with `curl`, run `reset.sh`, and show the tape list empty and the ledger back at genesis. Explain what was dropped, what was kept and why the member list must not change.
+
+**Stop.** Ask whether to build WP4.
+
+---
+
+## WP4. Console scaffold and generated client
+
+**Goal.** A Next.js console in Compose, with the typed client generated from the YAML, shared layout and table, and a console CI job (SPEC 3, 6.1; D14, D15, D26).
+
+**Depends on.** WP0 verdicts recorded, WP3.
+
+**Scene outcome.** None.
+
+**Files.** `console/` (Next.js, TypeScript strict, Tailwind, shadcn/ui, ESLint, Prettier, test runner), `console/src/generated/`, `console/src/components/` (layout, table, state views), `console/src/app/healthz/`, `console/README.md`; `infra/compose.yaml` console service; `infra/scripts/health.sh` console check; `.github/workflows/ci.yml` job `console`.
+
+**Edge cases.** Drift check fails when the YAML changes and the types were not regenerated. A test renders the table with `contracts/examples/bank_agent/loans.response.json`. A lint rule or test fails on any `NEXT_PUBLIC_` variable holding a key.
+
+**Done-check.**
+
+```
+cd console && npm ci && npm run generate:check && npm run lint && npm run typecheck && npm test
+infra/scripts/up.sh && curl -sf http://localhost:3000/healthz
+```
+
+**Show it working.** Open `http://localhost:3000`. Explain how a field missing from the YAML would fail the type check.
+
+**Stop.** Ask whether to build WP5.
+
+---
+
+## WP5. Bank login and roles
+
+**Goal.** Bank login from the browser straight to the chosen bank, token in the tab's `sessionStorage`, navigation by role from one config file (SPEC 6.2; D8, D10, D16).
+
+**Depends on.** WP4.
+
+**Scene outcome.** Groundwork for every scene: "Each of us logs in as a different party on a different browser window" (FULL "The role-play"). Release checklist: "A Bank B login cannot read Bank A's loans or alerts".
+
+**Files.** `console/src/features/auth/`, `console/src/config/roles.ts`, login page, app shell, tests.
+
+**Edge cases.** Wrong password shows `INVALID_CREDENTIALS` and keeps the form. 429 shows the wait from `Retry-After`. Expired token returns to login. Two tabs, two banks, independent. ADMIN sees no bank data screen; its Auditor entry is added to `roles.ts` in WP13, when the screen exists. Test: `ADMIN` string appears only in `roles.ts` and generated files (D10). A Harbor token is never sent to Northgate's port.
+
+**Done-check.** `cd console && npm run lint && npm run typecheck && npm test`.
+
+**Show it working.** Log in as `analyst@harbor.example` and `officer@northgate.example` in two windows; show each navigation and the network tab with each call going to its own bank. Explain why the browser, not the server, calls the bank (D8).
+
+**Stop.** Ask whether to build WP6.
+
+---
+
+## WP6. Scene 1: upload, progress, certificate
+
+**Goal.** Facilities, tape upload, progress screen polling the stage, and the certificate that appears (SPEC 7).
+
+**Depends on.** WP5.
+
+**Scene outcome.** "Loans move through clean, check, scramble, lock. A signed certificate appears".
+
+**Files.** `console/src/features/tapes/` (upload, list, progress), `console/src/features/certificates/` (list for a submission), tests.
+
+**Edge cases.** 409 `TAPE_DUPLICATE` links to the existing submission. 413 shows the limit. `FAILED` stage shows the reason; retry button only where `roles.ts` allows (CREDIT_OFFICER). Polling stops at `COMPLETED` or `FAILED`. RELEASE kind offered only to CREDIT_OFFICER.
+
+**Done-check.** Console checks as WP5.
+
+**Show it working.** After `reset.sh`, upload S01 as `analyst@harbor.example`; show the stages move and the certificate appear. Explain which bank stage maps to clean, check, scramble, lock.
+
+**Stop.** Ask whether to build WP7.
+
+---
+
+## WP7. Scene 2: tape items and certificate detail
+
+**Goal.** Per-row outcomes of a tape and the certificate detail with its signed body.
+
+**Depends on.** WP6.
+
+**Scene outcome.** "All clean. Certificate issued. Harbor funds" (funding is narration, D17).
+
+**Files.** `console/src/features/tapes/` (items view), `console/src/features/certificates/` (detail), tests.
+
+**Edge cases.** Items paging over 500 rows. Certificate summary counts equal tape counts. A row with no loan (rejected in cleaning) shows its issues. The certificate signature and body hash are shown as text, not checked by the console.
+
+**Done-check.** Console checks as WP5.
+
+**Show it working.** After scene 1, upload S06 and S07 as Harbor analyst; show zero conflicts and the certificate counts. Explain where the signature was checked (by the bank).
+
+**Stop.** Ask whether to build WP8.
+
+---
+
+## WP8. Scene 3: alerts and review
+
+**Goal.** Alerts list, alert detail, review actions and registry sync, each gated by `roles.ts`.
+
+**Depends on.** WP7.
+
+**Scene outcome.** "An alert on both banks' screens, each about its own loan. Neither names the other bank".
+
+**Files.** `console/src/features/alerts/`, `console/src/features/integrity/` (sync button), tests.
+
+**Edge cases.** `START_REVIEW` for analyst; `SUBMIT_POSITION` with `DATA_ERROR` or `CONFIRMED_DOUBLE_PLEDGE` for officer only; `note` up to 500 characters. A test asserts no rendered alert text contains another bank's name or member id from the fixtures. 403 on a forbidden action shows a message.
+
+**Done-check.** Console checks as WP5.
+
+**Show it working.** After scenes 1 and 2, upload S08 as Northgate analyst; show the CLAIMANT alert at Northgate and the HOLDER alert at Harbor in two windows. Explain where the alert came from (registry outbox to bank) and why neither names the other.
+
+**Stop.** Ask whether to build WP9.
+
+---
+
+## WP9. Scene 4: likely match detail
+
+**Goal.** The alert detail shows match kind, basis, the fields that agreed and did not, and the plain-words explanation (`bank_agent.yaml` `Alert`).
+
+**Depends on.** WP8.
+
+**Scene outcome.** "Likely match", with the fields that agreed and a plain-words explanation.
+
+**Files.** `console/src/features/alerts/` (match detail), tests.
+
+**Edge cases.** `match_basis` ASSET and FIELDS both render. `explanation_source` TEMPLATE and MODEL both render, labeled. Empty `kinds_not_matched`. Token kinds shown by name only, never token values.
+
+**Done-check.** Console checks as WP5.
+
+**Show it working.** Upload S09 as Calder analyst (D11); open a LIKELY alert. Explain which rule fired and that the console only displays it.
+
+**Stop.** Ask whether to build WP10.
+
+---
+
+## WP10. Scene 5: loans, held list, lineage
+
+**Goal.** Loans table with state and facility filters, search by request body, loan lineage with the four checks (FULL phase 1 "Loans table"; D23).
+
+**Depends on.** WP7.
+
+**Scene outcome.** "Loans with no title, stopped inside the bank. The registry never received them".
+
+**Files.** `console/src/features/loans/`, tests.
+
+**Edge cases.** Search sends the VIN in the POST body; a test asserts no VIN in any URL. Held loan lineage shows failed checks with evidence, no tokens, no registry request. Unknown loan id shows not found. Filter state lives in the URL as enum values only.
+
+**Done-check.** Console checks as WP5.
+
+**Show it working.** Upload S10 as Harbor analyst; filter `HELD_LOCAL`; open one lineage. Explain why the empty token list and the tape counts show the registry never got the loan.
+
+**Stop.** Ask whether to build WP11.
+
+---
+
+## WP11. Scenes 7 and 8: release and race
+
+**Goal.** Release by the credit officer from the loans table, then the other bank's pledge; per-row outcomes that show the race result (D4, D5, D22).
+
+**Depends on.** WP10.
+
+**Scene outcome.** Scene 7: "Locked for Northgate with no alert". Scene 8: "Exactly one lock, one conflict".
+
+**Files.** `console/src/features/loans/` (select and release), `console/src/features/tapes/` (outcome summary by state), tests.
+
+**Edge cases.** Release button only for CREDIT_OFFICER (from `roles.ts`). 409 `LOAN_NOT_LOCKED` lists the ids. `as_of_date` required. After release, alert counts at every bank unchanged. Outcome summary counts come from `TapeCounts` and items, never computed rules.
+
+**Done-check.** Console checks as WP5.
+
+**Show it working.** Release the S11 loans as `officer@harbor.example`, upload S12 at Northgate and S13 at Harbor; show LOCKED and no new alert. Then upload S14 and S15 from two windows at once; show one LOCKED and one CONFLICT per raced loan. Explain that the registry's unique index decided, not the console.
+
+**Stop.** Ask whether to build WP12.
+
+---
+
+## WP12. Operator view (scene 6)
+
+**Goal.** Console-only operator login; server routes that read the ledger (`view=full`) and latest checkpoint with the auditor key; search over fetched events (D3, D20, D21, D29).
+
+**Depends on.** WP4. Run after WP11 so the ledger has scene 3 events.
+
+**Scene outcome.** "Codes only. The search finds nothing".
+
+**Files.** `console/src/app/operator/`, `console/src/app/api/registry/`, `console/src/features/ledger/`, `console/test/fixtures/ledger_events.full.json` (recorded, D15), `infra/compose.yaml` console env from `infra/.env.stack`, tests.
+
+**Edge cases.** Route without session: 401, no registry call. Key absent from the client bundle (grep the build output). Paging stops at `head_seq`. Search for a scene 3 VIN: zero hits. Search for a seq number: hits. Registry down: error state, no stack trace.
+
+**Done-check.** Console checks as WP5, plus a test that reads the auditor key from the environment, searches `console/.next/static` for it after `npm run build`, and finds nothing.
+
+**Show it working.** Log in as operator; show events and checkpoint; search a VIN taken from the S08 tape; zero hits. Explain what the auditor key may read and why the browser never sees it.
+
+**Stop.** Ask whether to build WP13.
+
+---
+
+## WP13. Auditor view and tamper scripts (scene 9)
+
+**Goal.** Tamper scripts in `infra/`; an Auditor screen for ADMIN that runs the bank's verify and marks `first_bad_event_seq` (D6, D7, D9, D24).
+
+**Depends on.** WP12.
+
+**Scene outcome.** "The database refuses. On a copy with a forced edit, verify fails and points at the entry" (the edit is on the demo registry, D7).
+
+**Files.** `infra/scripts/tamper-try.sh`, `infra/scripts/tamper-force.sh`, `console/src/features/integrity/` (auditor screen), `console/src/app/api/registry/` (rows around a seq, D24), tests.
+
+**Work.** First, confirm the bank flags the edit: run `tamper-force.sh`, call `POST /v1/integrity/verify` as `admin@harbor.example` with `curl`, and check `registry_chain.failures[].first_bad_event_seq`. If the bank does not name the seq, stop and report.
+
+**Edge cases.** `tamper-try.sh` shows both refusals for both roles and exits 0 only if all four were refused. `tamper-force.sh` refuses to run unless the stack is the layer 3 stack. Clean ledger: status OK, no marked row. 502 or 503 from verify shows an error. The ledger route rejects a token whose role `roles.ts` does not allow.
+
+**Done-check.** Console checks as WP5; `infra/scripts/tamper-try.sh`; `reset.sh` after `tamper-force.sh` leaves verify OK.
+
+**Show it working.** Run `tamper-try.sh`, then `tamper-force.sh`, then press Verify as Harbor ADMIN; show the marked seq equals the one the script printed. Run `reset.sh` and show verify OK. Explain that the bank recomputed the chain and the console only showed it.
+
+**Stop.** Ask whether to build WP14.
+
+---
+
+## WP14. Playwright: scenes 1 to 5
+
+**Goal.** E2E specs for scenes 1 to 5 against a fresh stack, plus the extra tests that fit here (SPEC 9; D30).
+
+**Depends on.** WP11.
+
+**Scene outcome.** Each spec asserts its scene's outcome as quoted in WP6 to WP10.
+
+**Files.** `e2e/` (config, helpers reading `manifest.json`, `scene1.spec.ts` to `scene5.spec.ts`, `cross-bank.spec.ts`, axe helper), `e2e/README.md`.
+
+**Edge cases.** Role and test-id selectors only. Cross-bank test: log in as a Northgate user, open a Harbor loan URL, assert no loan data and a not-found message. Axe on every page each scene visits. At most 3 failed logins (D8). No read of `answer_key/`.
+
+**Done-check.**
+
+```
+infra/scripts/reset.sh && cd e2e && npx playwright test scene1 scene2 scene3 scene4 scene5 cross-bank
+```
+
+**Show it working.** Run the command and show the report. Explain how each spec finds its tape and bank from the manifest.
+
+**Stop.** Ask whether to build WP15.
+
+---
+
+## WP15. Playwright: scenes 6 to 9, one script, CI
+
+**Goal.** E2E specs for scenes 6 to 9, the one script that runs all nine, and the e2e CI job (SPEC 9, 10).
+
+**Depends on.** WP13, WP14.
+
+**Scene outcome.** Scene 6 "Codes only. The search finds nothing"; scene 7 "Locked for Northgate with no alert"; scene 8 "Exactly one lock, one conflict"; scene 9 "The database refuses ... verify fails and points at the entry".
+
+**Files.** `e2e/scene6.spec.ts` to `e2e/scene9.spec.ts`, `e2e/operator-scan.spec.ts`, `e2e/run-scenes.sh`, `.github/workflows/ci.yml` job `e2e`.
+
+**Edge cases.** Scene 8 opens two browser contexts and releases both uploads together. Scene 9 runs the tamper scripts from the test and is last; `run-scenes.sh` resets before and after. Operator scan: page text and every response body from `/api/registry/` contain no VIN pattern and no amount from the S08 tape. Axe on operator and auditor pages.
+
+**Done-check.** `e2e/run-scenes.sh` exits 0, and the CI e2e job is green on the branch.
+
+**Show it working.** Run `e2e/run-scenes.sh` from a fresh stack. Explain the order and why scene 9 must be last.
+
+**Stop.** Ask whether to build WP16.
+
+---
+
+## WP16. UI polish
+
+**Goal.** Consistent layout, loading, empty and error states, accessibility fixes, and checks that hold the code rules (SPEC 3, 6.3).
+
+**Depends on.** WP15.
+
+**Scene outcome.** None new. Every scene outcome still shown.
+
+**Files.** `console/` components and styles; a check that fails on a component file over 150 lines; a check that fails on a raw value pattern in any route or link built by the console.
+
+**Edge cases.** Keyboard-only path through each scene page. Contrast passes axe. No component gains a rule while being restyled.
+
+**Done-check.** Console checks as WP5, the two new checks, then `e2e/run-scenes.sh` reruns every e2e test and exits 0 (D30).
+
+**Show it working.** Run the full e2e suite. Show before and after screenshots of two scene pages.
+
+**Stop.** Ask whether to build WP17.
+
+---
+
+## WP17. Demo script and docs
+
+**Goal.** `docs/DEMO_SCRIPT.md`, `docs/THREAT_MODEL.md`, READMEs, the backup video procedure, and the root `README.md` layer 3 lines (SPEC 11; D12, D27).
+
+**Depends on.** WP16.
+
+**Scene outcome.** Release checklist: "On a fresh laptop, one command starts everything and one script runs all nine scenes".
+
+**Files.** `docs/DEMO_SCRIPT.md`, `docs/THREAT_MODEL.md`, `console/README.md`, `infra/README.md`, `e2e/README.md`, root `README.md` "Status" layer 3 lines and start-up section.
+
+**Edge cases.** The script narrates datagen's casting and says aloud each difference from FULL (D5, D7, D9, D11, D17). Recovery steps use `reset.sh`. No secret or password value in any doc.
+
+**Done-check.** A fresh clone: `infra/scripts/up.sh`, `infra/scripts/reset.sh`, `e2e/run-scenes.sh`, all exit 0. `grep -rn` for em dashes in the changed docs finds none.
+
+**Show it working.** Follow `DEMO_SCRIPT.md` once by hand from a reset. Explain where the backup video is recorded in phase 4.
+
+**Stop.** Layer 3 is ready for rubric review. The implementer does not mark the rubric passed.
