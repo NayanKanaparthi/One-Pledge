@@ -18,7 +18,7 @@ Scene outcomes are quoted from FULL "The role-play". `D<n>` is entry n of `SPEC_
 
 1. Read `CLAUDE.md`, `docs/layer3/CONTEXT.md`, `SPEC.md`, `SPEC_DECISIONS.md` and this file before editing.
 2. `SPEC.md` plus `SPEC_DECISIONS.md` is the contract. A gap that affects correctness or security stops the package. Report it. Do not guess and do not edit the SPEC to fit the code.
-3. Edit only `console/`, `infra/`, `e2e/`, `.github/`, `docs/layer3/`, `docs/THREAT_MODEL.md` and `docs/DEMO_SCRIPT.md`. Never edit `contracts/`, layer 1 or layer 2 folders. Root files change only where the package says so (D27).
+3. Edit only `console/`, `infra/`, `e2e/`, `.github/`, `docs/layer3/`, `docs/THREAT_MODEL.md` and `docs/DEMO_SCRIPT.md`. Never edit `contracts/`, layer 1 or layer 2 folders, except to fix a layer 1 or layer 2 bug that blocks a package, under the conditions of D53. Root files change only where the package says so (D27).
 4. Use only endpoints and fields in `contracts/*.yaml`. A missing endpoint becomes a decision with options, never an invented call.
 5. No stubs, no TODO, no test that passes trivially, no em dashes. A component holds no business rule and stays under about 150 lines.
 6. Every new assumption is appended to `SPEC_DECISIONS.md` as the next numbered entry before the code that relies on it.
@@ -144,7 +144,7 @@ All exit 0. `.env` and `infra/.env.stack` exist before `docker compose config -q
    - `config -q` exits 1 without `.env.stack` or with a variable missing.
    - Every port is on 127.0.0.1, and no test double or doubles' key is used.
    - The data files belong to the host user, a second `provision` run is safe, and `make test-fast` passes.
-3. Shown: `provision` created the four layer 1 databases, `var/data/full-20261117` (manifest, 15 tapes) and nine demo users. The layer 2 jobs recorded genesis (`head_seq` 4: three `MEMBER_JOINED`, then `CHECKPOINT_SIGNED`) in `onepledge_kh1`, `onepledge_kh2` and `onepledge_registry`. Banks reach kh1, kh2 and the registry as `http://kh1:8301`, `http://kh2:8302` and `http://registry:8400` on the Compose network.
+3. Shown: `provision` created the four layer 1 databases, `var/data/full-20261117` (manifest, 15 tapes) and nine demo users. The layer 2 jobs provisioned and migrated `onepledge_kh1`, `onepledge_kh2` and `onepledge_registry`. Genesis (`head_seq` 4: three `MEMBER_JOINED`, then `CHECKPOINT_SIGNED`) is in `onepledge_registry` only; `onepledge_kh1` and `onepledge_kh2` each hold the three members' key hashes. Banks reach kh1, kh2 and the registry as `http://kh1:8301`, `http://kh2:8302` and `http://registry:8400` on the Compose network.
 4. Decisions added: 46 to 53 (stack port, two Compose files, provisioning access, layer 2 databases, `.env.stack` and the operator hash, image tags, the layer 1 bug, the rule for fixing a blocking bug in layer 1 or 2).
 5. Next: WP2b. No long-running service has been started yet, so health of kh1, kh2, the registry and the banks is unproven. The volume `onepledge-stack_pgdata` already holds provisioned databases. `up.sh` needs `--build` because `secrets.sh` builds only the evaluation and key holder images.
 
