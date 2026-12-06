@@ -215,6 +215,24 @@ All exit 0. A check in the reset script prints: each bank 0 tapes, 0 loans, 0 al
 
 **Stop.** Ask whether to build WP4a.
 
+**Handoff (2026-12-06).**
+
+1. Built:
+   - `infra/scripts/reset.sh`: stops the seven services, drops the seven databases and their roles, then `docker compose up -d` reruns the same one-shot jobs `up.sh` uses. It ends with `health.sh` and the state check.
+   - `infra/scripts/replay-to.sh` and `infra/scripts/loopback_replay.py`: `onepledge-eval replay` in the evaluation image, with its `127.0.0.1` bank ports forwarded to the banks. It refuses unless the stack is at the start of scene 1.
+   - `infra/scripts/stack_state.py`: contract endpoints only, `--expect start|SXX`.
+   - Two `tools`-profile services in `infra/compose.services.yaml`, and a "Reset and replay" section in `infra/README.md`.
+2. Done-check: all three lines exit 0, run twice (again after the last code change). Each reset prints each bank 0 tapes, 0 loans, 0 alerts, registry `head_seq` 4 (three `MEMBER_JOINED`, then `CHECKPOINT_SIGNED`) and the three analyst logins. After `replay-to.sh S02`, Harbor lists exactly two COMPLETED tapes matching the S01 and S02 file SHA-256s, Northgate and Calder none, `head_seq` 1886. Extra checks:
+   - Every database OID changed on each reset (a real drop), and PostgreSQL was not restarted.
+   - A second `replay-to.sh S02` is refused, and `--expect S03` fails on the S02 state.
+   - `up.sh` after S02 kept the state exactly.
+   - A forced edit of seq 2 made Harbor ADMIN's verify report `CHAIN_BREAK` at seq 2; after `reset.sh` it reports OK.
+   - The registry members equal the `.env` banks. A reset after plain `down.sh` works.
+   - Checksums of `.env` and `infra/.env.stack` are unchanged, layer 1's container and volume are untouched, and no secret value appears in any captured output. `make test-fast` and actionlint pass.
+3. Shown: S01 uploaded to Harbor with `curl` (1 tape COMPLETED, `head_seq` 1101), then `reset.sh`, then 0 tapes and `head_seq` 4 with the genesis events. Dropped: everything the scenes wrote. Kept: `.env`, `infra/.env.stack`, `var/data` and the images. The member list must not change, because genesis fixes it and the banks keep their member ids and keys (layer 2 decision 20).
+4. Decisions added: 57 (trust auth, a known demo limitation for `docs/THREAT_MODEL.md` in WP17), 58 (reset and the provisioning rerun, how `up.sh` and `reset.sh` interact, `SEED`/`PROFILE` caveat), 59 (replay forwarder), 60 (state check).
+5. Next: WP4a has no stack dependency beyond WP3. WP4b's console service will not be stopped by `reset.sh`, because the reset names its services. Not proven yet: no console exists, and PostgreSQL staying up stands in for it. From WP7 on, "show it working" uses `reset.sh` then `replay-to.sh Sn`.
+
 ---
 
 ## WP4a. Console scaffold, generated client, layout

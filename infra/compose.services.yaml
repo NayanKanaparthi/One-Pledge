@@ -284,5 +284,78 @@ services:
       - "127.0.0.1:8103:8103"
     depends_on: *bank-dependencies
 
+  # Tools, never started by `up` (profile tools); run with `docker compose run --rm --no-deps`.
+  # stack-check reads the stack's state through the contract endpoints (SPEC_DECISIONS 60). It gets
+  # only the demo password and the auditor key, and reads var/data read-only.
+  stack-check:
+    profiles: [tools]
+    image: onepledge-stack/evaluation:local
+    build:
+      context: .
+      dockerfile: evaluation/Dockerfile
+    user: "${STACK_UID}:${STACK_GID}"
+    environment:
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?run make env}
+      STACK_AUDITOR_API_KEY: ${STACK_AUDITOR_API_KEY:?run infra/scripts/secrets.sh}
+      SEED: ${SEED:-20261117}
+      PROFILE: ${PROFILE:-full}
+    volumes:
+      - type: bind
+        source: ./infra/scripts/stack_state.py
+        target: /opt/infra/stack_state.py
+        read_only: true
+      - type: bind
+        source: ./var/data
+        target: /work/var/data
+        read_only: true
+        bind:
+          create_host_path: false
+    entrypoint: ["python", "/opt/infra/stack_state.py"]
+
+  # replay runs `onepledge-eval replay --until-step` against the banks. The harness always calls
+  # 127.0.0.1, so loopback_replay.py forwards this container's loopback ports to the banks
+  # (SPEC_DECISIONS 59). Like provision, it reads a tmpfs copy of the read-only root .env.
+  replay:
+    profiles: [tools]
+    image: onepledge-stack/evaluation:local
+    build:
+      context: .
+      dockerfile: evaluation/Dockerfile
+    user: "${STACK_UID}:${STACK_GID}"
+    environment:
+      SEED: ${SEED:-20261117}
+      PROFILE: ${PROFILE:-full}
+      HOME: /tmp
+    tmpfs:
+      - /tmp
+    volumes:
+      - type: bind
+        source: ./.env
+        target: /run/onepledge/root.env
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./infra/scripts/loopback_replay.py
+        target: /opt/infra/loopback_replay.py
+        read_only: true
+      - type: bind
+        source: ./var/data
+        target: /work/var/data
+        read_only: true
+        bind:
+          create_host_path: false
+    # The step given to `docker compose run replay SXX` arrives as $1.
+    entrypoint:
+      - sh
+      - -eu
+      - -c
+      - |
+        work=$$(mktemp -d)
+        (umask 077; cp /run/onepledge/root.env "$$work/.env")
+        cd "$$work"
+        exec python /opt/infra/loopback_replay.py "$$@"
+      - replay
+
 volumes:
   pgdata:
