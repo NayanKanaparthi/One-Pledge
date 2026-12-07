@@ -134,6 +134,7 @@ Status words:
 | 118 | Scene 3: one shared loan | ASSUMED | A Northgate alert's loan VIN, read from Northgate's lineage, is searched at Harbor in the POST body; Harbor's alert on that loan is HOLDER and Northgate's CLAIMANT; neither page holds the other bank's name, member id or loan id (WP14). |
 | 119 | Scenes 4 and 5: which alerts and loans are opened | ASSUMED | Scene 4 pages through the alert list for the first LIKELY+ASSET and LIKELY+FIELDS; scene 5 opens the tape's held loans in order until a lineage shows TITLE_EXISTS FAIL; any arithmetic is the test's, never the console's (WP14). |
 | 120 | E2E secrets and sign-ins | ASSUMED | `helpers/env.ts` reads only named keys of `.env` and `infra/.env.stack` and never prints a value; every sign-in is correct (no failed login); cross-bank expects the bank's `NOT_FOUND` (WP14). |
+| 121 | Contrast of the "First bad entry" label | ASSUMED | The label on the Auditor's marked row uses the foreground colour; the row keeps its red tint and outline (axe `color-contrast`, found by WP15). |
 
 ---
 
@@ -1528,6 +1529,14 @@ On the pair it asserts Harbor `alert-role` HOLDER on Harbor's loan and Northgate
 - After a run, a scan of `e2e/playwright-report` and `e2e/test-results` for the demo password value finds none (checked without printing it).
 
 **Affects.** WP14, WP15.
+
+## 121. Contrast of the "First bad entry" label
+
+**Question.** WP15's scene 9 axe check failed on the Auditor screen after the forced edit with `color-contrast` (serious): the "First bad entry" label in `features/integrity/ledger-around.tsx` was `text-destructive` red on the row's `bg-destructive/10` tint, under the 4.5:1 ratio for small text.
+
+**Decision (ASSUMED, before WP15).** The label's colour becomes `text-foreground`, still semibold. The row keeps `aria-current="true"`, the red tint and the red outline, so the marking is unchanged and is still not carried by colour alone (the label's words and `aria-current` carry it). No other change. Proof: WP15's scene 9 axe check on the marked page; `test/auditor-screen.test.tsx` still asserts the label and `aria-current`. Its own commit, before WP15's.
+
+**Affects.** WP15, WP16.
 
 ---
 
