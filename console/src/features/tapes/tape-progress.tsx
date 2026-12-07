@@ -3,6 +3,7 @@
 // The progress screen of one tape (SPEC 7 scene 1): the stages the bank reports, its counts and the
 // signed certificates as they appear (SPEC_DECISIONS 81 to 83). Everything shown is what the bank
 // returned; Retry shows only for a FAILED tape and a role roles.ts allows.
+import Link from "next/link";
 import { useParams } from "next/navigation";
 
 import { ErrorState } from "@/components/state/error-state";
@@ -72,6 +73,15 @@ function Progress({ submissionId }: { submissionId: string }) {
               Counts
             </h2>
             <TapeCounts counts={tape.counts} />
+            <p className="mt-3 text-sm">
+              <Link
+                href={`/tapes/${submissionId}/items`}
+                className="underline"
+                data-testid="items-link"
+              >
+                Row outcomes and certificate counts
+              </Link>
+            </p>
           </section>
           <section aria-labelledby="certificates-heading" className="mt-8">
             <h2 id="certificates-heading" className="mb-3 text-lg font-semibold">

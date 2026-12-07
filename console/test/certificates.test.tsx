@@ -55,6 +55,17 @@ describe("certificates screen", () => {
     expect(screen.getByText("registry-test-vector-1")).toBeInTheDocument();
   });
 
+  it("links each certificate id to its detail page", async () => {
+    renderSignedIn(<CertificatesPage />, "ANALYST", () =>
+      json(example("certificates.response.json")),
+    );
+    await settle();
+    expect(screen.getByTestId("certificate-id")).toHaveAttribute(
+      "href",
+      "/certificates/2426ba86-decd-54ff-a844-9f712adb8354",
+    );
+  });
+
   it("shows a certificate the bank could not verify as not verified, with its reason", async () => {
     const page = example("certificates.response.json") as {
       items: { verified: boolean; failure_reason: string | null }[];

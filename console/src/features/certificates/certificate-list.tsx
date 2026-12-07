@@ -1,6 +1,8 @@
 // The signed certificates the bank received from the registry, each field as the bank returned it
 // (SPEC 7 scene 1: "A signed certificate appears"). The bank checked the signature; the console
-// shows its `verified` answer and never checks anything itself.
+// shows its `verified` answer and never checks anything itself. Each id opens the detail.
+import Link from "next/link";
+
 import type { Column } from "@/components/table/data-table";
 import type { ListState } from "@/components/table/list-state";
 import { ListView } from "@/components/table/list-view";
@@ -14,9 +16,13 @@ const COLUMNS: readonly Column<Certificate>[] = [
     id: "id",
     header: "Certificate",
     cell: (c) => (
-      <span className="font-mono text-xs" data-testid="certificate-id">
+      <Link
+        href={`/certificates/${c.certificate_id}`}
+        className="font-mono text-xs underline"
+        data-testid="certificate-id"
+      >
         {c.certificate_id}
-      </span>
+      </Link>
     ),
   },
   { id: "kind", header: "Kind", cell: (c) => c.kind },
