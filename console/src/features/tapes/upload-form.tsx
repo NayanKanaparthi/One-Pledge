@@ -24,18 +24,22 @@ export function UploadForm() {
   const facilities = useFacilities(MAX_PAGE);
   const { state, upload } = useTapeUpload();
   const [file, setFile] = useState<File | null>(null);
+  // No default: the analyst chooses both, so a left-over default never uploads (SPEC_DECISIONS 96).
+  const [facilityId, setFacilityId] = useState("");
+  const [kind, setKind] = useState<TapeKind | "">("");
 
   if (facilities.state.status === "loading") return <LoadingState what="facilities" />;
   if (facilities.state.status === "error") return <ErrorState error={facilities.state.error} />;
   const choices = facilities.state.page.items;
+  const chosen = facilityId !== "" && kind !== "";
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    if (!file) return;
+    if (!file || facilityId === "" || kind === "") return;
     const id = await upload({
-      facilityId: String(data.get("facility_id")),
-      kind: String(data.get("kind")) as TapeKind,
+      facilityId,
+      kind,
       asOfDate: String(data.get("as_of_date")),
       file,
     });
@@ -46,7 +50,17 @@ export function UploadForm() {
     <form onSubmit={onSubmit} className="max-w-xl space-y-4" aria-label="Upload a tape">
       <label className="block text-sm font-medium">
         Facility
-        <select name="facility_id" required className={FIELD} data-testid="upload-facility">
+        <select
+          name="facility_id"
+          required
+          className={FIELD}
+          data-testid="upload-facility"
+          value={facilityId}
+          onChange={(event) => setFacilityId(event.target.value)}
+        >
+          <option value="" disabled>
+            Choose a facility
+          </option>
           {choices.map((f) => (
             <option key={f.facility_id} value={f.facility_id}>
               {f.code}, {f.name}
@@ -56,10 +70,20 @@ export function UploadForm() {
       </label>
       <label className="block text-sm font-medium">
         Kind
-        <select name="kind" required className={FIELD} data-testid="upload-kind">
-          {kinds.map((kind) => (
-            <option key={kind} value={kind}>
-              {kind}
+        <select
+          name="kind"
+          required
+          className={FIELD}
+          data-testid="upload-kind"
+          value={kind}
+          onChange={(event) => setKind(kinds.find((k) => k === event.target.value) ?? "")}
+        >
+          <option value="" disabled>
+            Choose a kind
+          </option>
+          {kinds.map((k) => (
+            <option key={k} value={k}>
+              {k}
             </option>
           ))}
         </select>
@@ -81,7 +105,8 @@ export function UploadForm() {
       </label>
       <button
         type="submit"
-        disabled={state.status === "submitting" || choices.length === 0}
+        disabled={state.status === "submitting" || choices.length === 0 || !chosen}
+        data-testid="upload-submit"
         className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
       >
         {state.status === "submitting" ? "Uploading" : "Upload"}
