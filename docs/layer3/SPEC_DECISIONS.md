@@ -1483,9 +1483,18 @@ Edited by review C of 2026-12-07: the threat model note.
 **Decision (ASSUMED, WP14).**
 
 - `e2e/` is its own npm package with a committed lock file. It pins `@playwright/test` 1.65.2, `@axe-core/playwright` 4.14.1, `typescript` 5.9.3, `@types/node` 24.19.4 and `prettier` 3.10.2 (the last three match `console/`, decision 61). Scripts: `test`, `typecheck` (`tsc --noEmit`, strict) and `format:check` (width 100, as `console/`).
-- `playwright.config.ts`: `baseURL` is `http://localhost:3000` (`CONSOLE_URL` overrides it), the desktop Chrome device, Chromium only, one worker, no retries and `forbidOnly`. Traces and videos are off from the start rather than only in CI (decision 41), so no typed password or token is ever stored. A screenshot is kept only for a failed test. Reports go to the list output and an HTML report in `e2e/playwright-report`; `.gitignore` covers it, `test-results/` and `node_modules/`.
+- `playwright.config.ts`: `baseURL` is `http://localhost:3000` (`CONSOLE_URL` overrides it), the desktop Chrome device, Chromium only, one worker, no retries and `forbidOnly`. Traces and videos are off from the start rather than only in CI (decision 41). That alone does not keep a password out of the report: the HTML report keeps every step title, and `Locator.fill` names its step `Fill "<value>"`. So passwords are entered by `helpers/secret.ts` (decision 120), and `scripts/scan-report.sh` also scans the zip embedded in the report (decision 128). A screenshot is kept only for a failed test. Reports go to the list output and an HTML report in `e2e/playwright-report`; `.gitignore` covers it, `test-results/` and `node_modules/`.
 - Timeouts: 10 minutes per test and 15 per `beforeAll`, which can reset and replay; 30 seconds per assertion; progress waits up to 5 minutes for COMPLETED and fails at once on FAILED.
-- `helpers/axe.ts` asserts no axe violation on each page a scene visits (decision 40). A failure lists rule ids and node targets, never page text. Its first run found `scrollable-region-focusable`, fixed in decision 115.
+- `helpers/axe.ts` asserts no axe violation on each page a scene visits (decision 40), once the page shows its data:
+  - the login page and the bank's home page at every sign-in, and the operator sign-in page;
+  - every screen a spec opens: Facilities, Tapes before each upload, Alerts at each read of its total (also each poll), Loans, each Loans search result, Auditor before and after Verify, the operator screen;
+  - each tape's progress page at COMPLETED;
+  - every detail page: alert, loan lineage (each one opened while looking for a pair or a failed title check), row outcomes, certificate, and the not-found pages of the cross-bank test;
+  - every page of a paged list a spec reads (`allPages`).
+  
+  The helpers in `helpers/console.ts` and `helpers/operator.ts` run it where they open a page; each spec runs it on the pages it opens itself. A failure lists rule ids and node targets, never page text. Its first run found `scrollable-region-focusable`, fixed in decision 115.
+
+Edited by the e2e review of 2026-12-07: the traces line said no password could be stored, which was wrong, and axe did not yet run on every page a scene visits (only on each kind of page somewhere in the run).
 
 **Affects.** WP14, WP15, WP16.
 
@@ -1531,9 +1540,12 @@ On the pair it asserts Harbor `alert-role` HOLDER on Harbor's loan and Northgate
 **Decision (ASSUMED, WP14).**
 
 - `helpers/env.ts` parses `.env` and `infra/.env.stack` (`KEY=VALUE`, optional quotes) and returns only the key asked for: `DEMO_USER_PASSWORD` and the three `BANK_<CODE>_MEMBER_ID` in WP14 (WP15 adds the operator password). It never logs a value; a missing key fails with the key's name and file.
+- A password is entered by `helpers/secret.ts` `enterSecret`, never by `Locator.fill` or `keyboard.type`, because both put the typed text in the step title the HTML report keeps. Inside a step titled "Enter the password (value not recorded)", an Evaluate step, whose report title carries no argument, sets the field through the native value setter and sends an input event, so React's `onChange` sees it. A second Evaluate checks that the field holds the value and returns only true or false.
 - Each spec signs in through `/login` in its own browser context, one bank login per tab (decision 16). WP14 makes 13 correct sign-ins (5, 2, 2, 1, 1 and 2 by spec) and no failed one (decision 8: at most 3). The state check's own logins are also correct.
 - Cross-bank reads a Harbor loan id and alert id from Harbor's tables, opens both as Harbor first (so the data exists), then as Northgate. Each page must show `error-state` with code `NOT_FOUND` (`bank_agent.yaml` `ErrorResponse` codes) and no loan or alert field.
-- After a run, a scan of `e2e/playwright-report` and `e2e/test-results` for the demo password value finds none (checked without printing it).
+- The report check is `scripts/scan-report.sh` (decision 128), which scans the raw report files and the zip embedded in `index.html`. The first check grepped only the raw files and could not see the zip. The WP14 and WP15 reports in fact held the demo password 9 times and the operator password twice, in `Fill` step titles, while that check found none. After the fix, a run of `cross-bank` and `operator-scan` gave a report with 0 matches of either password (counted without printing), and the scan passed on it. The same report with the demo password planted inside its zip made the scan exit 1; the old scan passed both the planted report and the old one.
+
+Edited by the e2e review of 2026-12-07: passwords were typed with `fill`, so they were stored in the report, and the check said none was found.
 
 **Affects.** WP14, WP15.
 
@@ -1587,7 +1599,7 @@ On the pair it asserts Harbor `alert-role` HOLDER on Harbor's loan and Northgate
 2. The Harbor officer pastes the S11 tape's VIN column into the search (decision 98). It must read "60 loans found, 0 searches found no loan." (one per VIN).
 3. The officer presses "Select all found", chooses the facility named by the manifest step and its as-of date, and releases (decision 97). The RELEASE tape's progress page reaches COMPLETED with `items_released` equal to the VIN count.
 4. The manifest's uploaders upload S12 at Northgate and S13 at Harbor. Each completes with `items_conflict` 0.
-5. A VIN search of all S11 VINs at Harbor and at Northgate reads each loan's VIN and state. The VIN cell is found by its column header, since it has no test id. Every VIN must be RELEASED at Harbor and LOCKED at Northgate or at Harbor (RC-05).
+5. A VIN search of all S11 VINs at Harbor and at Northgate reads each loan's VIN and state. The VIN cell is found by its column header, since it has no test id. Every VIN must be RELEASED at Harbor. The S11 VINs are split by the VIN columns of the S12 and S13 tapes (45 and 15 in `full-20261117`; each S11 VIN must be on exactly one, and each side must be non-empty). Each S12 car must be LOCKED at Northgate and each S13 car LOCKED at Harbor (RC-05). Edited by the e2e review of 2026-12-07: the first version accepted either bank for every car.
 6. The three alert totals must equal the first ones on ten reads, two seconds apart, after the last tape completed.
 
 Four sign-ins, none failed.
@@ -1641,7 +1653,7 @@ It exits 0 only when every spec passed and both resets succeeded. It prints no s
 3. `npm ci` and `npx playwright install --with-deps chromium`.
 4. `npm run typecheck` and `npm run format:check`.
 5. `e2e/run-scenes.sh`.
-6. `e2e/scripts/scan-report.sh`, run always. It searches `e2e/playwright-report` for:
+6. `e2e/scripts/scan-report.sh`, run always. It unpacks the base64 zip embedded in `index.html`, where the HTML report keeps step titles, errors and attachments, and fails if there is none. It then searches the raw files of `e2e/playwright-report` and the unpacked zip for these values, each as written and JSON-escaped:
    - the demo password, from `.env`;
    - the operator password, its hash, the auditor key and the session secret, from `infra/.env.stack`;
    - any JWT-shaped token.
@@ -1650,7 +1662,7 @@ It exits 0 only when every spec passed and both resets succeeded. It prints no s
 7. The report is uploaded as artifact `playwright-report`, kept seven days, only when that scan passed, including after a failed run.
 8. `infra/scripts/down.sh --volumes`, run always.
 
-Traces and videos are off in `playwright.config.ts` (decisions 41, 116). A planted operator password made the scan exit 1. `test-results/` is not uploaded.
+Traces and videos are off in `playwright.config.ts` (decisions 41, 116), and passwords are entered without a value in any step title (decision 120). A planted operator password in a raw file made the first scan exit 1. A demo password planted inside the embedded zip makes the current scan exit 1, where the first scan passed it (decision 120). `test-results/` is not uploaded. Edited by the e2e review of 2026-12-07: the first scan did not unpack the zip.
 
 **Affects.** WP15, `RUBRIC.md` RC-13.
 

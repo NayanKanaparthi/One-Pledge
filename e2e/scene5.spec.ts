@@ -7,6 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { expectNoAxeViolations } from "./helpers/axe";
 import {
+  allPages,
   cellTexts,
   linkIds,
   listTotal,
@@ -30,18 +31,11 @@ test.beforeAll(() => {
 /** Every loan id of the loans table, over all its pages, with the state cell of each. */
 async function allLoans(page: Page): Promise<{ id: string; state: string }[]> {
   const table = page.getByRole("table", { name: "Loans" });
-  const out: { id: string; state: string }[] = [];
-  for (;;) {
-    await expect(table.getByTestId("data-table-row").first()).toBeVisible();
+  return allPages(page, table, async () => {
     const ids = await linkIds(table, "loan-link");
     const states = await cellTexts(table, "loan-state");
-    ids.forEach((id, i) => out.push({ id, state: states[i]! }));
-    const next = page.getByRole("button", { name: "Next" });
-    if (await next.isDisabled()) return out;
-    const range = await page.getByTestId("pager-range").textContent();
-    await next.click();
-    await expect(page.getByTestId("pager-range")).not.toHaveText(range ?? "");
-  }
+    return ids.map((id, i) => ({ id, state: states[i]! }));
+  });
 }
 
 /** True when this lineage holds a TITLE_EXISTS check whose result is FAIL. */
@@ -84,9 +78,11 @@ test("S10: held loans stay in the bank, with a failed title check and nothing se
 
   // The loans screen filtered by state alone, as the analyst does in the room.
   await openScreen(harbor, "Loans");
+  const loans = harbor.getByRole("table", { name: "Loans" });
+  await expect(loans.getByTestId("data-table-row").first()).toBeVisible();
+  await expectNoAxeViolations(harbor, "Loans");
   await harbor.getByTestId("filter-state").selectOption("HELD_LOCAL");
   await expect(harbor).toHaveURL(/[?&]state=HELD_LOCAL(&|$)/);
-  const loans = harbor.getByRole("table", { name: "Loans" });
   await expect
     .poll(async () => [...new Set(await cellTexts(loans, "loan-state"))], { timeout: 30_000 })
     .toEqual(["HELD_LOCAL"]);
@@ -97,7 +93,9 @@ test("S10: held loans stay in the bank, with a failed title check and nothing se
   let picked: string | undefined;
   for (const { id } of heldLoans) {
     await harbor.goto(`/loans/${id}`);
-    if (await titleFails(harbor)) {
+    const failed = await titleFails(harbor);
+    await expectNoAxeViolations(harbor, "held loan lineage");
+    if (failed) {
       picked = id;
       break;
     }
@@ -110,6 +108,5 @@ test("S10: held loans stay in the bank, with a failed title check and nothing se
     "Registry codes held by this bank for this loan: none.",
   );
   await expect(harbor.getByTestId("step-certificate")).toHaveText("none");
-  await expectNoAxeViolations(harbor, "held loan lineage");
   await harbor.context().close();
 });

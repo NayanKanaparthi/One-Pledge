@@ -52,7 +52,7 @@ Every spec first asks the stack's state check whether the stack is where the sce
 
 If the stack is not there, the spec runs `infra/scripts/reset.sh` and `infra/scripts/replay-to.sh`, which takes about a minute and a half. In an ordered run each scene leaves the stack where the next one starts, except scene 8: scene 7's release through the console is not the S11 file, so scene 8 always replays to S13 first (decision 122).
 
-The report is written to `e2e/playwright-report` (open it with `npx playwright show-report`). Traces and videos are off. A screenshot is kept only for a failed test. `scripts/scan-report.sh` fails if the report holds a stack secret or a token; CI runs it before uploading the report (decision 128).
+The report is written to `e2e/playwright-report` (open it with `npx playwright show-report`). Traces and videos are off. A screenshot is kept only for a failed test. `scripts/scan-report.sh` fails if the report holds a stack secret or a token. It scans the raw files and the zip the HTML report embeds in `index.html`, where step titles live. CI runs it before uploading the report (decision 128).
 
 ## How a spec finds its tape and bank
 
@@ -62,6 +62,7 @@ Every step's bank, facility, kind, as-of date and file come from the data set's 
 
 - Selectors are roles and `data-testid` only (decision 30).
 - The demo password and the member ids are read from `.env`, and the operator password from `infra/.env.stack`, by `helpers/env.ts`. They are never printed, and an error names the key, never the value (decision 120).
+- Passwords are entered by `helpers/secret.ts`, never with `fill` or `keyboard.type`, which would put the value in a report step title (decision 120).
 - Every sign-in uses the right password, so a run makes no failed login (decision 8 allows at most 3).
 
 ## Checks

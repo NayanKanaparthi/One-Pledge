@@ -1,8 +1,9 @@
 // Scene 7, release (SPEC 7; RUBRIC SC-07 and RC-05). Harbor's credit officer finds the S11 loans by
 // their VINs, selects them and releases them from the Loans screen (SPEC_DECISIONS 4, 22, 97, 98);
 // Northgate uploads S12 and Harbor uploads S13. "Locked for Northgate with no alert": every released
-// car is RELEASED at Harbor and LOCKED again at Northgate (S12) or Harbor (S13), and the alert totals
-// of all three banks are unchanged from before the release (SPEC_DECISIONS 124).
+// car is RELEASED at Harbor; each car on the S12 tape is LOCKED again at Northgate and each car on
+// the S13 tape is LOCKED again at Harbor; and the alert totals of all three banks are unchanged from
+// before the release (SPEC_DECISIONS 124).
 import { expect, test, type Page } from "@playwright/test";
 
 import { expectNoAxeViolations } from "./helpers/axe";
@@ -45,6 +46,17 @@ test("S11 to S13: released loans lock again elsewhere with no new alert", async 
   ]);
   const vins = tapeVins(release.file);
   expect(vins.length, "VINs on the release list").toBeGreaterThan(0);
+  // Which released car each pledge tape carries again (RUBRIC RC-05): every car on exactly one.
+  const onS12 = new Set(tapeVins(northgatePledge.file));
+  const onS13 = new Set(tapeVins(harborPledge.file));
+  const toNorthgate = vins.filter((vin) => onS12.has(vin));
+  const toHarbor = vins.filter((vin) => onS13.has(vin));
+  expect(toNorthgate.length, "released cars on the S12 tape").toBeGreaterThan(0);
+  expect(toHarbor.length, "released cars on the S13 tape").toBeGreaterThan(0);
+  expect(
+    vins.filter((vin) => onS12.has(vin) === onS13.has(vin)),
+    "released cars on both pledge tapes or on neither",
+  ).toEqual([]);
 
   const officer = await openLogin(browser, "HARBOR", "officer");
   const northgate = await openLogin(browser, northgatePledge.bank, uploaderOf(northgatePledge));
@@ -59,6 +71,7 @@ test("S11 to S13: released loans lock again elsewhere with no new alert", async 
     `${vins.length} loans found, 0 searches found no loan.`,
     { timeout: 300_000 },
   );
+  await expectNoAxeViolations(officer, "Loans search results");
   await officer.getByTestId("select-results").click();
   await expect(officer.getByTestId("selected-count")).toContainText(
     `${vins.length} loans selected.`,
@@ -85,22 +98,20 @@ test("S11 to S13: released loans lock again elsewhere with no new alert", async 
   await waitCompleted(harbor);
   expect(await readNumber(harbor.getByTestId("count-items_conflict"))).toBe(0);
 
-  // Each released car: RELEASED at Harbor, and LOCKED again at Northgate or at Harbor.
+  // Each released car: RELEASED at Harbor; LOCKED at Northgate if S12 carries it, at Harbor if S13.
   const atHarbor = await searchVins(harbor, vins);
   const atNorthgate = await searchVins(northgate, vins);
+  const statesOf = (found: { vin: string; state: string }[], vin: string) =>
+    found.filter((l) => l.vin === vin).map((l) => l.state);
   for (const vin of vins) {
-    const harborStates = atHarbor.filter((l) => l.vin === vin).map((l) => l.state);
-    const northgateStates = atNorthgate.filter((l) => l.vin === vin).map((l) => l.state);
-    expect(harborStates, `${vin} released at Harbor`).toContain("RELEASED");
-    expect(
-      harborStates.includes("LOCKED") || northgateStates.includes("LOCKED"),
-      `${vin} locked again at Northgate or Harbor`,
-    ).toBe(true);
+    expect(statesOf(atHarbor, vin), `${vin} released at Harbor`).toContain("RELEASED");
   }
-  expect(
-    atNorthgate.some((l) => l.state === "LOCKED"),
-    "some cars locked for Northgate",
-  ).toBe(true);
+  for (const vin of toNorthgate) {
+    expect(statesOf(atNorthgate, vin), `${vin} (S12) locked at Northgate`).toContain("LOCKED");
+  }
+  for (const vin of toHarbor) {
+    expect(statesOf(atHarbor, vin), `${vin} (S13) locked again at Harbor`).toContain("LOCKED");
+  }
 
   // No new alert anywhere, watched for 20 seconds after the last tape completed.
   for (let i = 0; i < 10; i += 1) {
