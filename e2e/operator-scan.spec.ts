@@ -4,6 +4,7 @@
 // S08 amount in decimal form.
 import { expect, test, type Response } from "@playwright/test";
 
+import { expectNoAxeViolations } from "./helpers/axe";
 import { step } from "./helpers/manifest";
 import { operatorSignIn } from "./helpers/operator";
 import { ensureAt } from "./helpers/stack";
@@ -49,4 +50,5 @@ test("operator page and /api/registry/ responses hold no VIN and no S08 amount",
     const amount = amounts.find((a) => text.includes(a));
     expect(amount, `an S08 amount in ${path}`).toBeUndefined();
   }
+  await expectNoAxeViolations(page, "operator screen");
 });

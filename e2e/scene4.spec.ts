@@ -6,9 +6,10 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { expectNoAxeViolations } from "./helpers/axe";
 import {
+  alertTotal,
+  allPages,
   cellTexts,
   linkIds,
-  listTotal,
   openLogin,
   openScreen,
   uploaderOf,
@@ -29,19 +30,13 @@ test.beforeAll(() => {
 async function findAlert(page: Page, kind: string, basis: string): Promise<string | undefined> {
   await openScreen(page, "Alerts");
   const table = page.getByRole("table", { name: "Alerts" });
-  for (;;) {
-    await expect(table.getByTestId("data-table-row").first()).toBeVisible();
+  const alerts = await allPages(page, table, async () => {
     const kinds = await cellTexts(table, "alert-match-kind");
     const bases = await cellTexts(table, "alert-match-basis");
     const ids = await linkIds(table, "alert-link");
-    const index = kinds.findIndex((k, i) => k === kind && bases[i] === basis);
-    if (index >= 0) return ids[index];
-    const next = page.getByRole("button", { name: "Next" });
-    if (await next.isDisabled()) return undefined;
-    const range = await page.getByTestId("pager-range").textContent();
-    await next.click();
-    await expect(page.getByTestId("pager-range")).not.toHaveText(range ?? "");
-  }
+    return ids.map((id, i) => ({ id, kind: kinds[i], basis: bases[i] }));
+  });
+  return alerts.find((a) => a.kind === kind && a.basis === basis)?.id;
 }
 
 test("S09: a LIKELY alert by ASSET and a LIKELY alert by FIELDS, each with the fields that agreed", async ({
@@ -50,25 +45,13 @@ test("S09: a LIKELY alert by ASSET and a LIKELY alert by FIELDS, each with the f
   const s = step("S09");
   expect(s.bank).toBe("CALDER");
   const calder = await openLogin(browser, s.bank, uploaderOf(s));
-  await openScreen(calder, "Alerts");
-  const empty = calder.getByTestId("empty-state");
-  const table = calder.getByRole("table", { name: "Alerts" });
-  await expect(table.or(empty)).toBeVisible();
-  const before = (await empty.isVisible()) ? 0 : await listTotal(calder);
+  const before = await alertTotal(calder);
 
   await uploadStep(calder, s);
   await waitCompleted(calder);
   await expect
-    .poll(
-      async () => {
-        await openScreen(calder, "Alerts");
-        await expect(table.or(empty)).toBeVisible();
-        return (await empty.isVisible()) ? 0 : listTotal(calder);
-      },
-      { timeout: 120_000, intervals: [2000] },
-    )
+    .poll(() => alertTotal(calder), { timeout: 120_000, intervals: [2000] })
     .toBeGreaterThan(before);
-  await expectNoAxeViolations(calder, "Calder alerts");
 
   for (const basis of ["ASSET", "FIELDS"]) {
     const alertId = await findAlert(calder, "LIKELY", basis);

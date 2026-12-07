@@ -27,8 +27,6 @@ for (const stepId of ["S01", "S02", "S03", "S04", "S05"]) {
 
     await openScreen(page, "Facilities");
     await expectNoAxeViolations(page, "Facilities");
-    await openScreen(page, "Tapes");
-    await expectNoAxeViolations(page, "Tapes");
 
     await uploadStep(page, s);
     await waitCompleted(page);
@@ -50,6 +48,8 @@ for (const stepId of ["S01", "S02", "S03", "S04", "S05"]) {
     const certificates = page.getByRole("table", { name: "Certificates" });
     await expect(certificates.getByTestId("data-table-row").first()).toBeVisible();
     const verified = certificates.getByTestId("certificate-verified");
+    await expect(verified.first()).toBeVisible();
+    expect(await verified.count(), "certificates with a verified cell").toBeGreaterThan(0);
     for (let i = 0; i < (await verified.count()); i += 1) {
       await expect(verified.nth(i)).toHaveText(/^Yes, /);
     }

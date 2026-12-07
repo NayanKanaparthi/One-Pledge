@@ -7,12 +7,13 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { expectNoAxeViolations } from "./helpers/axe";
 import {
+  alertTotal,
   bankLabel,
   cellTexts,
   linkIds,
-  listTotal,
   openLogin,
   openScreen,
+  UUID,
   uploaderOf,
   uploadStep,
   waitCompleted,
@@ -27,14 +28,6 @@ test.beforeAll(() => {
   test.setTimeout(15 * 60 * 1000);
   ensureAt("S07");
 });
-
-async function alertsTotal(page: Page): Promise<number> {
-  await openScreen(page, "Alerts");
-  const table = page.getByRole("table", { name: "Alerts" });
-  const empty = page.getByTestId("empty-state");
-  await expect(table.or(empty)).toBeVisible();
-  return (await empty.isVisible()) ? 0 : listTotal(page);
-}
 
 async function pageText(page: Page): Promise<string> {
   return page.evaluate(() => document.body.innerText);
@@ -58,25 +51,24 @@ test("S08: an alert at both banks, each on its own loan, neither naming the othe
   expect(s.bank).toBe("NORTHGATE");
   const northgate = await openLogin(browser, "NORTHGATE", uploaderOf(s));
   const harbor = await openLogin(browser, "HARBOR", "analyst");
-  const northgateBefore = await alertsTotal(northgate);
-  const harborBefore = await alertsTotal(harbor);
+  const northgateBefore = await alertTotal(northgate);
+  const harborBefore = await alertTotal(harbor);
 
   await uploadStep(northgate, s);
   await waitCompleted(northgate);
 
   // The bank's worker pulls the registry's alerts after the tape completes; wait until both lists grow.
   await expect
-    .poll(() => alertsTotal(northgate), { timeout: 120_000, intervals: [2000] })
+    .poll(() => alertTotal(northgate), { timeout: 120_000, intervals: [2000] })
     .toBeGreaterThan(northgateBefore);
   await expect
-    .poll(() => alertsTotal(harbor), { timeout: 120_000, intervals: [2000] })
+    .poll(() => alertTotal(harbor), { timeout: 120_000, intervals: [2000] })
     .toBeGreaterThan(harborBefore);
 
-  await alertsTotal(northgate);
+  await alertTotal(northgate);
   const northgateTable = northgate.getByRole("table", { name: "Alerts" });
   expect(new Set(await cellTexts(northgateTable, "alert-role"))).toEqual(new Set(["CLAIMANT"]));
-  await expectNoAxeViolations(northgate, "Northgate alerts");
-  await alertsTotal(harbor);
+  await alertTotal(harbor);
   expect(
     new Set(await cellTexts(harbor.getByRole("table", { name: "Alerts" }), "alert-role")),
   ).toEqual(new Set(["HOLDER"]));
@@ -88,19 +80,26 @@ test("S08: an alert at both banks, each on its own loan, neither naming the othe
     | undefined;
   for (const alertId of candidates) {
     await northgate.goto(`/alerts/${alertId}`);
+    await expect(northgate.getByTestId("alert-loan")).toHaveText(UUID);
+    await expectNoAxeViolations(northgate, "Northgate alert detail");
     const northgateLoan = ((await northgate.getByTestId("alert-loan").textContent()) ?? "").trim();
     await northgate.goto(`/loans/${northgateLoan}`);
+    await expect(northgate.getByTestId("loan-vin")).toHaveText(/^[A-HJ-NPR-Z0-9]{17}$/);
+    await expect(northgate.getByTestId("lineage-step").first()).toBeVisible();
+    await expectNoAxeViolations(northgate, "Northgate loan lineage");
     const vin = ((await northgate.getByTestId("loan-vin").textContent()) ?? "").trim();
-    expect(vin).toMatch(/^[A-HJ-NPR-Z0-9]{17}$/);
 
     await openScreen(harbor, "Loans");
     await harbor.getByTestId("search-vin").fill(vin);
     await harbor.getByTestId("search-submit").click();
     await expect(harbor.getByTestId("search-summary")).toBeVisible();
+    await expectNoAxeViolations(harbor, "Harbor loan search");
     const found = await linkIds(harbor.getByRole("table", { name: "Search results" }), "loan-link");
     if (found.length !== 1) continue;
     await harbor.goto(`/loans/${found[0]}`);
     await expect(harbor.getByTestId("loan-vin")).toHaveText(vin);
+    await expect(harbor.getByTestId("lineage-step").first()).toBeVisible();
+    await expectNoAxeViolations(harbor, "Harbor loan lineage");
     const alertLinks = harbor.getByTestId("loan-alert-list").getByRole("link");
     if ((await alertLinks.count()) === 0) continue;
     const harborAlert = (await alertLinks.first().getAttribute("href"))!.split("/").pop()!;
@@ -127,6 +126,7 @@ test("S08: an alert at both banks, each on its own loan, neither naming the othe
   await northgate.getByTestId("start-review").click();
   await expect(northgate.getByTestId("alert-status")).toHaveText("REVIEWING");
   await expect(northgate.getByTestId("position-form")).toHaveCount(0);
+  await expectNoAxeViolations(northgate, "Northgate alert in review");
   expectNothingOf(
     await pageText(northgate),
     "HARBOR",

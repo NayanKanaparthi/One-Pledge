@@ -20,6 +20,7 @@ test.beforeAll(() => {
 async function verify(page: Page): Promise<void> {
   await openScreen(page, "Auditor");
   await expect(page.getByTestId("integrity-status")).toBeVisible();
+  await expectNoAxeViolations(page, "Auditor before Verify");
   const [answer] = await Promise.all([
     page.waitForResponse(
       (r) =>

@@ -1,10 +1,13 @@
 // Page steps shared by the scene specs, with role and test-id selectors only (SPEC_DECISIONS 30).
 // Each bank login lives in one browser tab's sessionStorage (SPEC_DECISIONS 16), so a spec opens one
-// page per login and keeps using it.
+// page per login and keeps using it. Every helper that opens a page runs axe on it once it shows its
+// data (SPEC_DECISIONS 40, 116).
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 
+import { expectNoAxeViolations } from "./axe";
 import { rootEnv } from "./env";
 import type { BankCode, Step } from "./manifest";
+import { enterSecret } from "./secret";
 
 export type BankRole = "analyst" | "officer" | "admin";
 
@@ -29,14 +32,22 @@ export function uploaderOf(step: Step): BankRole {
   return step.uploaderRole === "CREDIT_OFFICER" ? "officer" : "analyst";
 }
 
-/** Signs in on the console's login page; the password comes from .env and is never printed. */
+/**
+ * Signs in on the console's login page and lands on the bank's home page. The password comes from
+ * .env and is entered without being printed or stored in the report (SPEC_DECISIONS 120).
+ */
 export async function signIn(page: Page, bank: BankCode, role: BankRole): Promise<void> {
   await page.goto("/login");
+  await expect(page.getByTestId("login-form")).toBeVisible();
+  await expectNoAxeViolations(page, "login");
   await page.getByTestId(`login-bank-${bank}`).check();
   await page.getByTestId("login-email").fill(emailFor(bank, role));
-  await page.getByTestId("login-password").fill(rootEnv("DEMO_USER_PASSWORD"));
+  await enterSecret(page.getByTestId("login-password"), rootEnv("DEMO_USER_PASSWORD"));
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByTestId("shell-context")).toContainText(emailFor(bank, role));
+  await page.waitForURL((url) => url.pathname === "/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expectNoAxeViolations(page, `${bankLabel(bank)} home`);
 }
 
 /** A new browser context and tab signed in as that bank login. */
@@ -82,6 +93,7 @@ export async function waitCompleted(page: Page): Promise<void> {
     })
     .toMatch(/COMPLETED|FAILED/);
   await expect(status).toContainText("COMPLETED");
+  await expectNoAxeViolations(page, "tape progress");
 }
 
 /** A number the page shows under a test id, read as an integer. */
@@ -129,15 +141,16 @@ export async function columnTexts(table: Locator, header: string): Promise<strin
   return out;
 }
 
-/** Reads every page of a paged table with Next, one `read` per page, in order. */
+/** Reads every page of a paged table with Next, one `read` and one axe run per page, in order. */
 export async function allPages<T>(
   page: Page,
   table: Locator,
   read: () => Promise<T[]>,
 ): Promise<T[]> {
   const out: T[] = [];
-  for (;;) {
+  for (let number = 1; ; number += 1) {
     await expect(table.getByTestId("data-table-row").first()).toBeVisible();
+    await expectNoAxeViolations(page, `page ${number} of a list`);
     out.push(...(await read()));
     const next = page.getByRole("button", { name: "Next" });
     if (await next.isDisabled()) return out;
@@ -166,6 +179,7 @@ export async function searchVins(
   await page.getByTestId("search-vin").fill(vins.join("\n"));
   await page.getByTestId("search-submit").click();
   await expect(page.getByTestId("search-summary")).toBeVisible({ timeout: 300_000 });
+  await expectNoAxeViolations(page, "Loans search results");
   const table = page.getByRole("table", { name: "Search results" });
   if ((await table.count()) === 0) return [];
   const found = await columnTexts(table, "VIN");
@@ -176,6 +190,8 @@ export async function searchVins(
 /** Fills the upload form for a step without pressing Upload (scene 8 presses both at once). */
 export async function fillUpload(page: Page, step: Step): Promise<void> {
   await openScreen(page, "Tapes");
+  await expect(page.getByTestId("upload-facility")).toBeVisible();
+  await expectNoAxeViolations(page, "Tapes");
   const facility = page.getByTestId("upload-facility");
   const option = facility.getByRole("option", { name: new RegExp(`^${step.facilityCode},`) });
   await expect(option).toHaveCount(1);
@@ -199,5 +215,6 @@ export async function alertTotal(page: Page): Promise<number> {
   const table = page.getByRole("table", { name: "Alerts" });
   const empty = page.getByTestId("empty-state");
   await expect(table.or(empty)).toBeVisible();
+  await expectNoAxeViolations(page, "Alerts");
   return (await empty.isVisible()) ? 0 : listTotal(page);
 }

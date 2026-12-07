@@ -19,10 +19,12 @@ test("a Northgate login cannot open a Harbor loan or a Harbor alert", async ({ b
   await openScreen(harbor, "Loans");
   const loans = harbor.getByRole("table", { name: "Loans" });
   await expect(loans.getByTestId("data-table-row").first()).toBeVisible();
+  await expectNoAxeViolations(harbor, "Harbor loans");
   const loanIds = await linkIds(loans, "loan-link");
   await openScreen(harbor, "Alerts");
   const alerts = harbor.getByRole("table", { name: "Alerts" });
   await expect(alerts.getByTestId("data-table-row").first()).toBeVisible();
+  await expectNoAxeViolations(harbor, "Harbor alerts");
   const alertIds = await linkIds(alerts, "alert-link");
   expect(loanIds.length, "Harbor lists loans").toBeGreaterThan(0);
   expect(alertIds.length, "Harbor lists alerts").toBeGreaterThan(0);
@@ -30,8 +32,11 @@ test("a Northgate login cannot open a Harbor loan or a Harbor alert", async ({ b
   // Harbor itself can open both, so a not-found below is about the other bank's login.
   await harbor.goto(`/loans/${loanIds[0]}`);
   await expect(harbor.getByTestId("loan-vin")).toBeVisible();
+  await expect(harbor.getByTestId("lineage-step").first()).toBeVisible();
+  await expectNoAxeViolations(harbor, "Harbor loan lineage");
   await harbor.goto(`/alerts/${alertIds[0]}`);
   await expect(harbor.getByTestId("alert-role")).toBeVisible();
+  await expectNoAxeViolations(harbor, "Harbor alert detail");
   await harbor.context().close();
 
   const northgate = await openLogin(browser, "NORTHGATE", "analyst");
