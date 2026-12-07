@@ -113,7 +113,7 @@ Status words:
 | 97 | Loan selection and the release panel | ASSUMED | A credit officer (`canDo` RELEASE_LOANS) gets a checkbox column, "Select all shown" and "Select all found", and a panel with the selected loans, a facility with no default and an as-of date; an analyst sees none of it (WP11). |
 | 98 | Search by a list of VINs | ASSUMED | The VIN field takes one VIN per line; each line is one `POST /v1/loans/search`, one after another, results kept in line order without repeats; one line behaves as before (WP11). |
 | 99 | The release request and its errors | ASSUMED | Exactly `facility_id`, `loan_ids` in selection order and `as_of_date`; 202 opens the RELEASE submission's progress page; `LOAN_NOT_LOCKED` lists the UUIDs its details name (WP11). |
-| 100 | Loans of one tape | ASSUMED | `/loans?submission=<uuid>` sends the contract's `submission_id`; a non-UUID is ignored; it combines with the state filter (WP11). |
+| 100 | Loans of one tape | ASSUMED | `/loans?submission=<uuid>` sends the contract's `submission_id`; a non-UUID is ignored; it combines with the state and facility filters (WP11). |
 | 101 | Outcome by loan state on the items screen | ASSUMED | Locked, Conflict, Held in the bank and Released, each the tape's `TapeCounts` field unchanged, each linking to that tape's loans in that state (WP11). |
 | 102 | Search results have no pager | ASSUMED | The bank returns one page of at most 50 matches per search; a search whose `total` is higher says "first 50 of N matches"; the results show no pager (review B). |
 | 103 | A facility list error on the Loans screen | ASSUMED | Shown in place of the facility filter only; the state filter and the table stay (review B). |
@@ -126,7 +126,7 @@ Status words:
 | 110 | `tamper-try.sh` | ASSUMED | Four logins (registry app and owner role; UPDATE and DELETE of one event, default seq 5); refused only on "permission denied" or the trigger's message; event unchanged; exit 0 only for 4 of 4 (WP13). |
 | 111 | `tamper-force.sh` | ASSUMED | Stack guard (Compose project `onepledge-stack`, database `<prefix>_registry`); one superuser transaction with `SET LOCAL session_replication_role = replica` sets one `payload_hash` to 64 zeros; default the first LOCK_ACQUIRED; verify confirmed at S08 (WP13). |
 | 112 | Auditor headers route | ASSUMED | `GET /api/registry/headers?seq=N`: `view=headers`, five events either side, each rebuilt from the seven header fields; no session gate (decision 24); 422 for a bad seq (WP13). |
-| 113 | Auditor screen | ASSUMED | Stored report on load, Verify replaces it; registry chain section with failures; ledger headers around the first failure's `first_bad_event_seq` in the bank's order, that row marked; other sections' statuses (WP13). |
+| 113 | Auditor screen | ASSUMED | Stored report on load, Verify replaces it; registry chain section with failures; ledger headers around the first failure's `first_bad_event_seq` in the bank's order, every row a failure names marked; other sections' statuses (WP13). |
 | 114 | Tests of the tamper scripts | ASSUMED | The console test suite runs both scripts against a fake `docker` on PATH; the live run is the done-check (WP13). |
 
 ---
@@ -1312,6 +1312,10 @@ This amends decision 79.
 
 **Decision (ASSUMED, WP11).** The search's VIN field is a text area, "VINs, one per line". Each non-empty line, trimmed of surrounding spaces and line-end characters, is one `POST /v1/loans/search` with `{"vin": line}` (plus `lender_loan_number` when typed, as before); with no VIN line the number alone is one request, and an empty form sends nothing. The requests go one after another. The loans found are shown in one table in line order, each loan once, with "N loans found, M searches found no loan.", where M counts the requests that returned no row; no line's value is repeated on screen and none goes into a URL (decision 94). The first failure stops the search and shows its contract error. One line behaves as decision 94 described. The console checks no VIN format; the bank answers 422.
 
+Who sees it: the multi-line search is available to ANALYST and CREDIT_OFFICER alike, because `POST /v1/loans/search` allows both (`bank_agent.yaml` `paths./v1/loans/search.post`, `x-roles: [ANALYST, CREDIT_OFFICER]`). Only the selection ("Select" column, "Select all found", "Select all shown") and the release panel are gated, by `canDo(role, "RELEASE_LOANS")` (decision 97).
+
+Edited by review C of 2026-12-07: the roles that see the search.
+
 **Affects.** WP11, WP15.
 
 ## 99. The release request and its errors
@@ -1397,7 +1401,9 @@ This amends decision 79.
 
 **Question.** WP12's done-check asks for a test that reads the auditor key from the environment and searches `console/.next/static` after `npm run build`. `npm test` runs before any build, in CI too.
 
-**Decision (ASSUMED, WP12).** `console/scripts/check-bundle-secrets.mjs`, run as `npm run check:bundle` after a build made with the same environment, reads `REGISTRY_AUDITOR_API_KEY`, `OPERATOR_PASSWORD`, `OPERATOR_PASSWORD_HASH` and `CONSOLE_SESSION_SECRET`, searches every file under `.next/static`, prints names only, and exits 1 on a hit, on an unset value (so a run without the values cannot pass) or when the folder is missing. `test/bundle-secrets.test.ts` runs it on temporary folders: clean passes, each planted value fails, an unset value fails, a missing folder fails. CI job `console` writes four throwaway values to `GITHUB_ENV` before the build and runs the check after it. Locally the build and the check run in a subshell that sources `infra/.env.stack`, printing nothing.
+**Decision (ASSUMED, WP12).** `console/scripts/check-bundle-secrets.mjs`, run as `npm run check:bundle` after a build made with the same environment, reads `REGISTRY_AUDITOR_API_KEY`, `OPERATOR_PASSWORD`, `OPERATOR_PASSWORD_HASH` and `CONSOLE_SESSION_SECRET`, searches every file under `.next/static`, prints names only, and exits 1 on a hit, on an unset value (so a run without the values cannot pass) or when the folder is missing. `test/bundle-secrets.test.ts` runs it on temporary folders: clean passes, each planted value fails, an unset value fails, a missing folder fails. CI job `console` writes four throwaway values to `GITHUB_ENV` before the build and runs the check after it. GitHub does not mask values written to `GITHUB_ENV`, so these throwaway values may appear in the environment listing of later step logs. That is harmless: they are made on the runner for this job, guard nothing and are discarded with it. Locally the build and the check run in a subshell that sources `infra/.env.stack`, printing nothing.
+
+Edited by review C of 2026-12-07: the `GITHUB_ENV` note.
 
 **Affects.** WP12, WP16.
 
@@ -1409,7 +1415,9 @@ This amends decision 79.
 
 ## 110. `tamper-try.sh`
 
-**Decision (ASSUMED, WP13).** `infra/scripts/tamper-try.sh [SEQ]` (default 5, the first event after genesis on a replayed stack) makes four attempts on the layer 3 stack's registry database, each a separate psql login inside the `postgres` container over TCP: `UPDATE ledger_events SET payload_hash = repeat('0', 64) WHERE seq = N` and `DELETE FROM ledger_events WHERE seq = N`, as `<prefix>_registry_app` and as `<prefix>_registry_owner`. The two passwords are read from `infra/.env.stack` and reach psql only as `PGPASSWORD` in its environment (`docker compose exec -e PGPASSWORD`), never on a command line or in the output. It prints each attempt's database error. An attempt counts as refused only when psql failed with `permission denied for table ledger_events` (the privilege check, decision 6 and `registry/migrations/versions/0002_ledger_guard.py`) or the trigger's `ledger_events is insert-only`; a failed login or any other error does not count, so a broken setup cannot pass. The superuser reads the event's `payload_hash` before and after; it must be unchanged. Exit 0 only for 4 of 4 refused and the event unchanged. On the stack all four answer "permission denied": both roles fail on privilege before the trigger is reached.
+**Decision (ASSUMED, WP13).** `infra/scripts/tamper-try.sh [SEQ]` (default 5, the first event after genesis on a replayed stack) makes four attempts on the layer 3 stack's registry database, each a separate psql login inside the `postgres` container over TCP: `UPDATE ledger_events SET payload_hash = repeat('0', 64) WHERE seq = N` and `DELETE FROM ledger_events WHERE seq = N`, as `<prefix>_registry_app` and as `<prefix>_registry_owner`. The two passwords are read from `infra/.env.stack` and reach psql only as `PGPASSWORD` in its environment (`docker compose exec -e PGPASSWORD`), never on a command line or in the output. Under the stack's trust auth (decision 57) PostgreSQL does not check them: the login succeeds as the named role whatever password is sent. What the script proves is the role's privileges and the trigger, not a password. It prints each attempt's database error. An attempt counts as refused only when psql failed with `permission denied for table ledger_events` (the privilege check, decision 6 and `registry/migrations/versions/0002_ledger_guard.py`) or the trigger's `ledger_events is insert-only`; a failed login or any other error does not count, so a broken setup cannot pass. The superuser reads the event's `payload_hash` before and after; it must be unchanged. Exit 0 only for 4 of 4 refused and the event unchanged. On the stack all four answer "permission denied": both roles fail on privilege before the trigger is reached.
+
+Edited by review C of 2026-12-07: the passwords are not checked under trust auth.
 
 **Affects.** WP13, WP15, `docs/DEMO_SCRIPT.md`.
 
@@ -1428,7 +1436,11 @@ This amends decision 79.
 
 **Decision (ASSUMED, WP13).** Decision 24's route is `GET /api/registry/headers?seq=N`, where N is a whole number from 1 (at most 16 digits); anything else is 422 `VALIDATION_ERROR` and no registry call. It calls `GET /v1/ledger/events?view=headers&after_seq=max(0, N-6)&limit=11` with the auditor key (decision 21), so five events on each side of N, and answers `{events, head_seq}` with each event rebuilt from the seven header fields of `LedgerEvent` (seq, event_type, payload_hash, prev_hash, event_hash, recorded_at, schema_version): a payload cannot pass through even if the registry sent one. It runs no session check, takes no cookie or bank token, and is the single exception of decision 20; `test/registry-routes.test.ts` names it and still sweeps every other route for 401. Errors and `Cache-Control: no-store` are as decision 105. The browser calls it through `src/lib/api/headers-client.ts`; the shared same-origin `call()` moved to `src/lib/api/console-route.ts`.
 
-**Affects.** WP13, WP15.
+For `docs/THREAT_MODEL.md` (WP17): this route is open. Anyone who reaches the console's port reads, with no session, at most 11 ledger header rows per request (seq, event type, hashes, recorded at, schema version) and never a payload, served under the auditor key. WP17 records it as a layer 3 row next to decision 24's.
+
+Edited by review C of 2026-12-07: the threat model note.
+
+**Affects.** WP13, WP15, WP17.
 
 ## 113. Auditor screen
 
