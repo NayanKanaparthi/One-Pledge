@@ -123,6 +123,11 @@ Status words:
 | 107 | Operator search and ledger table | ASSUMED | Case-insensitive substring match of the trimmed text over each fetched event's shown text; hit count; the table pages the fetched list 100 rows at a time (WP12). |
 | 108 | Bundle secret check | ASSUMED | `npm run check:bundle` searches `.next/static` for the auditor key, the operator password, its hash and the session secret, fails on a hit, an unset value or no build; CI runs it with throwaway values (WP12). |
 | 109 | Recorded `view=full` fixture | ASSUMED | `console/test/fixtures/ledger_events.full.json`: 13 events of every event type present after S08, copied unchanged from the stack registry's answer, with its `head_seq` (WP12). |
+| 110 | `tamper-try.sh` | ASSUMED | Four logins (registry app and owner role; UPDATE and DELETE of one event, default seq 5); refused only on "permission denied" or the trigger's message; event unchanged; exit 0 only for 4 of 4 (WP13). |
+| 111 | `tamper-force.sh` | ASSUMED | Stack guard (Compose project `onepledge-stack`, database `<prefix>_registry`); one superuser transaction with `SET LOCAL session_replication_role = replica` sets one `payload_hash` to 64 zeros; default the first LOCK_ACQUIRED; verify confirmed at S08 (WP13). |
+| 112 | Auditor headers route | ASSUMED | `GET /api/registry/headers?seq=N`: `view=headers`, five events either side, each rebuilt from the seven header fields; no session gate (decision 24); 422 for a bad seq (WP13). |
+| 113 | Auditor screen | ASSUMED | Stored report on load, Verify replaces it; registry chain section with failures; ledger headers around the first failure's `first_bad_event_seq` in the bank's order, that row marked; other sections' statuses (WP13). |
+| 114 | Tests of the tamper scripts | ASSUMED | The console test suite runs both scripts against a fake `docker` on PATH; the live run is the done-check (WP13). |
 
 ---
 
@@ -1401,6 +1406,43 @@ This amends decision 79.
 **Decision (ASSUMED, WP12).** Decision 15's gap is filled by `console/test/fixtures/ledger_events.full.json`, recorded from the layer 3 stack's registry after `reset.sh` and `replay-to.sh S08`, through `GET /v1/ledger/events?view=full` with the auditor key read inside a subshell. It keeps 13 of the 4616 events unchanged (seq 1 to 6, 505 and 1916 to 1921: every event type present at S08, namely MEMBER_JOINED, CHECKPOINT_SIGNED, LOCK_ACQUIRED, CERTIFICATE_ISSUED, CONFLICT_DETECTED and CASE_OPENED) and the answer's `head_seq` 4616. A test checks the `LedgerEvent` keys, the 64-hex hashes, the order and the absence of any VIN-shaped string. It holds codes and registry ids only, no secret.
 
 **Affects.** WP12, WP15.
+
+## 110. `tamper-try.sh`
+
+**Decision (ASSUMED, WP13).** `infra/scripts/tamper-try.sh [SEQ]` (default 5, the first event after genesis on a replayed stack) makes four attempts on the layer 3 stack's registry database, each a separate psql login inside the `postgres` container over TCP: `UPDATE ledger_events SET payload_hash = repeat('0', 64) WHERE seq = N` and `DELETE FROM ledger_events WHERE seq = N`, as `<prefix>_registry_app` and as `<prefix>_registry_owner`. The two passwords are read from `infra/.env.stack` and reach psql only as `PGPASSWORD` in its environment (`docker compose exec -e PGPASSWORD`), never on a command line or in the output. It prints each attempt's database error. An attempt counts as refused only when psql failed with `permission denied for table ledger_events` (the privilege check, decision 6 and `registry/migrations/versions/0002_ledger_guard.py`) or the trigger's `ledger_events is insert-only`; a failed login or any other error does not count, so a broken setup cannot pass. The superuser reads the event's `payload_hash` before and after; it must be unchanged. Exit 0 only for 4 of 4 refused and the event unchanged. On the stack all four answer "permission denied": both roles fail on privilege before the trigger is reached.
+
+**Affects.** WP13, WP15, `docs/DEMO_SCRIPT.md`.
+
+## 111. `tamper-force.sh`
+
+**Decision (ASSUMED, WP13).**
+
+- `infra/scripts/tamper-force.sh [SEQ]` refuses (exit 1, no write) unless: the `postgres` service of `infra/compose.yaml` is running, its container's `com.docker.compose.project` label is `onepledge-stack` (the script unsets `COMPOSE_PROJECT_NAME`, which would otherwise rename the project), the database `<prefix>_registry` exists with `ledger_events`, and the seq exists. So it never touches the layer 1 Compose file's database or a test database.
+- The edit is one transaction as `postgres`: `BEGIN; SET LOCAL session_replication_role = replica;` then one `UPDATE ledger_events SET payload_hash = repeat('0', 64) WHERE seq = N`, `COMMIT`. `SET LOCAL` keeps the triggers off for that transaction only, the method layer 2's own test uses (`registry/tests/test_cli.py`). Exactly one row must change. It prints the seq and that `reset.sh` undoes it (decision 7).
+- The default seq is the first `LOCK_ACQUIRED` event, a scene 1 pledge inside a signed checkpoint.
+- Confirmed before the screen was built (WP13 "Work"): after `reset.sh` and `replay-to.sh S08`, the script edited seq 5, and `POST /v1/integrity/verify` as `admin@harbor.example` answered 200 with `status` BROKEN and one `registry_chain.failures[]` entry: checkpoint 2, `CHAIN_BREAK`, `first_bad_event_seq` 5. The bank recomputes each event's header hash, `payload_hash` included (`bank_agent/.../domain/checkpoint_rules.py`).
+
+**Affects.** WP13, WP15, `docs/DEMO_SCRIPT.md`.
+
+## 112. Auditor headers route
+
+**Decision (ASSUMED, WP13).** Decision 24's route is `GET /api/registry/headers?seq=N`, where N is a whole number from 1 (at most 16 digits); anything else is 422 `VALIDATION_ERROR` and no registry call. It calls `GET /v1/ledger/events?view=headers&after_seq=max(0, N-6)&limit=11` with the auditor key (decision 21), so five events on each side of N, and answers `{events, head_seq}` with each event rebuilt from the seven header fields of `LedgerEvent` (seq, event_type, payload_hash, prev_hash, event_hash, recorded_at, schema_version): a payload cannot pass through even if the registry sent one. It runs no session check, takes no cookie or bank token, and is the single exception of decision 20; `test/registry-routes.test.ts` names it and still sweeps every other route for 401. Errors and `Cache-Control: no-store` are as decision 105. The browser calls it through `src/lib/api/headers-client.ts`; the shared same-origin `call()` moved to `src/lib/api/console-route.ts`.
+
+**Affects.** WP13, WP15.
+
+## 113. Auditor screen
+
+**Decision (ASSUMED, WP13).** `/auditor`, shown where `roles.ts` gives the `auditor` screen (decision 10; `built` is now true), loads `GET /v1/integrity` and shows its status and times. Verify (`canDo(role, "VERIFY_INTEGRITY")`) calls `POST /v1/integrity/verify` on the tab's bank, and its report replaces the shown one; an error (401, 403, 422, 502, 503, or no answer) is shown with `ErrorState` and the shown report stays. The registry chain section shows its status, checkpoints received and verified, the last verified checkpoint and each failure (checkpoint seq, failure reason, first bad event seq, received at). When a failure has a `first_bad_event_seq`, the screen asks decision 112's route for the headers around the first such failure in the bank's order (the bank sorts failures by that seq) and marks every row whose seq a failure names: `aria-current`, a "First bad entry" label and a highlight. A report with no failure says "No break found." and asks for no headers. The other sections' statuses are listed as the bank reported them. The console compares no hash.
+
+**Affects.** WP13, WP15.
+
+## 114. Tests of the tamper scripts
+
+**Question.** Layer 3 has no shell test runner, and the scripts need a live database.
+
+**Decision (ASSUMED, WP13).** `console/test/tamper-scripts.test.ts` copies each script into a temporary repository layout with its own `.env` and `infra/.env.stack`, puts a fake `docker` first on PATH, and runs the real script. The fake logs each call and its stdin and answers as PostgreSQL would, chosen per test (refusal, trigger message, success, failed login, another error, changed hash, wrong Compose project, missing database). The tests prove what each script sends and when it exits 0, 1 or 2, and that no password reaches argv or output; CI runs them in the console job. The live runs on the stack are the done-check.
+
+**Affects.** WP13, WP16.
 
 ---
 

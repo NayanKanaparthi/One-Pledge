@@ -83,3 +83,40 @@ export async function readLatestCheckpoint(): Promise<RegistryAnswer<SignedCheck
     return NO_ANSWER;
   }
 }
+
+/** Events shown on each side of a seq on the Auditor screen (SPEC_DECISIONS 112). */
+export const HEADERS_AROUND = 5;
+
+/** The hash chain header fields of `registry.yaml` LedgerEvent: everything but the payload. */
+export type LedgerHeader = Omit<LedgerEvent, "payload">;
+export interface LedgerHeaderPage {
+  events: LedgerHeader[];
+  head_seq: number;
+}
+
+/**
+ * The ledger headers around one seq (SPEC_DECISIONS 24, 112): `view=headers` only, five events on
+ * each side. Each event is rebuilt from the header fields, so no payload can pass through even if
+ * the registry sent one.
+ */
+export async function readLedgerHeaders(seq: number): Promise<RegistryAnswer<LedgerHeaderPage>> {
+  const client = auditorClient();
+  if (!client) return NOT_CONFIGURED;
+  const page = await eventsPage(
+    client,
+    Math.max(0, seq - HEADERS_AROUND - 1),
+    "headers",
+    2 * HEADERS_AROUND + 1,
+  );
+  if (!page.ok) return page;
+  const events = page.data.events.map((e) => ({
+    seq: e.seq,
+    event_type: e.event_type,
+    payload_hash: e.payload_hash,
+    prev_hash: e.prev_hash,
+    event_hash: e.event_hash,
+    recorded_at: e.recorded_at,
+    schema_version: e.schema_version,
+  }));
+  return { ok: true, data: { events, head_seq: page.data.head_seq } };
+}

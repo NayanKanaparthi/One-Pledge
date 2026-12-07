@@ -84,8 +84,14 @@ describe("signed-in area", () => {
     useBank(() => json(me("ADMIN")));
     renderPage();
     await screen.findByTestId("shell-context");
-    // The Auditor screen is built in WP13; until then ADMIN has no entry at all.
-    expect(screen.queryByRole("navigation")).toBeNull();
+    // WP13 built the Auditor screen: it is ADMIN's only entry (decision 9).
+    const nav = await screen.findByRole("navigation");
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((a) => a.textContent),
+    ).toEqual(["Auditor"]);
+    expect(within(nav).getByRole("link", { name: "Auditor" })).toHaveAttribute("href", "/auditor");
   });
 
   it.each([

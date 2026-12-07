@@ -1,14 +1,16 @@
 // @vitest-environment node
-// The console's registry routes (SPEC 8.1; SPEC_DECISIONS 3, 20, 21, 29, 105): every one refuses a
-// request without the operator session and then calls nothing; with it, the auditor key goes to the
-// registry only, `view=full` is asked for, paging stops at the head seq, and errors carry no key,
-// URL or stack trace.
+// The console's registry routes (SPEC 8.1; SPEC_DECISIONS 3, 20, 21, 24, 29, 105, 112): every one
+// but the Auditor headers route refuses a request without the operator session and then calls
+// nothing; with it, the auditor key goes to the registry only, `view=full` is asked for, paging stops
+// at the head seq, and errors carry no key, URL or stack trace. The headers route answers without a
+// session, asks for `view=headers` only and returns no payload.
 import { readdirSync } from "node:fs";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET as getCheckpoint } from "@/app/api/registry/checkpoint/route";
+import { GET as getHeaders } from "@/app/api/registry/headers/route";
 import { GET as getLedger } from "@/app/api/registry/ledger/route";
 import { SESSION_COOKIE, createSession } from "@/lib/operator/session";
 
@@ -16,6 +18,8 @@ const KEY = "opa_test-auditor-key-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123";
 const SECRET = "test-session-secret-0123456789";
 const REGISTRY = "http://registry.test:8400";
 const ROUTES_DIR = path.resolve(__dirname, "..", "src", "app", "api", "registry");
+/** The single route without the operator session gate (decision 24, the exception of decision 20). */
+const HEADERS_ROUTE = path.join("headers", "route.ts");
 
 interface Seen {
   url: URL;
@@ -90,11 +94,15 @@ describe("registry routes", () => {
     vi.unstubAllGlobals();
   });
 
-  it("finds the operator's two routes under src/app/api/registry/", () => {
-    expect(routeFiles().sort()).toEqual(["checkpoint/route.ts", "ledger/route.ts"]);
+  it("finds the operator's two routes and the Auditor headers route under src/app/api/registry/", () => {
+    expect(routeFiles().sort()).toEqual([
+      "checkpoint/route.ts",
+      "headers/route.ts",
+      "ledger/route.ts",
+    ]);
   });
 
-  it.each(routeFiles())(
+  it.each(routeFiles().filter((file) => file !== HEADERS_ROUTE))(
     "%s answers 401 without the session, or with a forged one, and calls nothing",
     async (file) => {
       const seen = stubRegistry(() => json({}));
@@ -174,5 +182,84 @@ describe("registry routes", () => {
     const response = await getCheckpoint(request(createSession(SECRET)));
     expect(response.status).toBe(503);
     expect(seen).toEqual([]);
+  });
+
+  describe("the Auditor headers route", () => {
+    const headersRequest = (seq: string, cookie?: string) =>
+      new Request(`http://localhost:3000/api/registry/headers?seq=${seq}`, {
+        headers: cookie ? { cookie: `${SESSION_COOKIE}=${cookie}` } : {},
+      });
+
+    it("answers without a session, while the operator's routes still answer 401", async () => {
+      stubRegistry(ledger(40));
+      const response = await getHeaders(headersRequest("20"));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect((await getLedger(request())).status).toBe(401);
+      expect((await getCheckpoint(request())).status).toBe(401);
+    });
+
+    it("asks for view=headers, five events either side of the seq, with the auditor key", async () => {
+      const seen = stubRegistry(ledger(40));
+      const body = await (await getHeaders(headersRequest("20"))).json();
+      expect(seen).toHaveLength(1);
+      expect(seen[0]!.url.pathname).toBe("/v1/ledger/events");
+      expect(seen[0]!.url.searchParams.get("view")).toBe("headers");
+      expect(seen[0]!.url.searchParams.get("after_seq")).toBe("14");
+      expect(seen[0]!.url.searchParams.get("limit")).toBe("11");
+      expect(seen[0]!.key).toBe(KEY);
+      expect(body.events.map((e: { seq: number }) => e.seq)).toEqual([
+        15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
+      ]);
+      expect(body.head_seq).toBe(40);
+    });
+
+    it("starts at seq 1 near the start of the ledger", async () => {
+      const seen = stubRegistry(ledger(40));
+      const body = await (await getHeaders(headersRequest("3"))).json();
+      expect(seen[0]!.url.searchParams.get("after_seq")).toBe("0");
+      expect(body.events[0].seq).toBe(1);
+    });
+
+    it("returns no payload even when the registry sends one, and never the key", async () => {
+      stubRegistry(ledger(40));
+      const text = await (await getHeaders(headersRequest("20"))).text();
+      expect(text).not.toContain('payload"');
+      expect(text).not.toContain("lock-20");
+      expect(text).not.toContain(KEY);
+      for (const event of JSON.parse(text).events) {
+        expect(Object.keys(event).sort()).toEqual([
+          "event_hash",
+          "event_type",
+          "payload_hash",
+          "prev_hash",
+          "recorded_at",
+          "schema_version",
+          "seq",
+        ]);
+      }
+    });
+
+    it.each(["", "0", "-1", "abc", "1.5", "5;DROP", "99999999999999999"])(
+      "answers 422 for seq=%s and calls nothing",
+      async (seq) => {
+        const seen = stubRegistry(() => json({}));
+        const response = await getHeaders(headersRequest(seq));
+        expect(response.status).toBe(422);
+        expect((await response.json()).error.code).toBe("VALIDATION_ERROR");
+        expect(seen).toEqual([]);
+      },
+    );
+
+    it("answers 502 with a fixed sentence when the registry is down", async () => {
+      vi.stubGlobal("fetch", async () => {
+        throw new TypeError(`connect ECONNREFUSED ${REGISTRY}`);
+      });
+      const response = await getHeaders(headersRequest("20"));
+      expect(response.status).toBe(502);
+      const text = await response.text();
+      expect(JSON.parse(text).error.message).toBe("The registry did not answer.");
+      expect(text).not.toContain("registry.test");
+    });
   });
 });
