@@ -8,46 +8,52 @@ import { useState } from "react";
 import { EmptyState } from "@/components/state/empty-state";
 import { DataTable, type Column } from "@/components/table/data-table";
 import { Pager } from "@/components/table/pager";
+import { Tag } from "@/components/status/tag";
+import { MonoValue } from "@/components/value/mono-value";
 
 import { payloadText } from "./ledger-search";
 import type { LedgerEvent } from "./use-ledger";
 
 export const ROWS_PER_PAGE = 100;
 
-const MONO = "font-mono text-xs break-all";
-
 const COLUMNS: readonly Column<LedgerEvent>[] = [
   {
     id: "seq",
     header: "Seq",
     align: "right",
-    cell: (e) => <span data-testid="event-seq">{e.seq}</span>,
-  },
-  {
-    id: "type",
-    header: "Event type",
     cell: (e) => (
-      <span className="font-mono text-xs" data-testid="event-type">
-        {e.event_type}
+      <span className="font-mono text-xs font-semibold" data-testid="event-seq">
+        {e.seq}
       </span>
     ),
   },
   {
+    id: "type",
+    header: "Event type",
+    cell: (e) => <Tag value={e.event_type} testId="event-type" />,
+  },
+  {
     id: "recorded",
     header: "Recorded at",
-    cell: (e) => <span className={MONO}>{e.recorded_at}</span>,
+    cell: (e) => <span className="font-mono text-xs whitespace-nowrap">{e.recorded_at}</span>,
   },
   {
     id: "hashes",
     header: "Hashes",
     cell: (e) => (
-      <dl className={MONO}>
+      <dl className="grid grid-cols-[max-content_auto] items-center gap-x-2 font-mono text-xs">
         <dt className="text-muted-foreground">payload</dt>
-        <dd>{e.payload_hash}</dd>
+        <dd>
+          <MonoValue value={e.payload_hash} label={`payload hash of seq ${e.seq}`} truncate />
+        </dd>
         <dt className="text-muted-foreground">prev</dt>
-        <dd>{e.prev_hash}</dd>
+        <dd>
+          <MonoValue value={e.prev_hash} label={`prev hash of seq ${e.seq}`} truncate />
+        </dd>
         <dt className="text-muted-foreground">event</dt>
-        <dd>{e.event_hash}</dd>
+        <dd>
+          <MonoValue value={e.event_hash} label={`event hash of seq ${e.seq}`} truncate />
+        </dd>
       </dl>
     ),
   },
@@ -58,7 +64,7 @@ const COLUMNS: readonly Column<LedgerEvent>[] = [
       <pre
         tabIndex={0}
         aria-label={`Payload of event ${e.seq}`}
-        className="max-h-40 max-w-md overflow-auto rounded-md border border-border p-2 text-xs"
+        className="max-h-40 max-w-md min-w-72 overflow-auto rounded-lg bg-muted p-2 text-xs"
         data-testid="event-payload"
       >
         {payloadText(e)}

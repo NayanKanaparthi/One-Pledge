@@ -1,3 +1,5 @@
+import { BUTTON } from "@/components/ui/controls";
+
 export interface PagerProps {
   /** `limit`, `offset` and `total` of the page the service returned. */
   limit: number;
@@ -6,9 +8,6 @@ export interface PagerProps {
   /** Reports the offset of the page the person asked for; the feature's hook fetches it. */
   onOffsetChange: (offset: number) => void;
 }
-
-const BUTTON =
-  "rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring";
 
 /** The rows shown out of `total`, with Previous and Next (SPEC 6.3: contract paging, show total). */
 export function Pager({ limit, offset, total, onOffsetChange }: PagerProps) {

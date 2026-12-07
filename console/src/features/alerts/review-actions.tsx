@@ -8,13 +8,12 @@ import { useState, type FormEvent } from "react";
 import { ErrorState } from "@/components/state/error-state";
 import { canDo } from "@/config/roles";
 import { useBankSession } from "@/features/auth/session-provider";
+import { BUTTON } from "@/components/ui/controls";
 
 import { useAlertReview, type Alert, type AlertReviewRequest } from "./use-alerts";
 
-const BUTTON =
-  "rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-accent disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring";
 const FIELD =
-  "mt-1 block w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring";
+  "mt-1 block w-full rounded-lg border border-input bg-surface px-3 py-2 text-ink text-sm focus-visible:outline-2 focus-visible:outline-ring";
 const POSITIONS = ["DATA_ERROR", "CONFIRMED_DOUBLE_PLEDGE"] as const;
 export const NOTE_MAX = 500;
 
@@ -49,7 +48,7 @@ export function ReviewActions({
 
   if (!start && !submit) return null;
   return (
-    <section aria-labelledby="review-heading" className="mt-6">
+    <section aria-labelledby="review-heading" className="op-card">
       <h2 id="review-heading" className="mb-3 text-lg font-semibold">
         Review
       </h2>

@@ -2,11 +2,15 @@
 
 // One certificate with its signed body (SPEC 7 scene 2; SPEC_DECISIONS 88). The bank checked the
 // signature and the body hash; the page shows its answer and the values as text. The console
-// recomputes and verifies nothing.
+// recomputes and verifies nothing. A fixed record (DESIGN_DIRECTION 4.3): the bank's verified answer
+// first, then ids and hashes in mono with copy, in the same order on every certificate.
 import { useParams } from "next/navigation";
 
 import { ErrorState } from "@/components/state/error-state";
 import { LoadingState } from "@/components/state/loading-state";
+import { StatusBanner } from "@/components/status/status-banner";
+import { StatusPill } from "@/components/status/status-pill";
+import { MonoValue } from "@/components/value/mono-value";
 import { isUuid } from "@/lib/format";
 
 import { useCertificateDetail, type Certificate } from "./use-certificates";
@@ -31,27 +35,42 @@ function Detail({ certificateId }: { certificateId: string }) {
   const { certificate, body, signature } = loaded.data;
   return (
     <>
+      <div className="mt-6">
+        <StatusBanner
+          status={certificate.verified ? "Yes" : "No"}
+          tone={certificate.verified ? "good" : "problem"}
+          title="Verified by the bank"
+        >
+          <p data-testid="certificate-verified" className="flex flex-wrap items-center gap-2">
+            <StatusPill
+              value={certificate.verified ? "Yes" : "No"}
+              tone={certificate.verified ? "good" : "problem"}
+            />
+            <span className="sr-only">, </span>
+            <span className="font-mono text-xs">{certificate.verified_at}</span>
+            {certificate.failure_reason ? (
+              <>
+                <span className="sr-only">, </span>
+                <span className="font-mono text-xs">{certificate.failure_reason}</span>
+              </>
+            ) : null}
+          </p>
+        </StatusBanner>
+      </div>
       <dl
-        className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2"
+        className="op-card mt-6 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2"
         data-testid="certificate-fields"
       >
         {FIELDS.map(({ key, label }) => (
-          <div key={key}>
+          <div key={key} className="min-w-0">
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="font-mono text-xs break-all" data-testid={`field-${key}`}>
-              {String(certificate[key])}
+            <dd className="mt-0.5">
+              <MonoValue value={String(certificate[key])} label={label} testId={`field-${key}`} />
             </dd>
           </div>
         ))}
-        <div>
-          <dt className="text-muted-foreground">Verified by the bank</dt>
-          <dd data-testid="certificate-verified">
-            {certificate.verified ? "Yes" : "No"}, {certificate.verified_at}
-            {certificate.failure_reason ? `, ${certificate.failure_reason}` : ""}
-          </dd>
-        </div>
       </dl>
-      <section aria-labelledby="signature-heading" className="mt-6">
+      <section aria-labelledby="signature-heading" className="op-card mt-6">
         <h2 id="signature-heading" className="mb-2 text-lg font-semibold">
           Signature
         </h2>
@@ -63,14 +82,14 @@ function Detail({ certificateId }: { certificateId: string }) {
           {signature}
         </p>
       </section>
-      <section aria-labelledby="body-heading" className="mt-6">
+      <section aria-labelledby="body-heading" className="op-card mt-6">
         <h2 id="body-heading" className="mb-2 text-lg font-semibold">
           Signed body
         </h2>
         <pre
           tabIndex={0}
           aria-label="Signed certificate body"
-          className="max-h-96 overflow-auto rounded-md border border-border p-3 text-xs"
+          className="max-h-96 overflow-auto rounded-lg bg-muted p-3 text-xs"
           data-testid="certificate-body"
         >
           {JSON.stringify(body, null, 2)}

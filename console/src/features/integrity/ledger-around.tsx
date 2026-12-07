@@ -5,11 +5,13 @@
 // marked; the console compares no hash itself.
 import { ErrorState } from "@/components/state/error-state";
 import { LoadingState } from "@/components/state/loading-state";
+import { StatusPill } from "@/components/status/status-pill";
+import { Tag } from "@/components/status/tag";
+import { MonoValue } from "@/components/value/mono-value";
 import { cn } from "@/lib/utils";
 
 import { useLedgerHeaders } from "./use-integrity";
 
-const MONO = "font-mono text-xs break-all";
 const HEADERS = ["Seq", "Event type", "Recorded at", "Payload hash", "Prev hash", "Event hash"];
 
 export function LedgerAround({ seq, marked }: { seq: number; marked: readonly number[] }) {
@@ -29,14 +31,21 @@ export function LedgerAround({ seq, marked }: { seq: number; marked: readonly nu
           role="region"
           aria-label={`Ledger headers around seq ${seq}`}
           tabIndex={0}
-          className="overflow-x-auto rounded-md border border-border focus-visible:outline-2 focus-visible:outline-ring"
+          className="overflow-x-auto rounded-xl border border-border bg-surface focus-visible:outline-2 focus-visible:outline-ring"
         >
-          <table className="w-full border-collapse text-sm" data-testid="ledger-around">
+          <table
+            className="op-table w-full border-collapse font-mono text-xs"
+            data-testid="ledger-around"
+          >
             <caption className="sr-only">Ledger headers around seq {seq}</caption>
             <thead className="bg-muted text-left">
               <tr>
                 {HEADERS.map((h) => (
-                  <th key={h} scope="col" className="px-3 py-2 font-medium text-muted-foreground">
+                  <th
+                    key={h}
+                    scope="col"
+                    className="border-b border-border px-3 py-2 font-sans text-xs font-medium whitespace-nowrap text-muted-foreground"
+                  >
                     {h}
                   </th>
                 ))}
@@ -51,21 +60,44 @@ export function LedgerAround({ seq, marked }: { seq: number; marked: readonly nu
                     aria-current={bad ? "true" : undefined}
                     data-testid={bad ? "bad-event-row" : "header-row"}
                     className={cn(
-                      "border-t border-border",
-                      bad && "bg-destructive/10 outline outline-2 outline-destructive",
+                      "border-t border-border first:border-t-0",
+                      bad && "bg-problem-bg",
                     )}
                   >
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      <span data-testid="header-seq">{e.seq}</span>
-                      {bad ? (
-                        <span className="ml-2 font-semibold text-foreground">First bad entry</span>
-                      ) : null}
+                    <td
+                      className={cn(
+                        "border-l-4 px-3 py-2 whitespace-nowrap tabular-nums",
+                        bad ? "border-l-problem-fg" : "border-l-transparent",
+                      )}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <span data-testid="header-seq" className="font-semibold">
+                          {e.seq}
+                        </span>
+                        {bad ? <StatusPill value="First bad entry" tone="problem" /> : null}
+                      </span>
                     </td>
-                    <td className="px-3 py-2 font-mono text-xs">{e.event_type}</td>
-                    <td className={cn("px-3 py-2", MONO)}>{e.recorded_at}</td>
-                    <td className={cn("px-3 py-2", MONO)}>{e.payload_hash}</td>
-                    <td className={cn("px-3 py-2", MONO)}>{e.prev_hash}</td>
-                    <td className={cn("px-3 py-2", MONO)}>{e.event_hash}</td>
+                    <td className="px-3 py-2">
+                      <Tag value={e.event_type} />
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap">{e.recorded_at}</td>
+                    <td className="px-3 py-2">
+                      <MonoValue
+                        value={e.payload_hash}
+                        label={`payload hash of seq ${e.seq}`}
+                        truncate
+                      />
+                    </td>
+                    <td className="px-3 py-2">
+                      <MonoValue value={e.prev_hash} label={`prev hash of seq ${e.seq}`} truncate />
+                    </td>
+                    <td className="px-3 py-2">
+                      <MonoValue
+                        value={e.event_hash}
+                        label={`event hash of seq ${e.seq}`}
+                        truncate
+                      />
+                    </td>
                   </tr>
                 );
               })}

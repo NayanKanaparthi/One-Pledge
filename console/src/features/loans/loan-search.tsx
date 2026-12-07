@@ -8,12 +8,12 @@ import { useState, type FormEvent } from "react";
 import type { Column } from "@/components/table/data-table";
 import type { ListState } from "@/components/table/list-state";
 import { ListView } from "@/components/table/list-view";
+import { BUTTON } from "@/components/ui/controls";
 
 import { useLoanSearch, type Loan, type LoanSearchRequest, type SearchState } from "./use-loans";
 
 const FIELD =
-  "mt-1 block rounded-md border border-border bg-background px-3 py-2 font-mono text-sm focus-visible:outline-2 focus-visible:outline-ring";
-const BUTTON = "rounded-md border border-border px-3 py-2 text-sm";
+  "mt-1 block rounded-lg border border-input bg-surface px-3 py-2 text-ink font-mono text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
 function asListState(state: SearchState): ListState<Loan> {
   if (state.status === "done") return { status: "ready", page: state.page };
@@ -50,7 +50,7 @@ export function LoanSearch({ columns, onSelectAll }: LoanSearchProps) {
   }
 
   return (
-    <section aria-labelledby="search-heading" className="mb-6">
+    <section aria-labelledby="search-heading" className="op-card mb-6">
       <h2 id="search-heading" className="mb-2 text-lg font-semibold">
         Search
       </h2>

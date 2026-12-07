@@ -21,55 +21,76 @@ export interface AppShellProps {
   children: ReactNode;
 }
 
-/** The frame of every console page: skip link, header, navigation and main content. */
+function Wordmark() {
+  return (
+    <p className="flex items-center gap-2 text-base font-semibold tracking-tight">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+        <rect width="24" height="24" rx="6" fill="var(--ink)" />
+        <path d="M8 12.5l2.75 2.75L16 9.5" fill="none" stroke="var(--surface)" strokeWidth="2.25" />
+      </svg>
+      OnePledge
+    </p>
+  );
+}
+
+/**
+ * The frame of every console page (docs/layer3/DESIGN_DIRECTION.md 4.1): skip link, a quiet header
+ * with the login's context and Sign out, a left sidebar with the role's screens, and the main
+ * content. Bank, operator and auditor pages share it.
+ */
 export function AppShell({ nav, currentHref, context, headerAction, children }: AppShellProps) {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-10 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground"
       >
         Skip to main content
       </a>
-      <header className="border-b border-border">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-          <div>
-            <p className="text-lg font-semibold tracking-tight">OnePledge</p>
+      <header className="border-b border-border bg-sidebar">
+        <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1">
+            <Wordmark />
             {context ? (
               <p className="text-sm text-muted-foreground" data-testid="shell-context">
                 {context}
               </p>
             ) : null}
           </div>
-          {nav.length > 0 ? (
-            <nav aria-label="Main">
-              <ul className="flex flex-wrap gap-1">
-                {nav.map((item) => {
-                  const current = item.href === currentHref;
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        aria-current={current ? "page" : undefined}
-                        className={cn(
-                          "rounded-md px-3 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring",
-                          current && "bg-accent text-accent-foreground",
-                        )}
-                      >
-                        {item.label}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </nav>
-          ) : null}
           {headerAction}
         </div>
       </header>
-      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">
-        {children}
-      </main>
+      <div className="flex flex-1 flex-col md:flex-row">
+        {nav.length > 0 ? (
+          <nav
+            aria-label="Main"
+            className="shrink-0 border-b border-border bg-sidebar px-3 py-3 md:w-52 md:border-r md:border-b-0 md:border-r-[var(--sidebar-line)] md:py-5"
+          >
+            <ul className="flex flex-wrap gap-0.5 md:block md:space-y-0.5">
+              {nav.map((item) => {
+                const current = item.href === currentHref;
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      aria-current={current ? "page" : undefined}
+                      className={cn(
+                        "block rounded-md px-2.5 py-1.5 text-sm text-ink-muted hover:bg-accent hover:text-ink focus-visible:outline-2 focus-visible:outline-ring",
+                        current && "bg-surface font-medium text-ink ring-1 ring-hairline",
+                      )}
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        ) : null}
+        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-6 py-8">
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

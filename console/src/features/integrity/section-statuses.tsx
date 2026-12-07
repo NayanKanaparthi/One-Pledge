@@ -1,5 +1,7 @@
 // The status of each other section of the bank's integrity report (SPEC_DECISIONS 113), as the bank
 // reported it. The console judges nothing.
+import { StatusPill } from "@/components/status/status-pill";
+
 import type { IntegrityReport } from "./use-integrity";
 
 const SECTIONS: readonly { field: keyof IntegrityReport; label: string }[] = [
@@ -27,8 +29,8 @@ export function SectionStatuses({ report }: { report: IntegrityReport }) {
         {shown.map(({ field, label, status }) => (
           <div key={field}>
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="font-mono" data-testid={`section-${field}`}>
-              {status}
+            <dd className="mt-1">
+              <StatusPill value={status} testId={`section-${field}`} />
             </dd>
           </div>
         ))}

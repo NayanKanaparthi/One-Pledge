@@ -31,18 +31,18 @@ export function DataTable<Row>({ caption, columns, rows, rowKey }: DataTableProp
       role="region"
       aria-label={`${caption} table`}
       tabIndex={0}
-      className="overflow-x-auto rounded-md border border-border focus-visible:outline-2 focus-visible:outline-ring"
+      className="overflow-x-auto rounded-xl border border-border bg-surface focus-visible:outline-2 focus-visible:outline-ring"
     >
-      <table className="w-full border-collapse text-sm" data-testid="data-table">
+      <table className="op-table w-full border-collapse text-sm" data-testid="data-table">
         <caption className="sr-only">{caption}</caption>
-        <thead className="bg-muted text-left">
+        <thead className="sticky top-0 bg-muted text-left">
           <tr>
             {columns.map((column) => (
               <th
                 key={column.id}
                 scope="col"
                 className={cn(
-                  "px-3 py-2 font-medium text-muted-foreground",
+                  "border-b border-border px-3 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground",
                   column.align === "right" && "text-right",
                 )}
               >
@@ -53,11 +53,18 @@ export function DataTable<Row>({ caption, columns, rows, rowKey }: DataTableProp
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={rowKey(row)} className="border-t border-border" data-testid="data-table-row">
+            <tr
+              key={rowKey(row)}
+              className="border-t border-border first:border-t-0 hover:bg-muted/60"
+              data-testid="data-table-row"
+            >
               {columns.map((column) => (
                 <td
                   key={column.id}
-                  className={cn("px-3 py-2", column.align === "right" && "text-right tabular-nums")}
+                  className={cn(
+                    "px-3 py-2 align-middle",
+                    column.align === "right" && "text-right tabular-nums",
+                  )}
                 >
                   {column.cell(row)}
                 </td>

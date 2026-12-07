@@ -6,7 +6,11 @@ export interface LoadingStateProps {
 /** Shown while a request is in flight. Screen readers hear it through the status role. */
 export function LoadingState({ what }: LoadingStateProps) {
   return (
-    <p role="status" className="py-6 text-sm text-muted-foreground" data-testid="loading-state">
+    <p
+      role="status"
+      className="flex items-center gap-2 py-6 text-sm text-muted-foreground"
+      data-testid="loading-state"
+    >
       Loading {what}
     </p>
   );

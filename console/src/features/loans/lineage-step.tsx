@@ -3,6 +3,11 @@
 // readable fields are shown: no idempotency key, no hash and no raw row.
 import Link from "next/link";
 
+import { StatusPill } from "@/components/status/status-pill";
+import { Tag } from "@/components/status/tag";
+
+import { CheckEvidence } from "./check-evidence";
+
 import type { LoanLineage } from "./use-loans";
 
 type Step = LoanLineage["steps"][number];
@@ -45,7 +50,7 @@ function RegistryRequest({ request }: { request: Step["registry_request"] }) {
         {request.response_status ?? "none"}
       </Row>
       <Row label="Registry result" id="request-result">
-        {outcome.result ?? "no answer yet"}
+        {outcome.result ? <StatusPill value={outcome.result} /> : "no answer yet"}
       </Row>
     </dl>
   );
@@ -55,12 +60,16 @@ export function LineageStep({ step }: { step: Step }) {
   return (
     <section
       aria-label={`Tape ${step.file_name}`}
-      className="mt-4 rounded-md border border-border p-4"
+      className="relative mt-4 border-l-2 border-border pb-2 pl-6"
       data-testid="lineage-step"
     >
+      <span
+        aria-hidden="true"
+        className="absolute top-1 -left-[7px] size-3 rounded-full border-2 border-ink bg-surface"
+      />
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
         <Row label="Tape" id="step-tape">
-          <Link href={`/tapes/${step.submission_id}/items`} className="underline">
+          <Link href={`/tapes/${step.submission_id}/items`} className="whitespace-nowrap underline">
             {step.file_name}
           </Link>
         </Row>
@@ -68,7 +77,7 @@ export function LineageStep({ step }: { step: Step }) {
           {step.kind}, {step.as_of_date}
         </Row>
         <Row label="Disposition" id="step-disposition">
-          {step.disposition}
+          <Tag value={step.disposition} />
         </Row>
         <Row label="Certificate" id="step-certificate">
           {step.certificate ? (
@@ -80,7 +89,7 @@ export function LineageStep({ step }: { step: Step }) {
           )}
         </Row>
       </dl>
-      <h3 className="mt-4 mb-1 text-sm font-semibold">Cleaning issues</h3>
+      <h3 className="mt-5 mb-1 text-sm font-semibold">Cleaning issues</h3>
       {step.cleaning_issues.length === 0 ? (
         <p className="text-sm" data-testid="step-issues">
           none
@@ -94,31 +103,28 @@ export function LineageStep({ step }: { step: Step }) {
           ))}
         </ul>
       )}
-      <h3 className="mt-4 mb-1 text-sm font-semibold">Local checks</h3>
+      <h3 className="mt-5 mb-2 text-sm font-semibold">Local checks</h3>
       {step.checks.length === 0 ? (
         <p className="text-sm">none</p>
       ) : (
-        <ul className="space-y-3">
+        <ul className="grid gap-3 sm:grid-cols-2">
           {step.checks.map((c) => (
-            <li key={c.check_id} data-testid="lineage-check">
-              <p className="font-mono text-xs">
-                <span data-testid="check-type">{c.check_type}</span>:{" "}
-                <span data-testid="check-result">{c.result}</span> (
-                <span data-testid="check-reason">{c.reason_code}</span>)
+            <li key={c.check_id} data-testid="lineage-check" className="op-card !p-3">
+              <p className="flex flex-wrap items-center gap-2 text-xs">
+                <StatusPill value={c.result} testId="check-result" />
+                <span className="font-mono font-medium" data-testid="check-type">
+                  {c.check_type}
+                </span>
+                <span className="font-mono text-muted-foreground" data-testid="check-reason">
+                  {c.reason_code}
+                </span>
               </p>
-              <pre
-                tabIndex={0}
-                aria-label={`Evidence for ${c.check_type}`}
-                className="mt-1 max-h-48 overflow-auto rounded-md border border-border p-2 text-xs"
-                data-testid="check-evidence"
-              >
-                {JSON.stringify(c.evidence, null, 2)}
-              </pre>
+              <CheckEvidence evidence={c.evidence} label={`Evidence for ${c.check_type}`} />
             </li>
           ))}
         </ul>
       )}
-      <h3 className="mt-4 mb-1 text-sm font-semibold">Registry</h3>
+      <h3 className="mt-5 mb-1 text-sm font-semibold">Registry</h3>
       <RegistryRequest request={step.registry_request} />
     </section>
   );

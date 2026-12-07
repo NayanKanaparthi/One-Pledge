@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { ErrorState } from "@/components/state/error-state";
 import { LoadingState } from "@/components/state/loading-state";
+import { StatusIcon } from "@/components/status/status-icon";
 
 import { CheckpointView } from "./checkpoint-view";
 import { matchEvents } from "./ledger-search";
@@ -14,7 +15,7 @@ import { LedgerTable } from "./ledger-table";
 import { useLedger, type LedgerEventPage } from "./use-ledger";
 
 const FIELD =
-  "mt-1 block w-full max-w-md rounded-md border border-border bg-background px-3 py-2 font-mono text-sm focus-visible:outline-2 focus-visible:outline-ring";
+  "mt-1 block w-full max-w-md rounded-lg border border-input bg-surface px-3 py-2 font-mono text-sm text-ink focus-visible:outline-2 focus-visible:outline-ring";
 
 function Ledger({ page }: { page: LedgerEventPage }) {
   const [text, setText] = useState("");
@@ -40,7 +41,7 @@ function Ledger({ page }: { page: LedgerEventPage }) {
         </label>
       </form>
       {searching ? (
-        <p className="mb-2 text-sm" role="status" data-testid="ledger-hits">
+        <p className="mb-2 text-sm font-medium" role="status" data-testid="ledger-hits">
           {shown.length} of {page.events.length} events contain the typed text.
         </p>
       ) : null}
@@ -58,8 +59,16 @@ export function OperatorScreen() {
   return (
     <>
       <h1 className="text-2xl font-semibold tracking-tight">What OnePledge sees</h1>
-      <p className="mt-2 mb-6 max-w-prose text-muted-foreground">
+      <p className="mt-2 max-w-prose text-muted-foreground">
         The registry&apos;s ledger as it stores it: codes and registry ids only, no loan value.
+      </p>
+      <p
+        className="mt-4 mb-6 flex max-w-prose items-start gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-muted-foreground"
+        data-testid="codes-only-note"
+      >
+        <StatusIcon tone="neutral" className="mt-1 shrink-0" />
+        By design, this view shows scrambled codes, hashes and registry ids. OnePledge cannot turn a
+        code back into a car, a borrower or an amount.
       </p>
       <h2 className="mb-2 text-lg font-semibold">Latest checkpoint</h2>
       <CheckpointView />

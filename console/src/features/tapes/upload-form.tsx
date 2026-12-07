@@ -13,9 +13,10 @@ import { MAX_PAGE, useFacilities } from "@/features/facilities/use-facilities";
 
 import { UploadError } from "./upload-error";
 import { useTapeUpload } from "./use-tapes";
+import { PRIMARY_BUTTON } from "@/components/ui/controls";
 
 const FIELD =
-  "mt-1 block w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring";
+  "mt-1 block w-full rounded-lg border border-input bg-surface px-3 py-2 text-ink text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
 export function UploadForm() {
   const router = useRouter();
@@ -107,7 +108,7 @@ export function UploadForm() {
         type="submit"
         disabled={state.status === "submitting" || choices.length === 0 || !chosen}
         data-testid="upload-submit"
-        className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+        className={PRIMARY_BUTTON}
       >
         {state.status === "submitting" ? "Uploading" : "Upload"}
       </button>

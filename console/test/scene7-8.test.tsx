@@ -70,6 +70,7 @@ describe("scene 7: release, then a quiet re-lock", () => {
     });
     fireEvent.change(screen.getByTestId("release-date"), { target: { value: "2026-11-12" } });
     fireEvent.click(screen.getByTestId("release-submit"));
+    fireEvent.click(screen.getByTestId("release-confirm"));
     await settle();
     const paths = calls().map((c) => `${c.method} ${new URL(c.url).pathname}`);
     expect(new Set(paths)).toEqual(

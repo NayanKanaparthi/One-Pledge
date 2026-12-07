@@ -7,7 +7,7 @@ export default function TapesPage() {
   return (
     <ScreenGate screen="tapes">
       <h1 className="text-2xl font-semibold tracking-tight">Tapes</h1>
-      <section aria-labelledby="upload-heading" className="mt-6">
+      <section aria-labelledby="upload-heading" className="op-card mt-6">
         <h2 id="upload-heading" className="mb-3 text-lg font-semibold">
           Upload a tape
         </h2>

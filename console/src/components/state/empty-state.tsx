@@ -7,7 +7,7 @@ export interface EmptyStateProps {
 export function EmptyState({ message }: EmptyStateProps) {
   return (
     <div
-      className="rounded-md border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground"
+      className="rounded-xl border border-dashed border-border bg-surface px-4 py-10 text-center text-sm text-muted-foreground"
       data-testid="empty-state"
     >
       <p>{message}</p>

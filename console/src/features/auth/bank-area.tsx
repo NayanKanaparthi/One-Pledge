@@ -11,6 +11,7 @@ import { LoadingState } from "@/components/state/loading-state";
 import { navFor, ROLE_LABELS } from "@/config/roles";
 
 import { SessionProvider, useSessionState } from "./session-provider";
+import { BUTTON } from "@/components/ui/controls";
 
 export function BankArea({ children }: { children: ReactNode }) {
   const state = useSessionState();
@@ -36,12 +37,7 @@ export function BankArea({ children }: { children: ReactNode }) {
         currentHref={pathname}
         context={`${session.bank.bank_name}, ${ROLE_LABELS[session.role]}, ${session.user.email}`}
         headerAction={
-          <button
-            type="button"
-            onClick={session.signOut}
-            data-testid="sign-out"
-            className="rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-          >
+          <button type="button" onClick={session.signOut} data-testid="sign-out" className={BUTTON}>
             Sign out
           </button>
         }
