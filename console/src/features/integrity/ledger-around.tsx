@@ -58,7 +58,7 @@ export function LedgerAround({ seq, marked }: { seq: number; marked: readonly nu
                     <td className="px-3 py-2 text-right tabular-nums">
                       <span data-testid="header-seq">{e.seq}</span>
                       {bad ? (
-                        <span className="ml-2 font-semibold text-destructive">First bad entry</span>
+                        <span className="ml-2 font-semibold text-foreground">First bad entry</span>
                       ) : null}
                     </td>
                     <td className="px-3 py-2 font-mono text-xs">{e.event_type}</td>
