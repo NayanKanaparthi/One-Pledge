@@ -660,6 +660,19 @@ infra/scripts/reset.sh && cd e2e && npx playwright test scene1 scene2 scene3 sce
 
 **Stop.** Ask whether to build WP16.
 
+**Handoff (2026-12-07).**
+
+1. Built: `scene6` to `scene9` and `operator-scan` specs, helpers `tape.ts` (VIN and amount columns of a tape) and `operator.ts` (operator sign-in), `columnTexts`, `allPages` and `runScript`; the chain now runs scene1 to scene6, cross-bank, operator-scan, scene7, scene8, scene9. `e2e/run-scenes.sh` resets, runs every spec and resets again; `e2e/scripts/scan-report.sh` fails on any stack secret in the report. CI job `e2e`: `up.sh`, install, typecheck and format check, `run-scenes.sh`, the scan, the report upload only after a clean scan, `down.sh --volumes`. A separate commit (d8bec86, decision 121) fixes the contrast of the Auditor's "First bad entry" label, which axe found in scene 9.
+2. Done-check: `e2e/run-scenes.sh` exited 0 locally, 16 of 16 passed in 4.1 min between the two resets, with no axe violation. After `git push origin l3/build`, CI run 47879361631 was green on all four jobs; `e2e` passed 16 of 16 in 8.0 min and its scan found no secret. Negative proofs, each undone afterwards: scene8 expecting two LOCKED failed; the operator scan pointed at a loans page found the planted VIN; scene9 expecting the wrong seq failed.
+3. Shown:
+   - scene6: the operator sees codes and a ledger count; a well-formed S08 VIN finds 0 events and LOCK_ACQUIRED finds some.
+   - operator-scan: page text and every `/api/registry/` body hold no stand-alone VIN, no S08 VIN and no S08 amount.
+   - scene7: the officer releases all 60 S11 loans by VIN search; S12 and S13 upload with 0 conflicts; every S11 VIN is RELEASED at Harbor and LOCKED at one bank; alert totals stay unchanged at all three banks over 20 s.
+   - scene8: S14 and S15 uploaded at the same moment from two contexts; each shared VIN is one LOCKED and one CONFLICT, whichever bank wins.
+   - scene9: 4 of 4 edits refused; after the forced edit verify is BROKEN and marks exactly the forced seq; after `reset.sh` and a new sign-in verify is OK.
+4. Decisions added: 121 (label contrast), 122 (order and starting states), 123 (scene 6 and the operator scan), 124 (scene 7), 125 (scene 8), 126 (scene 9), 127 (`run-scenes.sh`), 128 (CI job).
+5. Next: WP16. Scene 9 is last because it edits the ledger and resets the stack; scene 8 always resets and replays to S13 (about 2 min), since the UI release in scene 7 cannot match the S11 file. `run-scenes.sh` needs Node 22.12 or later on the host. GitHub warns that `actions/checkout@v4`, `setup-node@v4` and `upload-artifact@v4` target Node 20, which the runner now forces to Node 24; nothing fails today.
+
 ---
 
 ## WP16. UI polish
