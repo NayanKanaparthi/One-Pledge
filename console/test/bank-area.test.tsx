@@ -1,6 +1,6 @@
 // Signed-in pages ask the tab's bank who is signed in, show the role's frame, and send the tab to
 // /login without a session or on a 401 (SPEC 6.2; SPEC_DECISIONS 72, 73, 75, 77).
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import BankLayout from "@/app/(bank)/layout";
@@ -67,9 +67,23 @@ describe("signed-in area", () => {
         authorization: "Bearer t-northgate",
       }),
     ]);
-    // No screen is built yet, so no entry links a missing page (SPEC_DECISIONS 76).
-    expect(screen.queryByRole("navigation")).toBeNull();
+    // Only built screens are linked (SPEC_DECISIONS 76): WP6 built Facilities, Tapes, Certificates.
+    const links = within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link");
+    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["Facilities", "/facilities"],
+      ["Tapes", "/tapes"],
+      ["Certificates", "/certificates"],
+    ]);
     expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("gives ADMIN, the auditor, no bank data screen in its navigation", async () => {
+    writeSession({ bank: "HARBOR", token: "t" });
+    useBank(() => json(me("ADMIN")));
+    renderPage();
+    await screen.findByTestId("shell-context");
+    // The Auditor screen is built in WP13; until then ADMIN has no entry at all.
+    expect(screen.queryByRole("navigation")).toBeNull();
   });
 
   it.each([

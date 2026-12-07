@@ -15,11 +15,11 @@ export interface Screen {
 }
 
 export const SCREENS: Readonly<Record<ScreenId, Screen>> = {
-  facilities: { label: "Facilities", href: "/facilities", built: false },
-  tapes: { label: "Tapes", href: "/tapes", built: false },
+  facilities: { label: "Facilities", href: "/facilities", built: true },
+  tapes: { label: "Tapes", href: "/tapes", built: true },
   loans: { label: "Loans", href: "/loans", built: false },
   alerts: { label: "Alerts", href: "/alerts", built: false },
-  certificates: { label: "Certificates", href: "/certificates", built: false },
+  certificates: { label: "Certificates", href: "/certificates", built: true },
   auditor: { label: "Auditor", href: "/auditor", built: false },
 };
 
@@ -75,6 +75,22 @@ export function canSee(role: Role, screen: ScreenId): boolean {
 
 export function canDo(role: Role, action: Action): boolean {
   return ROLE_ACTIONS[role].includes(action);
+}
+
+export type TapeKind = components["schemas"]["TapeKind"];
+
+/** The action that allows uploading each tape kind (bank_agent.yaml: RELEASE needs CREDIT_OFFICER). */
+const UPLOAD_ACTION: Readonly<Record<TapeKind, Action>> = {
+  BACK_BOOK: "UPLOAD_BACK_BOOK",
+  PLEDGE: "UPLOAD_PLEDGE",
+  RELEASE: "UPLOAD_RELEASE",
+};
+
+/** The tape kinds a role may upload, in contract order (SPEC_DECISIONS 79). */
+export function uploadKindsFor(role: Role): TapeKind[] {
+  return (Object.keys(UPLOAD_ACTION) as TapeKind[]).filter((kind) =>
+    canDo(role, UPLOAD_ACTION[kind]),
+  );
 }
 
 /** The navigation entries of a role: its screens whose page exists. */

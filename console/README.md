@@ -32,6 +32,10 @@ Next telemetry is off in every script.
 | `src/lib/api/`                | `createBankClient` and `createAuthedBankClient`, openapi-fetch clients typed by the generated `paths`    |
 | `src/config/`                 | `roles.ts`, the only role map (decisions 10, 76), and `banks.ts`, the bank URLs (decision 71)            |
 | `src/features/auth/`          | Login, the tab's session, the signed-in frame and `ScreenGate` (decisions 72 to 77)                      |
+| `src/features/facilities/`    | The Facilities screen and its data hook (decision 78)                                                    |
+| `src/features/tapes/`         | Upload form, tape list, progress screen and their data hooks (decisions 79 to 84)                        |
+| `src/features/certificates/`  | The certificate list, used by the Certificates and progress screens (decision 78)                        |
+| `src/lib/`                    | `usePagedList` (decision 84) and display formatting (decision 85)                                        |
 | `src/components/layout/`      | `AppShell`, the frame of every page (decision 65)                                                        |
 | `src/components/table/`       | `ListView`, `DataTable`, `Pager` and the `ListState` type (decision 66)                                  |
 | `src/components/state/`       | The loading, empty and error views (decision 66)                                                         |
@@ -84,3 +88,11 @@ In every script file of `src/` outside `src/lib/api/`, ESLint reports `fetch`, `
 `infra/scripts/up.sh` builds `console/Dockerfile` as `onepledge-stack/console:local` and runs it at `http://localhost:3000` (decision 68). The image build sets `CONSOLE_STANDALONE=1`, so `next build` writes the self-contained server the image runs; a plain `npm run build` does not, so `npm start` still works locally. Stop the stack's console before you run `npm run dev`, because both use port 3000.
 
 CI job `console` runs `npm ci`, `generate:check`, `lint`, `typecheck`, `test` and the standalone build (decision 70).
+
+## Scene 1: facilities, upload, progress, certificate
+
+- `/facilities` lists the bank's facilities with loan counts by state, as the bank returns them.
+- `/tapes` has the upload form and the tape list. The facility list comes from `GET /v1/facilities`. The kinds offered come from `roles.ts`: an analyst sees BACK_BOOK and PLEDGE, and only a credit officer sees RELEASE. The as-of date is typed in. The file goes as multipart to `POST /v1/tapes`. The console checks no size or type; the bank does (decision 79).
+- A 409 `TAPE_DUPLICATE` links to the earlier submission the bank named. A 413 `TAPE_TOO_LARGE` adds the limits `bank_agent.yaml` states (decision 80).
+- `/tapes/<submission id>` reads the tape and its certificates every second and stops at COMPLETED or FAILED (decision 81). The six stages show in FULL's words (Received, Clean, Check, Scramble, Lock, Certificate). A stage is marked only when the bank's `stage_history` holds it (decision 82). The counts and certificates are shown as returned. Retry shows only on a FAILED tape, for a role that `roles.ts` allows (decision 83).
+- `/certificates` lists every certificate, or one submission's with `?submission_id=<uuid>`. An id that is not a UUID is refused before any call.
