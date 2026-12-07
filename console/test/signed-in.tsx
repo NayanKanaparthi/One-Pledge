@@ -1,7 +1,7 @@
 // Renders a page inside the real signed-in frame (SessionProvider, GET /v1/auth/me) with a fake bank
 // that answers /v1/auth/me for `role` and passes every other request to `handler`.
 import { render } from "@testing-library/react";
-import type { ReactElement } from "react";
+import { cloneElement, type ReactElement } from "react";
 import { vi } from "vitest";
 
 import BankLayout from "@/app/(bank)/layout";
@@ -27,9 +27,11 @@ export function renderSignedIn(page: ReactElement, role: string, handler: Handle
     return url.pathname === "/v1/auth/me" ? json(me(role)) : handler(request, url);
   });
   vi.stubGlobal("fetch", fake.fetchImpl);
-  render(<BankLayout>{page}</BankLayout>);
+  const view = render(<BankLayout>{page}</BankLayout>);
   /** Every request but the sign-in check, in the order sent. */
   return {
+    /** Renders the same page element again, for a page that reads a changed route parameter. */
+    rerender: () => view.rerender(<BankLayout>{cloneElement(page)}</BankLayout>),
     calls: () => fake.requests.filter((r) => !r.url.endsWith("/v1/auth/me")),
   };
 }

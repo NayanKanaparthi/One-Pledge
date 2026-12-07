@@ -66,7 +66,7 @@ export function AlertDetailScreen() {
     <>
       <h1 className="text-2xl font-semibold tracking-tight">Alert</h1>
       {isUuid(alertId) ? (
-        <Detail alertId={alertId} />
+        <Detail key={alertId} alertId={alertId} />
       ) : (
         <p role="alert" className="mt-4 text-sm" data-testid="not-found">
           No alert has this id.
