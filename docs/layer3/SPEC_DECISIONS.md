@@ -1169,6 +1169,38 @@ This only changes how a value is written; no value is computed from another.
 
 **Affects.** WP7, WP14, WP17.
 
+## 89. Alert screens
+
+**Question.** WP8 needs an alerts list and an alert detail whose outcome is "each about its own loan. Neither names the other bank". Which fields are shown, and how is the other bank kept off the screen?
+
+**Decision (ASSUMED, WP8).**
+
+- `/alerts` (inside `ScreenGate` for `alerts`, whose `roles.ts` entry becomes `built: true`) lists `GET /v1/alerts` with the shared `ListView`, at the bank's order (received, newest first) and default page size. Columns, as returned: alert id (a link), loan id, role (`HOLDER` or `CLAIMANT`), match kind, status, case status, received at. No filter is offered; no scene needs one.
+- `/alerts/[alertId]` shows, as returned: loan id, role, match kind, status, case status, bank position, note, received at, reviewed by and at, and `explanation_text`. Match basis, the fields that agreed and did not, and the labelled explanation source are WP9's. A non UUID id shows not found and calls nothing (decision 78); a 403 or 404 shows the contract error and no alert data.
+- The console reads only the fields the contract names. `Alert` has no field for another bank, and none is added or displayed: a test feeds an alert with extra unknown fields (`other_bank`, `other_member_id`) and asserts none is rendered (`contracts/README.md` "Change rule" 3: clients ignore unknown fields). The registry does not reveal the other member and the bank's `explanation_text` contains no loan value or bank name (`bank_agent.yaml` `Alert`).
+- `registry_case_id` is not shown. Nothing on screen needs it, and it is the one id both banks share.
+
+**Affects.** WP8, WP9, WP14.
+
+## 90. Review actions
+
+**Question.** WP8: `START_REVIEW` for an analyst, `SUBMIT_POSITION` for a credit officer only, `note` up to 500 characters, a message on 403.
+
+**Decision (ASSUMED, WP8).**
+
+- Which actions a role may use comes from `roles.ts` (`canDo`, decision 10). Which one is offered for an alert follows the returned fields, as decision 83 does for Retry: START_REVIEW when `status` is NEW; the SUBMIT_POSITION form when `status` is REVIEWING and `bank_position` is null. These mirror the transitions `bank_agent.yaml` states for `POST /v1/alerts/{id}/review`; the bank still decides and a 409 `ALERT_TRANSITION_INVALID` or `POSITION_ALREADY_RECORDED` shows its code and message.
+- START_REVIEW sends `{"action": "START_REVIEW"}` and nothing else. SUBMIT_POSITION sends `action`, a required `position` (`DATA_ERROR` or `CONFIRMED_DOUBLE_PLEDGE`) and `note` only if typed. The note field is capped at 500 characters in the form (the contract's `maxLength`); any other check is the bank's.
+- The 200 body is the alert after the action; it replaces the one on screen. The status stays as the bank returns it: the alert becomes CLEARED or ESCALATED only when the registry reports the case outcome, which the console shows after a later read.
+- Every failure (401 aside, which decision 73 handles) shows the contract `code`, `message` and `request_id`, or "The service did not answer." The form keeps what was typed.
+
+**Affects.** WP8, WP14.
+
+## 91. Registry sync button
+
+**Decision (ASSUMED, WP8).** `POST /v1/registry/sync` ("Pull and process pending registry messages now", CREDIT_OFFICER or ADMIN; `roles.ts` gives the console action `REGISTRY_SYNC` to CREDIT_OFFICER only) is called by a panel in the `integrity` feature (`SPEC` 3, WP8 files). It is shown on the Alerts screen, because syncing is how an officer fetches new alerts, and only when `canDo(role, "REGISTRY_SYNC")`. The result is shown as the five returned counts (`messages_processed`, `alerts_created`, `case_updates_applied`, `checkpoints_verified`, `checkpoints_failed`), with no judgement. A successful sync reloads the alerts list from its first page. The bank's worker also syncs on its own (`bank_agent/README.md`), so an analyst's list still receives alerts without this button.
+
+**Affects.** WP8, WP14.
+
 ---
 
 ## Contract gaps
