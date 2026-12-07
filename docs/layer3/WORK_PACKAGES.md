@@ -621,6 +621,25 @@ infra/scripts/reset.sh && cd e2e && npx playwright test scene1 scene2 scene3 sce
 
 **Stop.** Ask whether to build WP15.
 
+**Handoff (2026-12-07).**
+
+1. Built: the `e2e/` package (Playwright 1.65.2, axe 4.14.1, a lock file, typecheck and Prettier). It holds `playwright.config.ts`, which chains one project per spec, has traces and videos off and keeps screenshots on failure only. The helpers are `env.ts` (named keys only, never printed), `manifest.ts`, `stack.ts` (`ensureAt`: state check, else `reset.sh` and `replay-to.sh`), `console.ts` (sign-in, upload with the facility and kind always chosen, navigation) and `axe.ts`. The specs are `scene1` to `scene5` and `cross-bank`, plus `e2e/README.md`. A separate commit (6b83aa1, decision 115) makes the table scroll regions keyboard-focusable, after axe found `scrollable-region-focusable` on Northgate's Facilities screen.
+2. Done-check: `infra/scripts/reset.sh && cd e2e && npx playwright test scene1 scene2 scene3 scene4 scene5 cross-bank` exited 0, 11 of 11 passed in 1.3 min after the reset, with no axe violation on any visited page. Typecheck, Prettier and the console's checks passed (324 tests). Negative proofs, each undone afterwards:
+   - scene4 expecting the other basis failed. It was run alone on the S10 state, so it also proved that `ensureAt` resets and replays to S08.
+   - scene3 expecting HOLDER on Northgate's alert failed.
+   - The region test failed without `tabIndex`.
+   - A scan of the report and results found neither the demo password nor a bearer token.
+3. Shown:
+   - scene1: S01 to S05 each reached all six stages in time order, COMPLETED, with certificates verified "Yes".
+   - scene2: S06 and S07 had 0 conflicts and all five certificate sums equal the tape counts; the detail shows the signature and body.
+   - scene3: both alert lists grew. One shared loan, found by VIN through each bank's own screens, is Harbor HOLDER and Northgate CLAIMANT, with no name, member id or loan id of the other bank, and Start review gave REVIEWING.
+   - scene4: one LIKELY ASSET and one LIKELY FIELDS alert, each with the fields that agreed and an explanation.
+   - scene5: `items_submitted + loans_held_local = loans_accepted`. A held loan with TITLE_EXISTS FAIL shows no request and no codes.
+   - cross-bank: Northgate gets `NOT_FOUND` on a Harbor loan URL and a Harbor alert URL.
+   - Each spec takes its tape, bank, facility, kind and date from `manifest.json`.
+4. Decisions added: 115 (table regions), 116 (toolchain), 117 (run order and `ensureAt`), 118 (scene 3 shared loan), 119 (scenes 4 and 5 picks), 120 (secrets and sign-ins).
+5. Next: WP15 extends the project chain to scene6, then `cross-bank` and `operator-scan`, then scenes 7, 8 and 9. After the UI release in scene 7, `stack-check --expect S11` cannot match (a `POST /v1/releases` tape is not the S11 file), so scenes 8 and 9 need their own starting check. The run makes 13 correct sign-ins and no failed one.
+
 ---
 
 ## WP15. Playwright: scenes 6 to 9, one script, CI
