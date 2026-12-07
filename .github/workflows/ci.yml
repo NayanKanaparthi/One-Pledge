@@ -1,5 +1,6 @@
-# OnePledge CI (layer 3, WP1 and WP2b). Runs the repository's existing `make ci` unchanged
-# (docs/layer3/SPEC_DECISIONS.md decisions 26 and 45) and checks the stack's Compose file (decision 56).
+# OnePledge CI (layer 3, WP1, WP2b and WP4b). Runs the repository's existing `make ci` unchanged
+# (docs/layer3/SPEC_DECISIONS.md decisions 26 and 45), checks the stack's Compose file (decision 56)
+# and checks the console (decision 70).
 name: CI
 
 on:
@@ -78,3 +79,44 @@ jobs:
 
       - name: docker compose config -q
         run: docker compose -f infra/compose.yaml config -q
+
+  # WP4b: the console's checks (SPEC 10; decision 70): install from the lock file, the generated
+  # client drift check, ESLint and Prettier, tsc, the unit tests, then the build the Compose image
+  # runs. No secret is used and nothing is uploaded.
+  console:
+    name: console
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: console
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+
+      - name: Generated client drift check
+        run: npm run generate:check
+
+      - name: ESLint and Prettier check
+        run: npm run lint
+
+      - name: tsc --noEmit
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build, as the Compose image does
+        env:
+          CONSOLE_STANDALONE: "1"
+        run: npm run build

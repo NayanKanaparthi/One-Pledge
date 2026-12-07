@@ -67,7 +67,7 @@ Status words:
 | 51 | Image tags | ASSUMED, approved | `onepledge-stack/<name>:local`, built by `secrets.sh` and reused by Compose (WP2a). |
 | 52 | Layer 1 bug: `bank_agent` package list | DECIDED | Three packages missing from `bank_agent/pyproject.toml`; fixed on `l3/build` in its own commit (WP2a). |
 | 53 | Fixing a blocking bug in layer 1 or 2 | DECIDED | Fixed on `l3/build` without waiting: smallest change, own commit, no other behaviour change, listed below. Never `contracts/` or a redesign. |
-| 54 | Health checks and the wait in `up.sh` | ASSUMED | `health.sh` makes one pass over ten checks; `--wait SECONDS` repeats it; `up.sh` waits 180 s. The console check comes with WP4b. |
+| 54 | Health checks and the wait in `up.sh` | ASSUMED | `health.sh` makes one pass over eleven checks, the console's `/healthz` included (WP4b); `--wait SECONDS` repeats it; `up.sh` waits 180 s. |
 | 55 | How `down.sh` finds the stack | ASSUMED | By Compose project name `onepledge-stack`, without the Compose files, so it needs neither `.env` nor `infra/.env.stack`. |
 | 56 | CI step for the stack's Compose file | ASSUMED | A separate job `compose`: `secrets.sh` on the fresh clone, then `docker compose -f infra/compose.yaml config -q`. |
 | 57 | Stack PostgreSQL trust auth | DECIDED | Known demo limitation: every role connects without a password from the Compose network and `127.0.0.1:55433`. Kept as is; WP17 carries it into `docs/THREAT_MODEL.md`. |
@@ -79,6 +79,11 @@ Status words:
 | 63 | Guard against keys in `NEXT_PUBLIC_` variables | ASSUMED | An ESLint rule and a test that scans every console file fail on a `NEXT_PUBLIC_` name containing KEY, SECRET, TOKEN, PASSWORD, HASH or CREDENTIAL (WP4a). |
 | 64 | Console dev server | ASSUMED | `npm run dev` and `npm start` listen on `localhost:3000`, the banks' CORS origin; Next's generated `AGENTS.md` is switched off; the Compose service comes in WP4b (WP4a). |
 | 65 | Shared layout and console tests | ASSUMED | One `AppShell` component: skip link, header, nav from a prop, main. No shadcn component until a screen uses one. Tests live in `console/test/` (WP4a). |
+| 66 | Shared list views | ASSUMED | `ListState` (loading, error with or without a contract error, ready with a page) and `ListView`, which picks the loading, error, empty or table view; `Pager` reports offsets and shows `total` (WP4b). |
+| 67 | Console health page | ASSUMED | `GET /healthz` answers 200 `{"status":"ok","service":"console"}`, `no-store`, no login, no secret; a later sign-in gate must leave it open, and `health.sh` fails on a redirect (WP4b). |
+| 68 | Console image and Compose service | ASSUMED | `console/Dockerfile` on `node:22-slim`, Next standalone server only when `CONSOLE_STANDALONE=1`, uid 10001; service `console` in `compose.services.yaml` on `127.0.0.1:3000`, no `depends_on`, no environment value until WP12 (WP4b). |
+| 69 | No direct network call outside `src/lib/api/` | ASSUMED | ESLint `no-restricted-globals`, `-properties` and `-imports` in `console/src/` except `src/lib/api/`: `fetch` in every form, `XMLHttpRequest`, `EventSource`, `WebSocket`, `sendBeacon`, `openapi-fetch` and other HTTP libraries (WP4b). |
+| 70 | CI job `console` | ASSUMED | Node 22 on `ubuntu-latest`: `npm ci`, drift check, ESLint and Prettier, `tsc`, unit tests, then the standalone build the image runs; no secret, no artifact (WP4b). |
 
 ---
 
@@ -715,6 +720,8 @@ Edited by the WP2a review of 2026-12-06: the rule makes an exception that loosen
 - `health.sh --wait SECONDS` repeats the pass every 2 seconds until all pass or the time is up, and prints only the last pass. `up.sh` runs `health.sh --wait 180` after `docker compose up -d --build`. Compose already waits for the one-shot jobs and the healthy dependencies before it starts a bank (Docker `HEALTHCHECK` of each image on `/healthz`), so the wait covers only the banks' own start, 20 seconds of start period in `bank_agent/Dockerfile`. A bank that never comes up makes `up.sh` exit 1 after 180 seconds, naming it.
 - The console line of SPEC 4.3 is added by WP4b, whose file list includes the `health.sh` console check, when the console service exists.
 
+Edited by WP4b: the console line is in. `health.sh` now makes eleven checks; the eleventh is `GET /healthz` on the console at `127.0.0.1:3000` (decision 67). It passes on 200 only, so a redirect fails it.
+
 **Affects.** WP2b, WP3 (the reset ends with `health.sh`), WP4b.
 
 ## 55. How `down.sh` finds the stack
@@ -859,6 +866,68 @@ Next 16.5's `next dev` writes and keeps restoring a `console/AGENTS.md` of instr
 - Tests and type tests live in `console/test/` (SPEC 3). Contract examples are read in place (decision 15).
 
 **Affects.** WP4a, WP4b, WP5, WP16.
+
+## 66. Shared list views
+
+**Question.** SPEC 6.3 says every page has loading, empty and error states, an error shows the contract `code` and `message` and never echoes a request value, and lists use `limit` and `offset` and show `total`. WP4b builds the shared table and those views. What shape do they take, and where do the states come from?
+
+**Decision (ASSUMED, WP4b).**
+
+- `console/src/components/table/list-state.ts` defines `ListState<Row>`: `{status: "loading"}`, `{status: "error", error?}` or `{status: "ready", page: {items, total, limit, offset}}`. `error` is the `error` object of `ErrorResponse` from the generated bank or registry types (`code`, `message`, `request_id`); without it the service did not answer. A feature's one data hook (SPEC 3) produces the state from the generated client; the views only display it.
+- `ListView` picks the view: loading shows `LoadingState` (`role="status"`); error shows `ErrorState` (`role="alert"`) with the code, message and request id as the service sent them, or a fixed sentence when there was no answer, and never a request value; ready with no rows shows `EmptyState` with the feature's sentence, keeping the pager only when `total` says rows exist on an earlier page; ready with rows shows `DataTable` and `Pager`.
+- `DataTable` is a real `<table>` with a `<caption>` and `th scope="col"`, so tests and the e2e specs select it by role (decision 30), with the test ids `data-table` and `data-table-row`. Columns are `{id, header, cell(row)}`; a cell shows a field of the row and decides nothing.
+- `Pager` shows "Rows first to last of total" and reports the new `offset` from Previous and Next; it disables each at its end. The hook fetches the page.
+- Tests render `contracts/examples/bank_agent/loans.response.json` and `login.error.invalid_credentials.json`, read in place (decision 15).
+
+**Affects.** WP4b, WP7 to WP14 (every list screen).
+
+## 67. Console health page
+
+**Question.** SPEC 4.3 has `health.sh` call the console's health page; WP4b asks that it answer 200 without a login. What does it answer, and how does it stay open once sign-in exists?
+
+**Decision (ASSUMED, WP4b).**
+
+- `console/src/app/healthz/route.ts`: `GET /healthz` answers 200 with `{"status":"ok","service":"console"}`, the shape of the bank's `healthz.response.json`, with `Cache-Control: no-store`, rendered on each request (`dynamic = "force-dynamic"`). It reads no secret and calls no other service, so it says the console's server is serving and nothing more; the banks and the registry have their own checks.
+- The bank sign-in (WP5) lives in the browser and the operator sign-in (WP12) gates the registry routes, so neither should cover `/healthz`. If a later gate redirected it, `health.sh` (which passes on 200 only, decision 54), the Compose health check and the done-check's `curl -sf` (no `-L`) would all fail on the 307.
+
+**Affects.** WP4b, WP5, WP12.
+
+## 68. Console image and Compose service
+
+**Question.** WP4b adds the console to Compose. SPEC 4.1 names `infra/compose.yaml`; decision 47 puts services in `infra/compose.services.yaml`. How is the image built and run, what does the service receive, and how does it stay up through `reset.sh`?
+
+**Decision (ASSUMED, WP4b).**
+
+- Decision 47 settles the file: the service `console` is in `infra/compose.services.yaml`, included by `infra/compose.yaml`.
+- `console/Dockerfile`, build context `console`, three stages on `node:22-slim` (Node 22.12 or later, the `engines` floor; 22.23 at the time of WP4b): `npm ci` from the lock file; `npm run build` with `CONSOLE_STANDALONE=1`; then only `.next/standalone` and `.next/static`, run as uid 10001 like the other images, `HOSTNAME=0.0.0.0`, `PORT=3000`, `node server.js`, and a `HEALTHCHECK` on `/healthz` through Node's `fetch`. `console/.dockerignore` keeps `node_modules`, `.next`, tests and env files out of the context.
+- `next.config.ts` sets `output: "standalone"` only when `CONSOLE_STANDALONE=1`. With it always on, `npm start` (decision 64) prints that it does not work with standalone output; the variable keeps local `npm start` as WP4a left it.
+- Image `onepledge-stack/console:local` (decision 51), built by `up.sh`'s `--build`. Port `127.0.0.1:3000:3000`, the banks' CORS origin (decision 19).
+- No `depends_on`. The browser calls the banks (decision 8), so the console's server needs no service to start. `reset.sh` stops the banks by name and then runs `docker compose up -d` (decision 58); with no dependency and an unchanged configuration, Compose neither stops nor recreates the console. WP4b checked this: the container's id, start time and restart count were the same before and after two resets in a row, and a `/healthz` probe every second during them got 200 every time.
+- No environment value from `.env` or `infra/.env.stack` yet. `OPERATOR_PASSWORD_HASH`, `CONSOLE_SESSION_SECRET`, `STACK_AUDITOR_API_KEY` and the registry URL (decisions 20, 21) are added in WP12 with the server routes that read them, so no unused secret sits in the container before then.
+
+**Affects.** WP4b, WP5 (bank URLs for the browser), WP12, WP15.
+
+## 69. No direct network call outside `src/lib/api/`
+
+**Question.** Decision 14 says screens call the services through the client typed by the generated contract types, so a path or field not in the YAML fails the type check. A component that called `fetch` itself would bypass that. WP4a added no rule against it.
+
+**Decision (ASSUMED, WP4b; Vedant asked for the rule in the WP4b request).** `console/eslint.config.mjs` has a block for `src/**/*.{ts,tsx}` except `src/lib/api/**`, where `createBankClient` and, from WP12, the registry client are made:
+
+- `no-restricted-globals`: `fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`.
+- `no-restricted-properties`: `window.fetch`, `globalThis.fetch`, `self.fetch`, `navigator.sendBeacon`.
+- `no-restricted-imports`: `openapi-fetch`, `axios`, `ky`, `got`, `node-fetch`, `undici`, `http`, `https`, `node:http`, `node:https`.
+
+Every message says to call through the typed client in `src/lib/api/`. `console/test/network-rule.test.ts` shows each form is reported in a feature file, that the same code is allowed in `src/lib/api/`, that a feature calling `createBankClient` is allowed, and that every current `src/` file is clean. The generated types themselves may be imported anywhere; they hold no call.
+
+**Affects.** WP4b, every screen package, WP12 (its registry client goes in `src/lib/api/`).
+
+## 70. CI job `console`
+
+**Question.** SPEC 10 and decision 26 list the console job's steps. Which Node, and is anything added?
+
+**Decision (ASSUMED, WP4b).** `.github/workflows/ci.yml` job `console` on `ubuntu-latest`, 15 minute timeout, working directory `console`, `actions/setup-node@v4` with Node `22` (the newest 22.x, at least 22.12) and npm's cache keyed by `console/package-lock.json`. Steps: `npm ci`, `npm run generate:check` (it reads `../contracts` from the checkout), `npm run lint` (ESLint, then Prettier check), `npm run typecheck` (`tsc --noEmit`), `npm test`, and `npm run build` with `CONSOLE_STANDALONE=1`, the build the Compose image runs, so a break in it shows in CI before `up.sh`. It uses no secret and uploads nothing. It runs in parallel with `python` and `compose`, under the same triggers and concurrency (decision 45).
+
+**Affects.** WP4b, WP15.
 
 ---
 

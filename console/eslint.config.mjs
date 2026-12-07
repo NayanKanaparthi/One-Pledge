@@ -9,6 +9,9 @@ const KEY_NAME = "/^NEXT_PUBLIC_\\w*(KEY|SECRET|TOKEN|PASSWORD|HASH|CREDENTIAL)/
 const KEY_MESSAGE =
   "No key in a NEXT_PUBLIC_ variable: it is sent to the browser. Keep keys on the console server (CLAUDE.md, Console rules).";
 
+const NETWORK_MESSAGE =
+  "Call the bank or registry through the typed client in src/lib/api/ (generated from contracts/), never directly (SPEC_DECISIONS 14, 69).";
+
 export default defineConfig([
   ...nextVitals,
   ...nextTypescript,
@@ -24,6 +27,48 @@ export default defineConfig([
         {
           selector: `MemberExpression[object.object.name='process'][object.property.name='env'][property.value=${KEY_NAME}]`,
           message: KEY_MESSAGE,
+        },
+      ],
+    },
+  },
+  // Components and pages reach the banks and the registry only through the clients of src/lib/api/,
+  // typed by src/generated/ (SPEC_DECISIONS 14, 69). Everywhere else in src/ a direct network call
+  // or another HTTP library is an error. test/network-rule.test.ts shows each form fires.
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/lib/api/**"],
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        ...["fetch", "XMLHttpRequest", "EventSource", "WebSocket"].map((name) => ({
+          name,
+          message: NETWORK_MESSAGE,
+        })),
+      ],
+      "no-restricted-properties": [
+        "error",
+        ...["window", "globalThis", "self"].map((object) => ({
+          object,
+          property: "fetch",
+          message: NETWORK_MESSAGE,
+        })),
+        { object: "navigator", property: "sendBeacon", message: NETWORK_MESSAGE },
+      ],
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            "openapi-fetch",
+            "axios",
+            "ky",
+            "got",
+            "node-fetch",
+            "undici",
+            "http",
+            "https",
+            "node:http",
+            "node:https",
+          ].map((name) => ({ name, message: NETWORK_MESSAGE })),
         },
       ],
     },

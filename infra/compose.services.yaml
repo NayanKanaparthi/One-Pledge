@@ -284,6 +284,17 @@ services:
       - "127.0.0.1:8103:8103"
     depends_on: *bank-dependencies
 
+  # The console (SPEC 4.1; SPEC_DECISIONS 68) at http://localhost:3000, the origin the banks allow
+  # (SPEC_DECISIONS 19). The browser calls the banks itself (SPEC_DECISIONS 8), so the console's
+  # server needs no other service to start and has no depends_on: reset.sh stops the banks and never
+  # touches it. It gets no environment value yet; WP12 adds the operator and registry settings with
+  # the server routes that read them.
+  console:
+    image: onepledge-stack/console:local
+    build: console
+    ports:
+      - "127.0.0.1:3000:3000"
+
   # Tools, never started by `up` (profile tools); run with `docker compose run --rm --no-deps`.
   # stack-check reads the stack's state through the contract endpoints (SPEC_DECISIONS 60). It gets
   # only the demo password and the auditor key, and reads var/data read-only.
