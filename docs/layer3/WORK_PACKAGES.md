@@ -475,6 +475,14 @@ docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest
 
 **Stop.** Ask whether to build WP10.
 
+**Handoff (2026-12-07).**
+
+1. Built: a "How it matched" section on `/alerts/[alertId]` (`features/alerts/match-detail.tsx`): `match_kind`, `match_basis`, "Fields that agreed" (`kinds_matched`), "Fields that did not agree" (`kinds_not_matched`, "none" when empty) as token kind names only, and `explanation_text` with its source labelled (TEMPLATE "Written from a template", MODEL "Written by a model"). The alerts list has a Basis column. No sentence names a registry rule; the bank's explanation does.
+2. Done-check: `npm run generate:check`, `lint`, `typecheck`, Prettier and `npm test` exit 0 (218 tests, 8 new in `match-detail.test.tsx`), and the console image built in `up.sh`. Three deliberate breaks each failed tests, then were undone: the basis dropped, the two lists swapped, the source label dropped.
+3. Shown: after `reset.sh` and `replay-to.sh S08`, Vedant signed in as `analyst@calder.example` and uploaded S09 (195 rows, 150 sent, 90 locked, 60 conflict). The first attempt used kind BACK_BOOK because the form default was left, so it was reset and redone as PLEDGE. Calder then held 50 CLAIMANT alerts LIKELY with basis ASSET and 10 LIKELY with basis FIELDS, all TEMPLATE. One of each was opened: the ASSET alert agreed on ASSET, VIN, BORROWER, AMOUNT_EXACT, AMOUNT_100, AMOUNT_1000 and not on DATE_DAY, DATE_MONTH; the FIELDS alert agreed on BORROWER, the amounts and both dates and not on ASSET, VIN. Every value on screen equalled the bank's `GET /v1/alerts/{id}` answer, no 64-character token string appeared, and every call went to 127.0.0.1:8103. The console only displays the bank's answer; the rule that fired is the registry's, as `explanation_text` says.
+4. Decisions added: 92 (match detail, source labels, Basis column); the summary table rows for 86 to 91 were also filled in.
+5. Next: WP10 (the S09 state is after `replay-to.sh S09`). Not shown live: an alert with `explanation_source` MODEL and an EXACT alert (component tests only; this data set has TEMPLATE alerts only). The upload form defaults to BACK_BOOK, so a rehearsal or e2e test must choose PLEDGE; WP14 selects the kind by role and test id.
+
 ---
 
 ## WP10. Scene 5: loans, held list, lineage

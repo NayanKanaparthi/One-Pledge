@@ -26,7 +26,16 @@ export const ALERT_COLUMNS: readonly Column<Alert>[] = [
     cell: (a) => <span className="font-mono text-xs">{a.loan_id}</span>,
   },
   { id: "role", header: "Role", cell: (a) => <span data-testid="alert-role">{a.role}</span> },
-  { id: "kind", header: "Match", cell: (a) => a.match_kind },
+  {
+    id: "kind",
+    header: "Match",
+    cell: (a) => <span data-testid="alert-match-kind">{a.match_kind}</span>,
+  },
+  {
+    id: "basis",
+    header: "Basis",
+    cell: (a) => <span data-testid="alert-match-basis">{a.match_basis}</span>,
+  },
   {
     id: "status",
     header: "Status",
