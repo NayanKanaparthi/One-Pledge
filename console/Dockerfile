@@ -1,0 +1,33 @@
+# OnePledge console (SPEC 4.1; docs/layer3/SPEC_DECISIONS.md decision 68). Build context: console.
+# The image holds Next's standalone server and no secret. It reads no environment value until WP12
+# adds the operator and registry settings, which Compose will pass at run time.
+#   docker build -t onepledge-stack/console:local console
+FROM node:22-slim AS deps
+WORKDIR /app
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci --no-audit --no-fund
+
+FROM node:22-slim AS build
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    CONSOLE_STANDALONE=1
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+RUN npm run build
+
+FROM node:22-slim
+WORKDIR /app
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    HOSTNAME=0.0.0.0 \
+    PORT=3000
+RUN useradd --system --uid 10001 --no-create-home onepledge
+COPY --from=build --chown=onepledge /app/.next/standalone ./
+COPY --from=build --chown=onepledge /app/.next/static ./.next/static
+
+USER onepledge
+EXPOSE 3000
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
+    CMD node -e "fetch('http://127.0.0.1:' + process.env.PORT + '/healthz').then((r) => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"
+
+CMD ["node", "server.js"]

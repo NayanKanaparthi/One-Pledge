@@ -296,6 +296,26 @@ docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest
 
 **Stop.** Ask whether to build WP5.
 
+**Handoff (2026-12-06).**
+
+1. Built:
+   - `console/src/components/table/` (`ListState`, `ListView`, `DataTable`, `Pager`) and `console/src/components/state/` (loading, empty and error views); `console/src/app/healthz/route.ts`.
+   - An ESLint block that bans `fetch` in every form, `XMLHttpRequest`, `EventSource`, `WebSocket`, `sendBeacon` and HTTP library imports in `src/` outside `src/lib/api/`.
+   - `console/Dockerfile` (Next standalone server, uid 10001) and service `console` in `infra/compose.services.yaml` on `127.0.0.1:3000`, with no `depends_on` and no environment value.
+   - The `health.sh` console line (eleven checks), CI job `console`, and README sections.
+2. Done-check: all three lines exit 0. The console's five commands passed from an empty `node_modules` with 38 tests. `up.sh` reported all 11 checks ok and `curl -sf http://localhost:3000/healthz` answered `{"status":"ok","service":"console"}`. actionlint passed. Extra checks:
+   - Negative proofs, each undone afterwards: a `fetch(` in a file under `src/features/` makes `npm run lint` exit 1; a table that drops a column fails the loans-example test; `health.sh` with the console stopped exits 1 naming `console`.
+   - `reset.sh` run twice leaves the console running. Container id, start time and restart count were identical before and after, and a `/healthz` probe every second got 200 in 69 of 69 calls.
+   - Layer 1's container on 55432 and its volume were unchanged.
+   - No `.env` or `infra/.env.stack` secret appears in any captured output or in the console's `docker inspect`. `make test-fast` passed.
+3. Shown: `http://localhost:3000`, served by the container (port 3000 held by Docker, no local Next process), rendered the shell with no browser console error, and `health.sh` printed eleven `ok` lines. The table states:
+   - loading: a status line;
+   - error: the contract `code`, `message` and `request_id`, or "did not answer" with no body;
+   - ready and empty: the feature's sentence;
+   - ready with rows: one row per item as returned, plus "Rows a to b of total" with Previous and Next reporting offsets.
+4. Decisions added: 66 (list views), 67 (health page), 68 (image and Compose service; standalone only with `CONSOLE_STANDALONE=1` so `npm start` stays clean), 69 (network-call rule), 70 (CI job `console`). Entry 54 edited (eleven checks).
+5. Next: WP5. It reads the bank URLs in the browser, so it needs public, key-free bank base URLs (a `NEXT_PUBLIC_` name without KEY or SECRET passes decision 63's guard). Next inlines `NEXT_PUBLIC_` values at build time, so they belong in the Dockerfile's build stage or a Compose build arg, not run-time environment. The bank token and its calls go through `createBankClient`, since direct `fetch` now fails lint. Any sign-in gate must leave `/healthz` open, or `health.sh` fails.
+
 ---
 
 ## WP5. Bank login and roles

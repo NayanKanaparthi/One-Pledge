@@ -1,6 +1,6 @@
 # infra: the layer 3 stack
 
-One Compose project, `onepledge-stack`, runs every OnePledge service on one machine. It uses the real key holders and registry, not the `contracts/fakes` doubles (`docs/layer3/SPEC.md` 4; `docs/layer3/SPEC_DECISIONS.md` decision 2). Every port is published on `127.0.0.1` only.
+One Compose project, `onepledge-stack`, runs every OnePledge service and the console on one machine. Open the console at `http://localhost:3000`. It uses the real key holders and registry, not the `contracts/fakes` doubles (`docs/layer3/SPEC.md` 4; `docs/layer3/SPEC_DECISIONS.md` decision 2). Every port is published on `127.0.0.1` only.
 
 ## Prerequisites
 
@@ -35,8 +35,9 @@ It makes one pass and prints one line per check:
 
 - `GET /healthz` on outside records, kh1, kh2 and the registry.
 - `GET /healthz` and `GET /readyz` on each bank.
+- `GET /healthz` on the console (decision 67).
 
-Each check must answer 200. kh1, kh2 and the registry must also not answer `"test_double": true`, which only the doubles send. The script exits 0 only if every check passes. `--wait SECONDS` repeats the pass until everything passes or the time is up. Response bodies are never printed. The console's health check is added with the console service (WP4b).
+Each check must answer 200; a redirect fails too, so a sign-in gate added later in front of the console's `/healthz` would show here. kh1, kh2 and the registry must also not answer `"test_double": true`, which only the doubles send. The script exits 0 only if every check passes. `--wait SECONDS` repeats the pass until everything passes or the time is up. Response bodies are never printed.
 
 ## Stop
 
@@ -64,7 +65,7 @@ This puts the stack back at the start of scene 1, to rehearse or to recover in t
 
 1. Needs `.env` and `infra/.env.stack`, which `up.sh` writes, and never changes either.
 2. Starts PostgreSQL if it is not running.
-3. Stops outside records, kh1, kh2, the registry and the three banks. PostgreSQL and the console keep running.
+3. Stops outside records, kh1, kh2, the registry and the three banks. PostgreSQL and the console keep running: the console has no `depends_on`, so neither the stop nor the later `docker compose up -d` touches its container (decision 68; checked in WP4b with the container's id, start time and a `/healthz` probe every second through two resets).
 4. Drops the seven databases listed under "Services" and their owner and app roles.
 5. Runs `docker compose up -d`. The same one-shot jobs that `up.sh` runs recreate and migrate the databases, write registry genesis and seed the data set and the demo users. Then the services start.
 6. Runs `health.sh --wait 180` and a state check.
@@ -78,6 +79,7 @@ What is kept, and why:
 - `.env` and `infra/.env.stack`. Genesis must get the same registry members and the same auditor key hash every time. The banks keep their member ids and API keys, and the registry fixes its member list at genesis (`docs/layer2/SPEC_DECISIONS.md` decision 20). A different list would leave the registry with members the banks do not know.
 - The data set in `var/data`. It is deterministic from `SEED` and `PROFILE`, and it is regenerated only if its checksums do not verify.
 - The images. Nothing is rebuilt during a reset.
+- The console's container, which keeps serving throughout.
 
 ```bash
 infra/scripts/replay-to.sh S07
@@ -98,8 +100,11 @@ Running `up.sh` after a reset, or between scenes, changes no data. Its jobs crea
 | kh1, kh2 | `http://127.0.0.1:8301`, `http://127.0.0.1:8302` | `http://kh1:8301`, `http://kh2:8302` |
 | registry | `http://127.0.0.1:8400` | `http://registry:8400` |
 | bank-harbor, bank-northgate, bank-calder | `http://127.0.0.1:8101`, `8102`, `8103` | `http://bank-harbor:8101` and so on |
+| console | `http://localhost:3000`, published on `127.0.0.1:3000` | `http://console:3000` |
 | provision, provision-kh1, provision-kh2, provision-registry | one-shot jobs, no port | |
 | stack-check, replay | tools (profile `tools`), run only by `reset.sh` and `replay-to.sh` | |
+
+The console's image is built from `console/Dockerfile` (Next's standalone server, uid 10001). It gets no environment value from `.env` or `infra/.env.stack` yet; WP12 adds the operator and registry settings with the server routes that use them (decision 68). The browser, not the console's server, calls the banks (decision 8), which is why the banks allow the origin `http://localhost:3000`.
 
 The banks reach kh1, kh2, the registry and outside records by those network names. They get the real registry's public key and the API keys from `.env` and `infra/.env.stack` through Compose.
 
