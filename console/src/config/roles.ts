@@ -18,7 +18,7 @@ export const SCREENS: Readonly<Record<ScreenId, Screen>> = {
   facilities: { label: "Facilities", href: "/facilities", built: true },
   tapes: { label: "Tapes", href: "/tapes", built: true },
   loans: { label: "Loans", href: "/loans", built: false },
-  alerts: { label: "Alerts", href: "/alerts", built: false },
+  alerts: { label: "Alerts", href: "/alerts", built: true },
   certificates: { label: "Certificates", href: "/certificates", built: true },
   auditor: { label: "Auditor", href: "/auditor", built: false },
 };
