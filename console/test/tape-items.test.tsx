@@ -286,4 +286,34 @@ describe("tape row outcomes", () => {
     await settle();
     for (const call of calls()) expect(call.url.startsWith(HARBOR)).toBe(true);
   });
+
+  it("shows the outcome by loan state as the tape's own counts, each linking its loans", async () => {
+    const counts = {
+      ...TAPE.counts,
+      items_locked: 40,
+      items_conflict: 11,
+      loans_held_local: 3,
+      items_released: 0,
+      items_submitted: 51,
+    };
+    renderSignedIn(<TapeItemsPage />, "ANALYST", bank([certificate(1)], [lockedRow(1)], counts));
+    await settle();
+    const expected = { LOCKED: 40, CONFLICT: 11, HELD_LOCAL: 3, RELEASED: 0 };
+    for (const [state, count] of Object.entries(expected)) {
+      expect(screen.getByTestId(`outcome-${state}`)).toHaveTextContent(String(count));
+      expect(screen.getByTestId(`outcome-link-${state}`)).toHaveAttribute(
+        "href",
+        `/loans?submission=${ID}&state=${state}`,
+      );
+    }
+  });
+
+  it("reads the outcome counts from the bank, not from the rows on screen", async () => {
+    // One LOCKED row on screen, but the bank's counts say 7 locked and 2 in conflict.
+    const counts = { ...TAPE.counts, items_locked: 7, items_conflict: 2 };
+    renderSignedIn(<TapeItemsPage />, "ANALYST", bank([certificate(1)], [lockedRow(1)], counts));
+    await settle();
+    expect(screen.getByTestId("outcome-LOCKED")).toHaveTextContent("7");
+    expect(screen.getByTestId("outcome-CONFLICT")).toHaveTextContent("2");
+  });
 });

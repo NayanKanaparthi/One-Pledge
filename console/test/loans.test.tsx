@@ -122,6 +122,47 @@ describe("loans screen", () => {
   });
 });
 
+describe("loans of one tape", () => {
+  const SUBMISSION = "a998c317-4917-56ec-a147-64f2358618ad";
+  beforeEach(() => {
+    query.value = "";
+    router.replace.mockClear();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("sends a tape's UUID from the URL as submission_id and names the tape", async () => {
+    query.value = `submission=${SUBMISSION}&state=CONFLICT`;
+    const { calls } = renderSignedIn(<LoansPage />, "ANALYST", bank());
+    await settle();
+    const urls = loanCalls(calls()).map((c) => new URL(c.url));
+    expect(urls).toHaveLength(1);
+    expect(urls[0]!.searchParams.get("submission_id")).toBe(SUBMISSION);
+    expect(urls[0]!.searchParams.get("state")).toBe("CONFLICT");
+    expect(screen.getByTestId("filter-submission")).toHaveTextContent(SUBMISSION);
+  });
+
+  it.each([["submission=not-a-uuid"], [`submission=${VIN}`]])(
+    "ignores %s and sends no submission_id",
+    async (value) => {
+      query.value = value;
+      const { calls } = renderSignedIn(<LoansPage />, "ANALYST", bank());
+      await settle();
+      expect(loanCalls(calls()).map((c) => c.url)).toEqual([`${HARBOR}/v1/loans?offset=0`]);
+      expect(screen.queryByTestId("filter-submission")).toBeNull();
+    },
+  );
+
+  it("keeps the tape when another filter changes, and drops it on request", async () => {
+    query.value = `submission=${SUBMISSION}`;
+    renderSignedIn(<LoansPage />, "ANALYST", bank());
+    await settle();
+    fireEvent.change(screen.getByTestId("filter-state"), { target: { value: "LOCKED" } });
+    expect(router.replace).toHaveBeenLastCalledWith(`/loans?state=LOCKED&submission=${SUBMISSION}`);
+    fireEvent.click(screen.getByRole("button", { name: "Show loans of every tape" }));
+    expect(router.replace).toHaveBeenLastCalledWith("/loans");
+  });
+});
+
 describe("loan search", () => {
   beforeEach(() => {
     query.value = "";
@@ -200,5 +241,41 @@ describe("loan search", () => {
     fireEvent.click(screen.getByTestId("search-submit"));
     await settle();
     expect(screen.getByText("No loan of this bank matches.")).toBeInTheDocument();
+  });
+
+  it("sends one POST per VIN line, merges what was found and repeats no VIN", async () => {
+    const vins = ["1HGCM82633A004352", "2HGCM82633A004353", "3HGCM82633A004354"];
+    const found = (vin: string, id: string) => ({ ...LOAN, loan_id: id, vin });
+    const answers: Record<string, unknown[]> = {
+      [vins[0]!]: [found(vins[0]!, "11111111-1111-4111-8111-111111111111")],
+      [vins[1]!]: [],
+      [vins[2]!]: [found(vins[2]!, "33333333-3333-4333-8333-333333333333")],
+    };
+    const { calls } = renderSignedIn(<LoansPage />, "ANALYST", (request, url) => {
+      if (url.pathname !== "/v1/loans/search") return bank()(request, url);
+      return request.json().then((body: { vin: string }) => {
+        const items = answers[body.vin] ?? [];
+        return json({ items, total: items.length, limit: 50, offset: 0 });
+      });
+    });
+    await settle();
+    fireEvent.change(screen.getByTestId("search-vin"), {
+      target: { value: ` ${vins[0]}\r\n${vins[1]}\n\n${vins[2]} \n` },
+    });
+    fireEvent.click(screen.getByTestId("search-submit"));
+    await settle(20);
+    const posts = calls().filter((c) => c.method === "POST");
+    expect(posts.map((c) => c.url)).toEqual(Array(3).fill(`${HARBOR}/v1/loans/search`));
+    expect(posts.map((c) => JSON.parse(c.body))).toEqual(vins.map((vin) => ({ vin })));
+    for (const call of calls()) for (const vin of vins) expect(call.url).not.toContain(vin);
+    expect(router.replace).not.toHaveBeenCalled();
+    const summary = screen.getByTestId("search-summary");
+    expect(summary).toHaveTextContent("2 loans found, 1 searches found no loan.");
+    for (const vin of vins) expect(summary.textContent).not.toContain(vin);
+    const rows = within(screen.getByTestId("search-results")).getAllByTestId("data-table-row");
+    expect(rows.map((r) => within(r).getByTestId("loan-link").textContent)).toEqual([
+      "11111111-1111-4111-8111-111111111111",
+      "33333333-3333-4333-8333-333333333333",
+    ]);
   });
 });

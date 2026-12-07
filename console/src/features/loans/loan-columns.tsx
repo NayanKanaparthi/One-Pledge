@@ -41,3 +41,26 @@ export const LOAN_COLUMNS: readonly Column<Loan>[] = [
   { id: "alerts", header: "Open alerts", align: "right", cell: (l) => l.open_alert_count },
   { id: "updated", header: "Updated at", cell: (l) => l.updated_at },
 ];
+
+/**
+ * The checkbox column a role that may release puts first (SPEC_DECISIONS 97). It only reports the
+ * click; which loans may be released is the bank's answer to the release.
+ */
+export function selectColumn(
+  isSelected: (loanId: string) => boolean,
+  onToggle: (loan: Loan) => void,
+): Column<Loan> {
+  return {
+    id: "select",
+    header: "Select",
+    cell: (l) => (
+      <input
+        type="checkbox"
+        aria-label={`Select loan ${l.loan_id}`}
+        data-testid="loan-select"
+        checked={isSelected(l.loan_id)}
+        onChange={() => onToggle(l)}
+      />
+    ),
+  };
+}
