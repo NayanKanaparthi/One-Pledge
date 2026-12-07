@@ -21,9 +21,11 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     HOSTNAME=0.0.0.0 \
     PORT=3000
+# /app stays owned by root and read-only to the runtime user, as in the other images
+# (SPEC_DECISIONS 68): the server reads its files and writes none.
+COPY --from=build /app/.next/standalone ./
+COPY --from=build /app/.next/static ./.next/static
 RUN useradd --system --uid 10001 --no-create-home onepledge
-COPY --from=build --chown=onepledge /app/.next/standalone ./
-COPY --from=build --chown=onepledge /app/.next/static ./.next/static
 
 USER onepledge
 EXPOSE 3000
