@@ -77,6 +77,37 @@ describe("alert detail", () => {
     expect(text).not.toContain(String(NEW_ALERT.registry_case_id));
   });
 
+  it("shows the new alert, not the reviewed state of the old one, when the alert id changes", async () => {
+    const OTHER_ID = "6b1c8f0e-2f9a-5d57-9a53-0d2d9c1b7a11";
+    const other: Row = {
+      ...NEW_ALERT,
+      alert_id: OTHER_ID,
+      loan_id: "9d3f1c52-7a40-5b6e-8c21-4e0f6a7b8c93",
+      role: "CLAIMANT",
+    };
+    const handler: Handler = (request, url) => {
+      if (url.pathname === `/v1/alerts/${ID}/review`) return json(REVIEWING);
+      if (url.pathname === `/v1/alerts/${ID}`) return json(NEW_ALERT);
+      if (url.pathname === `/v1/alerts/${OTHER_ID}`) return json(other);
+      return notFound();
+    };
+    const { rerender } = renderSignedIn(<AlertDetailPage />, "ANALYST", handler);
+    await settle();
+    fireEvent.click(screen.getByTestId("start-review"));
+    await settle();
+    expect(screen.getByTestId("alert-status")).toHaveTextContent("REVIEWING");
+    expect(screen.getByTestId("alert-loan")).toHaveTextContent(String(NEW_ALERT.loan_id));
+
+    params.alertId = OTHER_ID;
+    rerender();
+    await settle();
+    expect(screen.getByTestId("alert-loan")).toHaveTextContent(String(other.loan_id));
+    expect(screen.getByTestId("alert-loan")).not.toHaveTextContent(String(NEW_ALERT.loan_id));
+    expect(screen.getByTestId("alert-status")).toHaveTextContent("NEW");
+    expect(screen.getByTestId("alert-reviewed-by")).toHaveTextContent("none");
+    expect(screen.getByTestId("start-review")).toBeInTheDocument();
+  });
+
   it("shows the contract error and no alert data for an alert that is not this bank's", async () => {
     renderSignedIn(<AlertDetailPage />, "ANALYST", () => notFound());
     await settle();
