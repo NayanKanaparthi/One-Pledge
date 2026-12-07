@@ -23,7 +23,7 @@ Scene outcomes are quoted from FULL "The role-play". `D<n>` is entry n of `SPEC_
 5. No stubs, no TODO, no test that passes trivially, no em dashes. A component holds no business rule and stays under about 150 lines.
 6. Every new assumption is appended to `SPEC_DECISIONS.md` as the next numbered entry before the code that relies on it.
 7. A package is done when its done-check passes and its "show it working" command has been run. Then write a 5-line handoff (what was built, done-check result, what was shown, decisions added, what the next package needs) and stop.
-8. Commit on `l3/build` after each package. Never push unless asked, except `git push origin l3/build` to Vedant's fork when the package's CI done-check needs it (WP1, WP15). Never open a pull request (D36).
+8. Commit on `l3/build` after each package, then `git push origin l3/build` to Vedant's fork so CI checks it. Push nothing else and nowhere else. Never open a pull request (D36).
 9. Environment: Docker Desktop open; `. ~/.venvs/one-pledge/bin/activate`; after a Docker restart `make db-up DOCKER=1`. `make ci` takes about 18 minutes; use `make test-fast` for quick checks.
 10. From WP3 onward, every "show it working" starts from `infra/scripts/reset.sh`. From WP7 onward it then uses `infra/scripts/replay-to.sh Sn` to reach the scene before the one shown (D39).
 

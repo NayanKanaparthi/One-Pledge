@@ -74,7 +74,8 @@ async def main(step: str) -> int:
     for bank_code, offset, host, port in BANKS:
         listen = base + offset
         servers.append(await asyncio.start_server(forwarder(host, port), "127.0.0.1", listen))
-        print(f"replay-to: 127.0.0.1:{listen} forwards to {host}:{port} ({bank_code})", flush=True)
+        sys.stdout.write(f"replay-to: 127.0.0.1:{listen} forwards to {host}:{port} ({bank_code})\n")
+        sys.stdout.flush()
     data_dir = f"/work/var/data/{os.environ['PROFILE']}-{os.environ['SEED']}"
     child = await asyncio.create_subprocess_exec(
         "onepledge-eval", "replay", "--data-dir", data_dir, "--until-step", step
@@ -87,6 +88,6 @@ async def main(step: str) -> int:
 
 if __name__ == "__main__":
     if len(sys.argv) != len(["script", "SXX"]) or not STEP.fullmatch(sys.argv[1]):
-        print("usage: loopback_replay.py SXX (a step id such as S07)", file=sys.stderr)
+        sys.stderr.write("usage: loopback_replay.py SXX (a step id such as S07)\n")
         sys.exit(2)
     sys.exit(asyncio.run(main(sys.argv[1])))
