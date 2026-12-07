@@ -154,6 +154,7 @@ Status words:
 | 138 | WP16 screenshot script | ASSUMED | `e2e/shots.config.ts` and `e2e/shots/wp16.shots.ts`, outside the scene chain, capture the tape progress, alert detail and Auditor pages to the git-ignored `e2e/shots-out/` (WP16). |
 | 139 | Direction A, "Paper" | DECIDED | Vedant chose direction A over B after the step 1 shots: warm canvas `#f4f2f0`, white 12px cards, tinted banners, a dotted stage line, large lead counts; direction B and the screenshot script's direction switch are removed (WP16). |
 | 140 | Screen patterns of the brief | ASSUMED | Lineage as a timeline with check pills and flat evidence as key-value pairs; the certificate as a fixed record; the operator checkpoint card, codes-only note and hashes cut in the middle with copy in a sideways-scrolling table; one shared button style (WP16). |
+| 141 | CI action versions | ASSUMED | `actions/checkout`, `setup-node`, `setup-python` and `upload-artifact` at `v7`, which run on Node 24; the console and e2e jobs still use Node 22 for the project code (CI maintenance after WP16). |
 
 ---
 
@@ -1801,6 +1802,14 @@ Direction B ("Instrument": white canvas, denser rows, white banners with a colou
 - **Motion.** Only the stage line's mark (200ms, as a stage is reported) and the "Copied" text. All motion is off under `prefers-reduced-motion`.
 
 **Affects.** WP16.
+
+## 141. CI action versions
+
+**Question.** GitHub warned that `actions/checkout@v4`, `setup-node@v4` and `upload-artifact@v4` target Node 20, which the runner forces to Node 24 (WP15 handoff). Which versions replace them?
+
+**Decision (ASSUMED, after WP16, on Vedant's instruction of 2026-12-07 to move to the current major versions that run on Node 24).** `actions/checkout@v7`, `actions/setup-node@v7`, `actions/setup-python@v7` and `actions/upload-artifact@v7`, each the newest major tag on 2026-12-07 whose `action.yml` says `using: node24`. No input the workflow uses changed meaning: `setup-python` v7 removed `pip-install`, which is not used, and `checkout` v7's fork pull request block covers `pull_request_target` and `workflow_run`, which are not used. This is the Node that runs the actions themselves; the `console` and `e2e` jobs still set up Node 22 for the project (decision 70), which replaces that entry's `setup-node@v4`.
+
+**Affects.** WP1, WP4b, WP15 (`.github/workflows/ci.yml`).
 
 ---
 
