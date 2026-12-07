@@ -60,5 +60,5 @@ Never change `contracts/` this way, and never redesign another layer's logic. If
 ## Git
 
 - Commit on `l3/build` after each work package.
-- Never push unless asked. Exception: `git push origin l3/build` to Vedant's fork, only when a work package's CI done-check needs it (WP1, WP15).
+- After every work package (and its review fixes), `git push origin l3/build` to Vedant's fork, so CI checks it. Push nothing else and nowhere else (`docs/layer3/SPEC_DECISIONS.md` decision 36).
 - Never open a pull request.

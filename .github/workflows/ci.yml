@@ -54,6 +54,11 @@ jobs:
       - name: make env
         run: make env
 
+      # make typecheck does not cover infra/scripts, and the Makefile is not changed (decision 45).
+      # It runs before make ci, which takes over 30 minutes, so a type error shows at once.
+      - name: mypy --strict infra/scripts
+        run: python3 -m mypy --config-file pyproject.toml --strict infra/scripts
+
       - name: make ci
         run: make ci
 

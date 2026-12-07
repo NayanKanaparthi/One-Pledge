@@ -49,7 +49,7 @@ Status words:
 | 33 | Data location | DECIDED | Provisioning bind-mounts `./var`; the data set lands in `var/data/full-20261117` on the host. |
 | 34 | Python steps of the infra scripts | DECIDED | Run inside the existing evaluation and key_holder images. A step that cannot becomes a stated `make setup` prerequisite. |
 | 35 | Reset order | DECIDED | Reset stops outside records too, before any database is dropped. |
-| 36 | Pushing | DECIDED | `git push origin l3/build` to Vedant's fork only for a CI done-check (WP1, WP15). Never a pull request. |
+| 36 | Pushing | DECIDED | `git push origin l3/build` to Vedant's fork after every work package, so CI checks it. Never a pull request. |
 | 37 | Package split and order | DECIDED | WP2 becomes WP2a and WP2b, WP4 becomes WP4a and WP4b. Generated and lock files do not count toward 400 lines. WP1 has no dependency. |
 | 38 | Rubric version 1.1 | DECIDED | Rubric lines changed by the plan review, approved by Vedant. |
 | 39 | Replay-to-step helper | DECIDED | `infra/scripts/replay-to.sh Sn`, built in WP3, used by "show it working" from WP7 on. |
@@ -58,7 +58,7 @@ Status words:
 | 42 | Re-check of 2026-12-06 | DECIDED | Vedant's seven re-check fixes and three wording follow-ups, applied. Index of where each is recorded. |
 | 43 | Verdicts on contract decisions 3, 6, 7, 9, 10, 11, 12 | DECIDED | All seven ACCEPTED as written and as implemented on `main` (WP0). |
 | 44 | Source-of-truth rule | DECIDED | FULL, PLAN, ARCH, what is merged on `main`, SPEC and this file are approved. Decision 1 settles conflicts. A silent source gives an assumption; ask only on a correctness, security or cross-layer gap, or a conflict decision 1 cannot settle. |
-| 45 | CI runner settings | ASSUMED | Python 3.12, `postgres:16` with trust auth on port 55432, `PG_ADMIN_URL` set to its default, 60 minute timeout, pip cache keyed by `constraints.txt`, no artifacts, push on every branch, only pull request runs cancelled by a newer run (WP1). |
+| 45 | CI runner settings | ASSUMED | Python 3.12, `postgres:16` with trust auth on port 55432, `PG_ADMIN_URL` set to its default, 60 minute timeout, pip cache keyed by `constraints.txt`, no artifacts, push on every branch, only pull request runs cancelled by a newer run (WP1). A step runs `mypy --strict` on `infra/scripts`. |
 | 46 | Stack PostgreSQL host port | ASSUMED, approved | The stack's PostgreSQL is published on `STACK_PG_PORT` (55433, in `infra/.env.stack`), not `PG_PORT`, because layer 1's PostgreSQL holds 55432 on the same machine (WP2a). |
 | 47 | Two Compose files | ASSUMED, approved | `infra/compose.yaml` includes `infra/compose.services.yaml` with `.env` and `infra/.env.stack` as its interpolation files (WP2a). |
 | 48 | How the provisioning container reads secrets and writes `./var` | ASSUMED, approved | It runs as the host user's uid and gid, reads the 0600 `.env` through a read-only mount, and copies it into a tmpfs with the PostgreSQL lines pointed at the stack's server (WP2a). |
@@ -71,7 +71,7 @@ Status words:
 | 55 | How `down.sh` finds the stack | ASSUMED | By Compose project name `onepledge-stack`, without the Compose files, so it needs neither `.env` nor `infra/.env.stack`. |
 | 56 | CI step for the stack's Compose file | ASSUMED | A separate job `compose`: `secrets.sh` on the fresh clone, then `docker compose -f infra/compose.yaml config -q`. |
 | 57 | Stack PostgreSQL trust auth | DECIDED | Known demo limitation: every role connects without a password from the Compose network and `127.0.0.1:55433`. Kept as is; WP17 carries it into `docs/THREAT_MODEL.md`. |
-| 58 | Reset and the provisioning jobs that `up.sh` reruns | DECIDED | `reset.sh` stops, drops, then lets the same one-shot jobs rebuild through `docker compose up -d`. One provisioning path; `up.sh` after a reset changes nothing. |
+| 58 | Reset and the provisioning jobs that `up.sh` reruns | ASSUMED | `reset.sh` stops, drops, then lets the same one-shot jobs rebuild through `docker compose up -d`. One provisioning path; `up.sh` after a reset changes nothing. |
 | 59 | `replay-to.sh` in the evaluation image | ASSUMED | A loopback forwarder in the replay container maps `127.0.0.1:8101` to `8103` to the banks; it refuses unless the stack is at the start of scene 1. |
 | 60 | The state check of `reset.sh` and `replay-to.sh` | ASSUMED | `infra/scripts/stack_state.py` in the evaluation image reads contract endpoints only and exits 1 unless the stack is in the expected state. |
 
@@ -439,6 +439,8 @@ Edited by the re-check (decision 42, item 2): `secrets.sh` and `make env` are bu
 
 **Decision (DECIDED).** `CLAUDE.md` "Git" now allows `git push origin l3/build` to Vedant's fork (`origin`, `vedant9527/One-Pledge`) only when a work package's CI done-check needs it: WP1 (job `python` green) and WP15 (job `e2e` green). Nothing else is pushed, nothing is pushed to `upstream`, and no pull request is opened. This replaces the last sentence of decision 27: `CLAUDE.md` changes a second time, for this rule.
 
+Edited by the WP2b and WP3 review of 2026-12-06, Vedant's instruction: `git push origin l3/build` to Vedant's fork now follows every work package (and its review fixes), so CI checks each one. Still nothing else is pushed, nothing goes to `upstream`, and no pull request is opened. `CLAUDE.md` "Git" and `WORK_PACKAGES.md` rule 8 say the same; WP1's and WP15's CI done-checks are unchanged.
+
 **Affects.** WP1, WP15, `CLAUDE.md`.
 
 ## 37. Package split and order
@@ -605,6 +607,10 @@ Edited by the WP0 review of 2026-12-06: the sources now include `SPEC.md` and th
 - **Cache and artifacts.** pip's cache is keyed by `constraints.txt`. The job uploads no artifact, so `.env` stays on the runner. No repository secret is used. `permissions: contents: read`. No `continue-on-error`, so the job fails when `make ci` fails.
 - **Triggers and concurrency.** `on: push` has no branch filter, so every pushed branch gets CI, `l3/build` on Vedant's fork included (decision 36), and every merge to `main` gets a run. `on: pull_request` runs CI on pull requests. Runs share the group `ci-${{ github.ref }}`, and `cancel-in-progress` is true only for `pull_request` events: a newer push to a pull request cancels its older run, but a push run is never cancelled. RC-13 grades the run of the reviewed commit, which needs a completed run for that commit, and a merge to `main` pushed right after another must still get its own result.
 
+- **`mypy --strict` on `infra/scripts`.** `make typecheck` runs mypy per package and does not cover `infra/scripts`, and the `Makefile` is not changed (decision 26). Job `python` therefore has its own step after `make env`: `python3 -m mypy --config-file pyproject.toml --strict infra/scripts`, the `Makefile`'s mypy command with the repository's settings. It runs before `make ci` so a type error shows within minutes. `make lint` (`ruff check .` and `ruff format --check .`) already covers `infra/scripts`.
+
+Edited by the WP2b and WP3 review of 2026-12-06: the `infra/scripts` mypy step.
+
 **Affects.** WP1, WP4b and WP15 (they add jobs to the same file).
 
 ## 46. Stack PostgreSQL host port
@@ -742,7 +748,7 @@ Edited by the WP2a review of 2026-12-06: the rule makes an exception that loosen
 
 **Question.** `up.sh` runs `docker compose up -d --build`, which reruns the one-shot jobs `provision`, `provision-kh1`, `provision-kh2` and `provision-registry` on every call (WP2b handoff). How does `reset.sh` stay correct with that, and how do the two interact?
 
-**Decision (DECIDED, Vedant's instruction of 2026-12-06 to settle it in WP3).** `reset.sh` does not provision anything itself. It removes the state and lets the same one-shot jobs rebuild it:
+**Decision (ASSUMED, WP3).** Vedant asked for the question to be settled in WP3; the design below came from the implementer. `reset.sh` does not provision anything itself. It removes the state and lets the same one-shot jobs rebuild it:
 
 1. Refuses to run without `.env` and `infra/.env.stack` and never writes either (it points at `up.sh`).
 2. `docker compose up -d --wait postgres`, so a reset also works after a plain `down.sh`.
@@ -757,6 +763,8 @@ How the two commands interact:
 - `up.sh` after `reset.sh`: the jobs rerun on the fresh databases and change nothing. `db up` and `db provision` create only what is missing; `db migrate` is at head; registry genesis is written only on an empty ledger; seed adds only missing outside records clients and demo users (`evaluation/.../runtime/seeder.py`). Verified in WP3: `up.sh` after `replay-to.sh S02` leaves the S02 state exactly as it was.
 - Genesis always gets the same member list, because both paths read `REGISTRY_MEMBERS` from the same `infra/.env.stack`, which the reset never rewrites. A different list would make `db migrate` exit 1 on a ledger that already has genesis (`docs/layer2/SPEC_DECISIONS.md` decision 20); on a dropped ledger it would silently give the registry members the banks do not know, which is why the file is made once (SPEC 4.2).
 - `SEED` and `PROFILE` come from the environment of each command (defaults 20261117 and full). `up.sh` reruns `provision`, which seeds the data set of the `SEED` and `PROFILE` it is given. So an override must be given to `up.sh`, `reset.sh` and `replay-to.sh` alike; otherwise `up.sh` seeds the default data set's reference data on top of the other one.
+
+Edited by the WP2b and WP3 review of 2026-12-06: status DECIDED changed to ASSUMED, because the design came from the implementer, not from Vedant.
 
 **Affects.** WP2b (`up.sh` is unchanged), WP3, WP13 (the reset undoes the forced edit, decision 7), WP14, WP15.
 
