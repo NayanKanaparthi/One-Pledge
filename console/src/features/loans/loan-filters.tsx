@@ -9,7 +9,7 @@ import { MAX_PAGE, useFacilities } from "@/features/facilities/use-facilities";
 import { LOAN_STATES, type LoanFilter } from "./use-loans";
 
 const FIELD =
-  "mt-1 block rounded-md border border-border bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring";
+  "mt-1 block rounded-lg border border-input bg-surface px-3 py-2 text-ink text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
 export function LoanFilters({
   filter,

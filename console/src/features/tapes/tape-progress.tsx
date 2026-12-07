@@ -12,13 +12,11 @@ import { canDo } from "@/config/roles";
 import { useBankSession } from "@/features/auth/session-provider";
 import { CertificateList } from "@/features/certificates/certificate-list";
 import { isUuid } from "@/lib/format";
+import { BUTTON } from "@/components/ui/controls";
 
 import { StageTrack } from "./stage-track";
 import { TapeCounts } from "./tape-counts";
 import { useTapeProgress } from "./use-tapes";
-
-const BUTTON =
-  "rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-accent disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring";
 
 function Progress({ submissionId }: { submissionId: string }) {
   const { role } = useBankSession();
@@ -30,11 +28,12 @@ function Progress({ submissionId }: { submissionId: string }) {
     <>
       {tape ? (
         <p className="mt-2 text-sm text-muted-foreground" data-testid="tape-header">
-          {tape.file_name}, {tape.kind}, as of {tape.as_of_date}, {tape.row_count} rows, uploaded{" "}
-          {tape.uploaded_at}
+          <span className="font-mono text-foreground">{tape.file_name}</span>, {tape.kind}, as of{" "}
+          {tape.as_of_date}, {tape.row_count} rows, uploaded{" "}
+          <span className="font-mono">{tape.uploaded_at}</span>
         </p>
       ) : null}
-      <p className="mt-2 text-sm" role="status" data-testid="poll-state">
+      <p className="mt-1 text-xs text-muted-foreground" role="status" data-testid="poll-state">
         {progress.polling ? "Checking with the bank every second." : "Not checking for changes."}
       </p>
       {failure ? (
@@ -48,8 +47,8 @@ function Progress({ submissionId }: { submissionId: string }) {
       {!tape && !failure ? <LoadingState what="the tape" /> : null}
       {tape ? (
         <>
-          <section aria-labelledby="stages-heading" className="mt-6">
-            <h2 id="stages-heading" className="mb-3 text-lg font-semibold">
+          <section aria-labelledby="stages-heading" className="op-card mt-6">
+            <h2 id="stages-heading" className="mb-4 text-lg font-semibold">
               Stages
             </h2>
             <StageTrack tape={tape} />

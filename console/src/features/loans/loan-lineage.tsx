@@ -8,14 +8,21 @@ import { useParams } from "next/navigation";
 
 import { ErrorState } from "@/components/state/error-state";
 import { LoadingState } from "@/components/state/loading-state";
+import { StatusBanner } from "@/components/status/status-banner";
+import { StatusPill } from "@/components/status/status-pill";
 import { formatCents, isUuid } from "@/lib/format";
 
 import { LineageStep } from "./lineage-step";
 import { useLoanLineage, type Loan } from "./use-loans";
 
-const FIELDS: readonly { label: string; id: string; show: (l: Loan) => string | number }[] = [
+const FIELDS: readonly {
+  label: string;
+  id: string;
+  show: (l: Loan) => string | number;
+  pill?: boolean;
+}[] = [
   { label: "Loan", id: "loan-id", show: (l) => l.loan_id },
-  { label: "State", id: "loan-state", show: (l) => l.state },
+  { label: "State", id: "loan-state", show: (l) => l.state, pill: true },
   { label: "Lender loan number", id: "loan-number", show: (l) => l.lender_loan_number },
   { label: "VIN", id: "loan-vin", show: (l) => l.vin },
   { label: "Borrower", id: "loan-borrower", show: (l) => l.borrower_ref },
@@ -37,39 +44,54 @@ function Detail({ loanId }: { loanId: string }) {
   const { loan, steps, tokens, alerts } = loaded.data;
   return (
     <>
-      <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-        {FIELDS.map(({ label, id, show }) => (
+      <div className="mt-6">
+        <StatusBanner
+          status={loan.state}
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              Loan state <StatusPill value={loan.state} size="lg" />
+            </span>
+          }
+        >
+          <p data-testid="codes-held">
+            {tokens.length === 0
+              ? "Registry codes held by this bank for this loan: none."
+              : `Registry codes held by this bank for this loan: ${tokens.length} (not shown).`}
+          </p>
+        </StatusBanner>
+      </div>
+      <dl className="op-card mt-6 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+        {FIELDS.map(({ label, id, show, pill }) => (
           <div key={id}>
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="font-mono text-xs break-all" data-testid={id}>
-              {show(loan)}
+            <dd className="mt-0.5 font-mono text-xs break-all">
+              {pill ? (
+                <StatusPill value={String(show(loan))} testId={id} />
+              ) : (
+                <span data-testid={id}>{show(loan)}</span>
+              )}
             </dd>
           </div>
         ))}
       </dl>
-      <h2 className="mt-6 text-lg font-semibold">Registry codes</h2>
-      <p className="text-sm" data-testid="codes-held">
-        {tokens.length === 0
-          ? "Registry codes held by this bank for this loan: none."
-          : `Registry codes held by this bank for this loan: ${tokens.length} (not shown).`}
-      </p>
-      <h2 className="mt-6 text-lg font-semibold">Tapes this loan appeared on</h2>
+      <h2 className="mt-8 text-lg font-semibold">Lineage: the tapes this loan appeared on</h2>
       {steps.map((step) => (
         <LineageStep key={step.submission_id} step={step} />
       ))}
-      <h2 className="mt-6 text-lg font-semibold">Alerts</h2>
+      <h2 className="mt-8 text-lg font-semibold">Alerts</h2>
       {alerts.length === 0 ? (
         <p className="text-sm" data-testid="loan-alert-list">
           none
         </p>
       ) : (
-        <ul className="font-mono text-xs" data-testid="loan-alert-list">
+        <ul className="mt-2 space-y-1 font-mono text-xs" data-testid="loan-alert-list">
           {alerts.map((a) => (
-            <li key={a.alert_id}>
+            <li key={a.alert_id} className="flex flex-wrap items-center gap-2">
               <Link href={`/alerts/${a.alert_id}`} className="underline">
                 {a.alert_id}
-              </Link>{" "}
-              {a.role}, {a.status}
+              </Link>
+              <span className="text-muted-foreground">{a.role},</span>
+              <StatusPill value={a.status} />
             </li>
           ))}
         </ul>

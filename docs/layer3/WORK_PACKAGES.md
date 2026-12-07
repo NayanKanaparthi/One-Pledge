@@ -693,6 +693,14 @@ infra/scripts/reset.sh && cd e2e && npx playwright test scene1 scene2 scene3 sce
 
 **Stop.** Ask whether to build WP17.
 
+**Handoff (2026-12-07).**
+
+1. Built: the design brief saved unchanged as `DESIGN_DIRECTION.md`. Direction A, "Paper", added as theme tokens in `globals.css` plus self-hosted Inter and Geist Mono. New shared components: `StatusPill`, `Tag`, `StatusBanner`, `MonoValue` (click-to-copy, middle truncation), `PropertiesRail` and the button styles. The app shell now has a left sidebar. Every feature screen was restyled in markup only; the operator hash column is no longer squeezed. Release gained a confirm step (`release-confirm`, D135). Two checks are wired into `npm run lint`: `check-component-size.mjs` (150 lines) and `check-raw-routes.mjs`. The screenshot script is `e2e/shots/wp16.shots.ts`.
+2. Done-check: these all pass: `generate:check`, `lint` (both new checks included: 17 route templates, all OK), `typecheck`, vitest (39 files, 357 tests), the standalone build and `check:bundle`. `e2e/run-scenes.sh` exited 0: 16 of 16 in 4.9 min with no axe violation. Data hooks, API calls, `roles.ts`, `lib/` and `app/api/` are unchanged; every earlier test id is still present.
+3. Shown: before and after screenshots of three pages, from the same replayed stack: S01 tape progress, Calder's LIKELY alert and the Auditor with the forced break. The operator ledger was also shot at 900px. The keyboard pass in the browser covered Loans, Alerts and Certificates: the tab order is logical and the focus ring is visible. The release confirm takes focus when it opens.
+4. Decisions added: 129 (brief adopted), 130 (brief section 5 as future work), 131 (tone map), 132 (fonts), 133 (scope), 134 (click-to-copy), 135 (release confirm), 136 (size check), 137 (raw value check), 138 (screenshot script), 139 (Direction A and its contrast ratios), 140 (screen patterns).
+5. Next: WP17. Retake the screenshots with `npx playwright test -c shots.config.ts` after `replay-to.sh S10` and `tamper-force.sh`, and set `SHOT_LABEL` to name the output folder. Output goes to `e2e/shots-out/`, which git ignores. Run `reset.sh` afterwards.
+
 ---
 
 ## WP17. Demo script and docs

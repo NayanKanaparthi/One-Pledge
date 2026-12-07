@@ -142,6 +142,18 @@ Status words:
 | 126 | Scene 9 from the test | ASSUMED | The test runs `tamper-try.sh` (4 refusals) and `tamper-force.sh` (seq parsed), verifies as Harbor ADMIN and waits for the verify answer; then `reset.sh`, a new sign-in and verify OK (WP15). |
 | 127 | `e2e/run-scenes.sh` | ASSUMED | Node 22.12+ and Docker on the host; installs the e2e packages and Chromium if missing; reset, every spec in order, reset again; exit 0 only if all passed and both resets succeeded (WP15). |
 | 128 | CI job `e2e` | ASSUMED | `up.sh`, install, typecheck and format check, `run-scenes.sh`, `scan-report.sh` (no stack secret or JWT in the report), upload only after a clean scan, `down.sh --volumes` (WP15). |
+| 129 | The WP16 design brief | DECIDED | `docs/layer3/DESIGN_DIRECTION.md`, Vedant's brief of 2026-12-07, copied unchanged, is the design source for WP16. It changes how the console looks and nothing on the wire (WP16). |
+| 130 | Future work from the brief | DECIDED | Brief section 5 is not built: confidence score, rule engine, review workflow changes, Cmd+K and J/K, executive dashboard and its parts, connection graphs and case boards, public VIN lookup, marketing visuals (WP16). |
+| 131 | Status tone map | ASSUMED | One lookup from a contract enum value to one of four tones, for colour and icon only; it decides nothing, and a value it does not list is neutral (WP16). |
+| 132 | Self-hosted fonts | ASSUMED | Inter and Geist Mono from the `@fontsource-variable` npm packages, bundled by the build; no font CDN at build or run time (WP16). |
+| 133 | WP16 scope in feature files | ASSUMED | Feature files change only in markup and classes, to use the shared components; hooks, API calls, `roles.ts`, routes and logic are unchanged; every test id and role stays (WP16). |
+| 134 | Click-to-copy | ASSUMED | Machine values the screen already shows can be copied with `navigator.clipboard.writeText`; the value goes nowhere else; the test id stays on an element whose text is exactly the value (WP16). |
+| 135 | Release confirm step | DECIDED | Release opens an inline confirm (count, facility, date) with "Confirm release" (`release-confirm`) and Cancel; confirm sends the unchanged request; scene 7 clicks it (WP16). |
+| 136 | Component size check | ASSUMED | `scripts/check-component-size.mjs` fails on any `src/**/*.tsx` file over 150 lines, outside `src/generated/`; part of `npm run lint` (WP16). |
+| 137 | Raw value check | ASSUMED | `scripts/check-raw-routes.mjs` fails when a route, link, push or fetch template in `src/` interpolates a name that is not an id, an `isUuid`-checked name or a listed paging or state name, or a `URLSearchParams` uses an unlisted query name; part of `npm run lint` (WP16). |
+| 138 | WP16 screenshot script | ASSUMED | `e2e/shots.config.ts` and `e2e/shots/wp16.shots.ts`, outside the scene chain, capture the tape progress, alert detail and Auditor pages to the git-ignored `e2e/shots-out/` (WP16). |
+| 139 | Direction A, "Paper" | DECIDED | Vedant chose direction A over B after the step 1 shots: warm canvas `#f4f2f0`, white 12px cards, tinted banners, a dotted stage line, large lead counts; direction B and the screenshot script's direction switch are removed (WP16). |
+| 140 | Screen patterns of the brief | ASSUMED | Lineage as a timeline with check pills and flat evidence as key-value pairs; the certificate as a fixed record; the operator checkpoint card, codes-only note and hashes cut in the middle with copy in a sideways-scrolling table; one shared button style (WP16). |
 
 ---
 
@@ -1665,6 +1677,130 @@ It exits 0 only when every spec passed and both resets succeeded. It prints no s
 Traces and videos are off in `playwright.config.ts` (decisions 41, 116), and passwords are entered without a value in any step title (decision 120). A planted operator password in a raw file made the first scan exit 1. A demo password planted inside the embedded zip makes the current scan exit 1, where the first scan passed it (decision 120). `test-results/` is not uploaded. Edited by the e2e review of 2026-12-07: the first scan did not unpack the zip.
 
 **Affects.** WP15, `RUBRIC.md` RC-13.
+
+## 129. The WP16 design brief
+
+**Question.** WP16 says "consistent layout" but names no visual system. What does the console look like?
+
+**Decision (DECIDED).** Vedant's brief "OnePledge Console: Design Direction (WP16)", version 2 of 2026-12-07, copied unchanged to `docs/layer3/DESIGN_DIRECTION.md`, is the design source for WP16. It is a visual brief: it changes no endpoint, field, role or scene outcome, so decision 44's sources still settle everything else. Where the brief and `SPEC.md` or this file disagree on behaviour, this file and `SPEC.md` win (decision 1); the brief wins on how a screen looks. Its section 8 rules restate WP16's: theme tokens and shared components, no change to data hooks, API calls, `roles.ts`, routes or logic, every test id and state kept, axe passes, `e2e/run-scenes.sh` passes.
+
+**Affects.** WP16, WP17.
+
+## 130. Future work from the brief
+
+**Decision (DECIDED).** Section 5 of `DESIGN_DIRECTION.md` lists ideas that would need new endpoints, new data or console logic. None is built. They may appear on a "future work" slide:
+
+1. A 0 to 100 confidence score. The registry returns EXACT or LIKELY and a basis; a score would be invented.
+2. A rule engine (Allow, Block, Review, Challenge) and rule performance views.
+3. Changes to the review workflow, severity pickers, hold-to-confirm.
+4. Cmd+K lookup and J/K keyboard triage.
+5. An executive dashboard, number tickers, an ROI calculator, a live activity feed, weekly digests.
+6. A connections graph per VIN, investigation boards, a named fraud-pattern library, case cards.
+7. Public or dealer VIN lookup.
+8. A marketing site, a globe, gradients, 3D or shader visuals of any kind.
+
+The release confirm step of the brief's section 4.5 is not in this list and is built (decision 135).
+
+**Affects.** WP16, WP17 (`docs/DEMO_SCRIPT.md` may name them as future work).
+
+## 131. Status tone map
+
+**Question.** The brief gives colour one job, status (green good, red problem, amber attention, grey neutral). Is mapping a status to a colour a business rule in the console?
+
+**Decision (ASSUMED, WP16).** No. `console/src/components/status/tones.ts` holds one table from a contract enum value (for example `LOCKED`, `CONFLICT`, `HELD_LOCAL`, `PASS`, `FAIL`, `BROKEN`, `OK`, `COMPLETED`, `FAILED`, `REVIEWING`, `LIKELY`) to a tone. The tone picks the pill's colour and icon only. The word shown is the value as the bank or registry returned it, so the screen reads the same without colour (brief principle 5). The map computes nothing from other fields and never turns one status into another. A value the map does not list is neutral. LOCKED is green on the bank's own screens because the bank returned it for its own loan; nothing about another bank is shown or coloured (brief section 6).
+
+**Affects.** WP16.
+
+## 132. Self-hosted fonts
+
+**Decision (ASSUMED, WP16).** Inter (interface text) and Geist Mono (machine values) come from the npm packages `@fontsource-variable/inter` and `@fontsource-variable/geist-mono`, imported once in `src/app/layout.tsx`. The build bundles the font files, so neither `npm run build`, the console image nor the demo laptop needs a font CDN, and the browser makes no third-party request (the threat model's "no third-party script" stays true).
+
+**Affects.** WP16, `console/Dockerfile` (unchanged: `npm ci` installs them).
+
+## 133. WP16 scope in feature files
+
+**Question.** The brief says "theme tokens and shared components only", but statuses, hashes and counts are drawn inside feature files. May those change?
+
+**Decision (ASSUMED, WP16).** Yes, in markup and classes only: a feature file may swap a `<span>` for `StatusPill`, `Tag` or `MonoValue`, regroup its fields into a card, banner or properties rail, and change Tailwind classes. It may not change a data hook, an API call, `roles.ts`, a route, a `canDo` check, a condition that decides what is shown, or a test id or accessible role. Text the e2e or unit tests read stays the same. The one behaviour change is the release confirm step (decision 135).
+
+**Affects.** WP16.
+
+## 134. Click-to-copy
+
+**Decision (ASSUMED, WP16).** `components/value/mono-value.tsx` shows a machine value (code, hash, id, seq, timestamp, a VIN on a bank screen) in the monospace font with a small copy button. The button calls `navigator.clipboard.writeText` with the value and shows "Copied" in a polite live region for about 1.5 s. The value goes nowhere else: no request, no storage, no URL. A value is copyable only where the screen already shows it, so copying exposes nothing new; the operator screen still shows codes only. The test id stays on an inner element whose text is exactly the value, so `toHaveText` assertions hold. Long hashes may be truncated in the middle on screen; the full value stays in the element's text for tests and copy, and in its `title`. Ids that are link text stay plain links, without a copy button inside the link.
+
+**Affects.** WP16.
+
+## 135. Release confirm step
+
+**Question.** The brief (4.5) asks that release be "clearly deliberate with a confirm step". The Release panel sends `POST /v1/releases` on one click.
+
+**Decision (DECIDED, Vedant, 2026-12-07).** `release-submit` no longer sends the request; it opens an inline confirm that repeats the selection count, the facility and the as-of date, with "Confirm release" (`release-confirm`) and Cancel. Confirm calls the panel's existing submit handler with the same values, so the request (`ReleaseRequest`: `facility_id`, `loan_ids`, `as_of_date`) is unchanged. Cancel closes the confirm and keeps the selection. The scene 7 test clicks Confirm release after `release-submit`. This is not hold-to-confirm, which stays future work (decision 130).
+
+**Affects.** WP16, e2e scene 7, `docs/DEMO_SCRIPT.md` (WP17).
+
+## 136. Component size check
+
+**Decision (ASSUMED, WP16).** `console/scripts/check-component-size.mjs` counts the lines of every `.tsx` file under `console/src/`, except `src/generated/`, and exits 1 naming each file over 150 lines (FULL "Rules for all code": "under about 150 lines"; SPEC 3). It runs in `npm run lint`, so the CI console job runs it. A unit test plants a 151-line file and expects exit 1.
+
+**Affects.** WP16, CI job `console`.
+
+## 137. Raw value check
+
+**Decision (ASSUMED, WP16).** `console/scripts/check-raw-routes.mjs` reads every `.ts` and `.tsx` file under `console/src/`, except `src/generated/` (SPEC 3: "No raw loan value in a URL path or query string"; `bank_agent.yaml` "Conventions"). It exits 1 with the file and line when either rule fails:
+
+1. A template literal used as an `href`, in `.push(...)`, `.replace(...)` or `fetch(...)`, also after a condition on the same line, interpolates a name that is not one of these: an id (`id`, or a name ending in `Id` or `_id`); a name the same file passes through `isUuid(...)`; `pathname`; `offset`, `limit` or `seq`; `state` (a loan state enum value); or `text` in `features/loans/loans-screen.tsx` only, which is the `URLSearchParams` string built from state, facility id and submission id.
+2. In a file that builds a `URLSearchParams`, a `.set` or `.append` uses a query name other than `state`, `facility`, `submission`, `offset`, `limit` or `seq`.
+
+On the WP16 tree it finds 17 URL templates and no violation. It runs in `npm run lint` (as `npm run check:rules`, with decision 136). `test/code-rule-checks.test.ts` plants a VIN in an `href`, an amount in a `push`, a loan number in a conditional `replace`, a borrower in a `fetch` and a `vin` query name, and expects exit 1 for each.
+
+**Affects.** WP16, CI job `console`.
+
+## 138. WP16 screenshot script
+
+**Decision (ASSUMED, WP16).** WP16 shows before and after screenshots. `e2e/shots.config.ts` runs only `e2e/shots/wp16.shots.ts`, so the scene chain of `playwright.config.ts` never picks it up. It expects the stack after `reset.sh`, `replay-to.sh S10` and `tamper-force.sh`. It signs in with `helpers/console.ts` `signIn` (the password from `.env`, never printed) and captures, at 1440 by 900:
+
+1. Harbor analyst, the S01 tape's progress page;
+2. Calder analyst, the detail page of the first LIKELY alert;
+3. Harbor ADMIN, the Auditor page after Verify, with the marked row.
+
+Images go to `e2e/shots-out/<label>/`, git-ignored. When `SHOT_DIRECTIONS` names directions, it sets `data-direction` on the page's root before each capture; this was used only to compare two prototype directions in WP16 step 1 and has no effect once one direction remains.
+
+**Affects.** WP16.
+
+## 139. Direction A, "Paper"
+
+**Question.** WP16 step 1 showed two directions inside the brief's rules on the same three pages (tape progress, a LIKELY alert, the Auditor with a marked break), with live data after `reset.sh`, `replay-to.sh S10` and `tamper-force.sh`. Which one does the console use?
+
+**Decision (DECIDED, Vedant, 2026-12-07).** Direction A, "Paper" (Ramp and Stripe):
+
+- warm canvas `#f4f2f0`, white surfaces, near-black ink `#1a1917`, muted text `#625f5a`, hairlines `#e3e0dc`;
+- white cards with a 12px radius and a 1px hairline, no shadow; roomy spacing;
+- status banners as soft tinted cards in the status tone;
+- the tape stage line as dots on a thin rule, each filled as the bank reports its stage;
+- the four lead counts (rows, locked, conflict, held in the bank) as large numbers, and the other six smaller.
+
+Measured contrast of the tokens (WCAG formula): good 5.6:1, problem 6.2:1, attention 5.5:1, neutral 8.3:1 (each foreground on its own tint); muted text 5.7:1 on the canvas and 6.4:1 on white; ink 15.7:1 on the canvas.
+
+Direction B ("Instrument": white canvas, denser rows, white banners with a coloured left rule, a segmented stage bar, tiles in one grid) is removed from `globals.css`. So is the screenshot script's `SHOT_DIRECTIONS` switch, which decision 138 describes and which only served this comparison. The "First bad entry" label on the Auditor's marked row becomes a red status pill (`--problem-fg` on `--problem-bg`, 6.2:1); its words and `aria-current` still carry the marking, as decision 121 requires.
+
+**Affects.** WP16.
+
+## 140. Screen patterns of the brief
+
+**Decision (ASSUMED, WP16).** How the brief's section 4 lands on the screens, beyond the three shown in step 1. Each is markup over the values the bank or registry returned (decision 133):
+
+- **Layout (4.1).** A quiet header carries the wordmark, the login's context line (`shell-context`) and Sign out. A left sidebar carries the role's screens from `roles.ts`, unchanged. Below 768px the sidebar becomes a row above the content. The operator and auditor use the same shell.
+- **Lists (4.3, 4.4).** Every status column is a `StatusPill` and every kind, basis, disposition, role or event type is a `Tag`, with the test id on the element whose text is the value. Ids, hashes and times are monospace and do not wrap. The table header is muted, rows have hairlines, and numbers are right-aligned with tabular figures.
+- **Certificate detail (4.3).** A fixed record: the bank's verified answer first, as a banner, then ten fields in one order, each a `MonoValue` with copy. The signature and the signed body follow as cards.
+- **Loan lineage (4.5).** A banner with the loan's state and the codes-held sentence, the loan's fields in a card, then each tape as a step on a vertical timeline. The four local checks are cards with a PASS, FAIL or UNKNOWN pill. A check's evidence is shown as key-value pairs when it is a flat object, each value printed as JSON text; nested evidence is shown as JSON, as before. The registry request, or "none", is unchanged.
+- **Operator (4.7).** The latest checkpoint is one card with copyable values. A neutral note says that the view shows scrambled codes, hashes and registry ids by design. The squeeze of the hash column (WP12 handoff) is fixed: each hash is a `MonoValue` cut in the middle (at least 6 characters before the ellipsis, the last 8 always shown), the event time does not wrap, the payload box is at least 18rem wide, and the existing focusable region scrolls the table sideways instead of squeezing it. The search result line (`ledger-hits`) is unchanged.
+- **Auditor (4.8).** One primary button, "Verify now". A banner shows the registry chain status and the reasons the bank reported. The ledger rows around the break are monospace, and the bad row has a 4px red left border, a red tint and a "First bad entry" pill.
+- **States (4.9).** Loading keeps its `status` role and text. Empty is one sentence in a dashed card. Error is a red-toned card with the code, message and request id in mono.
+- **Controls.** One shared button style (`components/ui/controls.ts`: secondary, and primary for a screen's main action) replaces the per-file copies. Fields use an 8px radius and the input hairline.
+- **Motion.** Only the stage line's mark (200ms, as a stage is reported) and the "Copied" text. All motion is off under `prefers-reduced-motion`.
+
+**Affects.** WP16.
 
 ---
 

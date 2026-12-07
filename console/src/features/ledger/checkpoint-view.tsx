@@ -4,6 +4,7 @@
 // The console does not check the signature; the banks do.
 import { ErrorState } from "@/components/state/error-state";
 import { LoadingState } from "@/components/state/loading-state";
+import { MonoValue } from "@/components/value/mono-value";
 
 import { useCheckpoint } from "./use-ledger";
 
@@ -20,12 +21,15 @@ export function CheckpointView() {
     ["Signing key", "checkpoint-key", signing_key_id],
   ];
   return (
-    <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2" data-testid="checkpoint">
+    <dl
+      className="op-card grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-5"
+      data-testid="checkpoint"
+    >
       {rows.map(([label, id, value]) => (
-        <div key={id}>
+        <div key={id} className="min-w-0">
           <dt className="text-muted-foreground">{label}</dt>
-          <dd className="font-mono text-xs break-all" data-testid={id}>
-            {value}
+          <dd className="mt-0.5">
+            <MonoValue value={String(value)} label={label.toLowerCase()} testId={id} truncate />
           </dd>
         </div>
       ))}

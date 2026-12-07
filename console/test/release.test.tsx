@@ -83,6 +83,7 @@ describe("release", () => {
     fireEvent.click(screen.getByTestId("select-shown"));
     fillPanel();
     fireEvent.click(screen.getByTestId("release-submit"));
+    fireEvent.click(screen.getByTestId("release-confirm"));
     await settle();
     const posts = calls().filter((c) => c.method === "POST");
     expect(posts).toHaveLength(1);
@@ -97,6 +98,32 @@ describe("release", () => {
     expect(router.push).toHaveBeenCalledWith(`/tapes/${RELEASED.submission_id}`);
   });
 
+  it("asks to confirm before it sends: nothing goes out until Confirm release, and Cancel sends nothing", async () => {
+    const { calls } = renderSignedIn(<LoansPage />, "CREDIT_OFFICER", bank());
+    await settle();
+    fireEvent.click(screen.getByTestId("select-shown"));
+    fillPanel();
+    fireEvent.click(screen.getByTestId("release-submit"));
+    await settle();
+    const step = screen.getByTestId("release-confirm-step");
+    expect(step).toHaveTextContent("Release 2 loans from");
+    expect(step).toHaveTextContent("2026-11-12");
+    expect(screen.getByTestId("release-confirm")).toHaveFocus();
+    expect(screen.getByTestId("release-submit")).toBeDisabled();
+    expect(calls().filter((c) => c.method === "POST")).toHaveLength(0);
+
+    fireEvent.click(within(step).getByRole("button", { name: "Cancel" }));
+    await settle();
+    expect(screen.queryByTestId("release-confirm-step")).toBeNull();
+    expect(calls().filter((c) => c.method === "POST")).toHaveLength(0);
+    expect(screen.getByTestId("selected-count")).toHaveTextContent("2 loans selected.");
+
+    fireEvent.click(screen.getByTestId("release-submit"));
+    fireEvent.click(screen.getByTestId("release-confirm"));
+    await settle();
+    expect(calls().filter((c) => c.method === "POST")).toHaveLength(1);
+  });
+
   it("drops a removed loan from the request", async () => {
     const { calls } = renderSignedIn(<LoansPage />, "CREDIT_OFFICER", bank());
     await settle();
@@ -105,6 +132,7 @@ describe("release", () => {
     fireEvent.click(within(selected).getAllByTestId("selected-remove")[0]!);
     fillPanel();
     fireEvent.click(screen.getByTestId("release-submit"));
+    fireEvent.click(screen.getByTestId("release-confirm"));
     await settle();
     const post = calls().find((c) => c.method === "POST");
     expect(JSON.parse(post!.body).loan_ids).toEqual([IDS[1]]);
@@ -131,6 +159,7 @@ describe("release", () => {
     fireEvent.click(screen.getByTestId("select-shown"));
     fillPanel();
     fireEvent.click(screen.getByTestId("release-submit"));
+    fireEvent.click(screen.getByTestId("release-confirm"));
     await settle();
     expect(screen.getByTestId("error-code")).toHaveTextContent("LOAN_NOT_LOCKED");
     const ids = within(screen.getByTestId("not-locked-ids")).getAllByRole("listitem");

@@ -6,6 +6,7 @@
 // bank recomputes the chain; the console only shows its answer.
 import { ErrorState } from "@/components/state/error-state";
 import { LoadingState } from "@/components/state/loading-state";
+import { StatusPill } from "@/components/status/status-pill";
 import { canDo } from "@/config/roles";
 import { useBankSession } from "@/features/auth/session-provider";
 
@@ -13,6 +14,7 @@ import { ChainSection } from "./chain-section";
 import { LedgerAround } from "./ledger-around";
 import { SectionStatuses } from "./section-statuses";
 import { useIntegrityReport, useVerify, type IntegrityReport } from "./use-integrity";
+import { PRIMARY_BUTTON } from "@/components/ui/controls";
 
 function Report({ report }: { report: IntegrityReport }) {
   const bad = report.registry_chain.failures.flatMap((f) =>
@@ -20,11 +22,9 @@ function Report({ report }: { report: IntegrityReport }) {
   );
   return (
     <>
-      <p className="text-sm">
-        Integrity:{" "}
-        <span className="font-mono font-semibold" data-testid="integrity-status">
-          {report.status}
-        </span>
+      <p className="flex items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Integrity report of this bank</span>
+        <StatusPill value={report.status} testId="integrity-status" />
       </p>
       <p className="mt-1 text-sm text-muted-foreground" data-testid="integrity-times">
         Report generated {report.generated_at}. Last deep verification:{" "}
@@ -55,7 +55,7 @@ export function AuditorScreen() {
             data-testid="verify-integrity"
             disabled={state.status === "submitting"}
             onClick={() => void verify()}
-            className="rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-accent disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+            className={PRIMARY_BUTTON}
           >
             {state.status === "submitting" ? "Verifying" : "Verify now"}
           </button>

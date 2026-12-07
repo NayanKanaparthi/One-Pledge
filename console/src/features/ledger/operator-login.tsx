@@ -6,13 +6,12 @@
 import { useState, type FormEvent } from "react";
 
 import { ErrorState } from "@/components/state/error-state";
+import { BUTTON } from "@/components/ui/controls";
 
 import { useOperatorSignIn } from "./use-ledger";
 
 const FIELD =
-  "mt-1 block w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring";
-const BUTTON =
-  "rounded-md border border-border px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50";
+  "mt-1 block w-full rounded-lg border border-input bg-surface px-3 py-2 text-ink text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
 export function OperatorLogin() {
   const { state, signIn } = useOperatorSignIn();
@@ -30,7 +29,11 @@ export function OperatorLogin() {
       <p className="mt-2 max-w-prose text-muted-foreground">
         The OnePledge operator signs in to this console only. It is not a bank login.
       </p>
-      <form onSubmit={onSubmit} className="mt-6 max-w-sm space-y-4" data-testid="operator-login">
+      <form
+        onSubmit={onSubmit}
+        className="op-card mt-6 max-w-sm space-y-4"
+        data-testid="operator-login"
+      >
         <label className="block text-sm font-medium">
           Operator password
           <input

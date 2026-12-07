@@ -8,9 +8,10 @@ import { useState, type FormEvent } from "react";
 import { BANKS, type BankCode } from "@/config/banks";
 
 import { useLogin } from "./use-login";
+import { PRIMARY_BUTTON } from "@/components/ui/controls";
 
 const FIELD =
-  "mt-1 block w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring";
+  "mt-1 block w-full rounded-lg border border-input bg-surface px-3 py-2 text-ink text-sm focus-visible:outline-2 focus-visible:outline-ring";
 
 export function LoginForm() {
   const router = useRouter();
@@ -31,7 +32,7 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-6 max-w-sm space-y-4" data-testid="login-form">
+    <form onSubmit={onSubmit} className="op-card mt-6 max-w-sm space-y-4" data-testid="login-form">
       <fieldset>
         <legend className="text-sm font-medium">Bank</legend>
         <div className="mt-1 flex gap-4">
@@ -75,7 +76,10 @@ export function LoginForm() {
         />
       </label>
       {state.status === "error" ? (
-        <div role="alert" className="rounded-md border border-destructive/40 px-4 py-3 text-sm">
+        <div
+          role="alert"
+          className="op-tone-problem rounded-xl border border-[var(--tone-line)] bg-[var(--tone-bg)] px-4 py-3 text-sm"
+        >
           {state.code ? (
             <p className="font-mono font-medium" data-testid="login-error-code">
               {state.code}
@@ -92,11 +96,7 @@ export function LoginForm() {
           ) : null}
         </div>
       ) : null}
-      <button
-        type="submit"
-        disabled={state.status === "submitting"}
-        className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
-      >
+      <button type="submit" disabled={state.status === "submitting"} className={PRIMARY_BUTTON}>
         {state.status === "submitting" ? "Signing in" : "Sign in"}
       </button>
     </form>

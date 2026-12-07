@@ -84,6 +84,12 @@ test("S11 to S13: released loans lock again elsewhere with no new alert", async 
   await officer.getByTestId("release-date").fill(release.asOfDate);
   await expectNoAxeViolations(officer, "Loans with the release panel");
   await officer.getByTestId("release-submit").click();
+  // The confirm step repeats the count before anything is sent (SPEC_DECISIONS 135).
+  await expect(officer.getByTestId("release-confirm-step")).toContainText(
+    `Release ${vins.length} loans from`,
+  );
+  await expectNoAxeViolations(officer, "Loans with the release confirm step");
+  await officer.getByTestId("release-confirm").click();
   await officer.waitForURL(new RegExp(`/tapes/${UUID.source}$`));
   await waitCompleted(officer);
   await expect(officer.getByTestId("tape-header")).toContainText("RELEASE");

@@ -6,6 +6,7 @@ import { ErrorState } from "@/components/state/error-state";
 
 import type { SyncResult } from "./use-integrity";
 import { useRegistrySync } from "./use-integrity";
+import { BUTTON } from "@/components/ui/controls";
 
 const COUNTS: readonly { field: keyof SyncResult; label: string }[] = [
   { field: "messages_processed", label: "Messages processed" },
@@ -18,7 +19,7 @@ const COUNTS: readonly { field: keyof SyncResult; label: string }[] = [
 export function SyncPanel({ onSynced }: { onSynced: () => void }) {
   const { state, result, sync } = useRegistrySync();
   return (
-    <section aria-labelledby="sync-heading" className="mb-6">
+    <section aria-labelledby="sync-heading" className="op-card mb-6">
       <h2 id="sync-heading" className="mb-2 text-lg font-semibold">
         Registry
       </h2>
@@ -29,7 +30,7 @@ export function SyncPanel({ onSynced }: { onSynced: () => void }) {
         onClick={async () => {
           if (await sync()) onSynced();
         }}
-        className="rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-accent disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+        className={BUTTON}
       >
         {state.status === "submitting" ? "Syncing" : "Sync with the registry now"}
       </button>

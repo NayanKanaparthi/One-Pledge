@@ -1,36 +1,84 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
-
-/* shadcn/ui theme tokens, base color neutral (components.json). */
+/*
+ * OnePledge console tokens (docs/layer3/DESIGN_DIRECTION.md section 3; SPEC_DECISIONS 129, 131).
+ * Light only. Colour has one job, status: good, problem, attention, neutral. Every status pair
+ * (fg on bg) and every text colour on canvas and surface meets WCAG AA for small text.
+ * Direction A, "Paper", chosen by Vedant in WP16 (SPEC_DECISIONS 139).
+ */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.45 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --radius: 0.75rem;
+  --canvas: #f4f2f0;
+  --surface: #ffffff;
+  --sidebar: #f4f2f0;
+  --sidebar-line: transparent;
+  --ink: #1a1917;
+  --ink-muted: #625f5a;
+  --hairline: #e3e0dc;
+  --hover: #ebe8e4;
+  --pad-card: 1.5rem;
+  --pad-cell-y: 0.75rem;
+
+  --good-bg: #e3f1e6;
+  --good-fg: #1d6b34;
+  --good-line: #9fceaa;
+  --problem-bg: #fbe5e3;
+  --problem-fg: #a3231b;
+  --problem-line: #eba59d;
+  --attention-bg: #fbefd6;
+  --attention-fg: #855600;
+  --attention-line: #e5c27a;
+  --neutral-bg: #eceae6;
+  --neutral-fg: #45423e;
+  --neutral-line: #d6d2cd;
+
+  /* shadcn/ui names, mapped onto the tokens so every existing class follows the theme. */
+  --background: var(--canvas);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: #ffffff;
+  --secondary: var(--hover);
+  --secondary-foreground: var(--ink);
+  --muted: var(--canvas);
+  --muted-foreground: var(--ink-muted);
+  --accent: var(--hover);
+  --accent-foreground: var(--ink);
+  --destructive: var(--problem-fg);
+  --border: var(--hairline);
+  --input: #cfcbc6;
+  --ring: #3b3934;
 }
 
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.75rem;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sidebar: var(--sidebar);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-hairline: var(--hairline);
+  --color-good-bg: var(--good-bg);
+  --color-good-fg: var(--good-fg);
+  --color-good-line: var(--good-line);
+  --color-problem-bg: var(--problem-bg);
+  --color-problem-fg: var(--problem-fg);
+  --color-problem-line: var(--problem-line);
+  --color-attention-bg: var(--attention-bg);
+  --color-attention-fg: var(--attention-fg);
+  --color-attention-line: var(--attention-line);
+  --color-neutral-bg: var(--neutral-bg);
+  --color-neutral-fg: var(--neutral-fg);
+  --color-neutral-line: var(--neutral-line);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -56,6 +104,169 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground;
+    font-feature-settings: "cv11", "ss01";
+  }
+  .font-mono,
+  code,
+  pre {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  /* A card: white surface, one hairline, no shadow. */
+  .op-card {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 0.75rem;
+    padding: var(--pad-card);
+  }
+
+  /* Status banner: a soft tinted card in the tone. */
+  .op-banner {
+    border: 1px solid var(--tone-line);
+    background: var(--tone-bg);
+    border-radius: 0.75rem;
+    padding: 1.25rem 1.5rem;
+  }
+  .op-tone-good {
+    --tone-bg: var(--good-bg);
+    --tone-fg: var(--good-fg);
+    --tone-line: var(--good-line);
+  }
+  .op-tone-problem {
+    --tone-bg: var(--problem-bg);
+    --tone-fg: var(--problem-fg);
+    --tone-line: var(--problem-line);
+  }
+  .op-tone-attention {
+    --tone-bg: var(--attention-bg);
+    --tone-fg: var(--attention-fg);
+    --tone-line: var(--attention-line);
+  }
+  .op-tone-neutral {
+    --tone-bg: var(--neutral-bg);
+    --tone-fg: var(--neutral-fg);
+    --tone-line: var(--neutral-line);
+  }
+
+  /* Stage line: dots on a thin rule, filled as the bank reports each stage. */
+  .op-stages {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0;
+  }
+  .op-stage {
+    position: relative;
+    padding-top: 1.75rem;
+    padding-right: 0.75rem;
+  }
+  .op-stage::before {
+    content: "";
+    position: absolute;
+    top: 0.6875rem;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--hairline);
+  }
+  .op-stage[data-reached="yes"]::before {
+    background: var(--good-line);
+  }
+  .op-stage-mark {
+    position: absolute;
+    top: 0.25rem;
+    left: 0;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 9999px;
+    border: 2px solid var(--neutral-line);
+    background: var(--surface);
+    display: grid;
+    place-items: center;
+  }
+  .op-stage[data-reached="yes"] .op-stage-mark {
+    border-color: var(--good-fg);
+    background: var(--good-fg);
+    color: #ffffff;
+    animation: op-stage-in 200ms ease-out;
+  }
+
+  /* Counts: the lead counts large, the rest smaller, all in uniform cards. */
+  .op-counts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  .op-count {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 0.75rem;
+    padding: 1rem 1.25rem;
+  }
+  .op-count-value {
+    font-size: 1.5rem;
+    line-height: 2rem;
+    font-weight: 500;
+  }
+  .op-count[data-lead="yes"] .op-count-value {
+    font-size: 2.25rem;
+    line-height: 2.75rem;
+  }
+  .op-counts-minor {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .op-counts-minor .op-count {
+    padding: 0.75rem 1rem;
+  }
+  .op-counts-minor .op-count-value {
+    font-size: 1.125rem;
+    line-height: 1.75rem;
+  }
+
+  /* Table cells follow the density token. */
+  .op-table td,
+  .op-table th {
+    padding-top: var(--pad-cell-y);
+    padding-bottom: var(--pad-cell-y);
+  }
+
+  /* A mono value truncated in the middle: the head shrinks with an ellipsis, the tail stays. */
+  .op-mid {
+    display: inline-flex;
+    max-width: 100%;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .op-mid-head {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 6ch;
+    max-width: 12ch;
+  }
+  .op-mid-tail {
+    flex-shrink: 0;
+  }
+}
+
+@keyframes op-stage-in {
+  from {
+    opacity: 0.2;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

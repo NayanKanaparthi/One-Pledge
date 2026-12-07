@@ -2,6 +2,7 @@
 // own loan values are shown in the page; none of them goes into a URL.
 import Link from "next/link";
 
+import { StatusPill } from "@/components/status/status-pill";
 import type { Column } from "@/components/table/data-table";
 import { formatCents } from "@/lib/format";
 
@@ -14,7 +15,7 @@ export const LOAN_COLUMNS: readonly Column<Loan>[] = [
     cell: (l) => (
       <Link
         href={`/loans/${l.loan_id}`}
-        className="font-mono text-xs underline"
+        className="font-mono text-xs whitespace-nowrap underline"
         data-testid="loan-link"
       >
         {l.loan_id}
@@ -22,24 +23,40 @@ export const LOAN_COLUMNS: readonly Column<Loan>[] = [
     ),
   },
   { id: "number", header: "Lender loan number", cell: (l) => l.lender_loan_number },
-  { id: "vin", header: "VIN", cell: (l) => <span className="font-mono text-xs">{l.vin}</span> },
+  {
+    id: "vin",
+    header: "VIN",
+    cell: (l) => <span className="font-mono text-xs whitespace-nowrap">{l.vin}</span>,
+  },
   { id: "borrower", header: "Borrower", cell: (l) => l.borrower_ref },
-  { id: "origination", header: "Originated", cell: (l) => l.origination_date },
+  {
+    id: "origination",
+    header: "Originated",
+    cell: (l) => <span className="whitespace-nowrap tabular-nums">{l.origination_date}</span>,
+  },
   {
     id: "original",
     header: "Original amount",
     align: "right",
-    cell: (l) => formatCents(l.original_amount_cents),
+    cell: (l) => <span className="whitespace-nowrap">{formatCents(l.original_amount_cents)}</span>,
   },
   {
     id: "balance",
     header: "Balance",
     align: "right",
-    cell: (l) => formatCents(l.current_balance_cents),
+    cell: (l) => <span className="whitespace-nowrap">{formatCents(l.current_balance_cents)}</span>,
   },
-  { id: "state", header: "State", cell: (l) => <span data-testid="loan-state">{l.state}</span> },
+  {
+    id: "state",
+    header: "State",
+    cell: (l) => <StatusPill value={l.state} testId="loan-state" />,
+  },
   { id: "alerts", header: "Open alerts", align: "right", cell: (l) => l.open_alert_count },
-  { id: "updated", header: "Updated at", cell: (l) => l.updated_at },
+  {
+    id: "updated",
+    header: "Updated at",
+    cell: (l) => <span className="font-mono text-xs whitespace-nowrap">{l.updated_at}</span>,
+  },
 ];
 
 /**
@@ -58,6 +75,7 @@ export function selectColumn(
         type="checkbox"
         aria-label={`Select loan ${l.loan_id}`}
         data-testid="loan-select"
+        className="size-4 accent-[var(--ink)]"
         checked={isSelected(l.loan_id)}
         onChange={() => onToggle(l)}
       />

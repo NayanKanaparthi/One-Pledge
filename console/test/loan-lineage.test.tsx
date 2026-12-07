@@ -92,7 +92,11 @@ describe("loan lineage", () => {
     const title = checks[0]!;
     expect(within(title).getByTestId("check-result")).toHaveTextContent("FAIL");
     expect(within(title).getByTestId("check-reason")).toHaveTextContent("TITLE_NOT_FOUND");
-    expect(within(title).getByTestId("check-evidence")).toHaveTextContent('"found": false');
+    // Flat evidence is shown as key-value pairs, each value as JSON text (SPEC_DECISIONS 140).
+    const evidence = within(title).getByTestId("check-evidence");
+    const found = within(evidence).getByText("found");
+    expect(found.tagName).toBe("DT");
+    expect(found.nextElementSibling).toHaveTextContent(/^false$/);
     expect(screen.getByTestId("registry-request-none")).toBeInTheDocument();
     expect(screen.queryByTestId("registry-request")).toBeNull();
     expect(screen.getByTestId("codes-held")).toHaveTextContent(
