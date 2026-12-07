@@ -76,13 +76,13 @@ Status words:
 | 60 | The state check of `reset.sh` and `replay-to.sh` | ASSUMED | `infra/scripts/stack_state.py` in the evaluation image reads contract endpoints only and exits 1 unless the stack is in the expected state. |
 | 61 | Console toolchain and versions | ASSUMED | Next 16.5, React 19.3, TypeScript 5.9 (not 7), Tailwind 4, shadcn/ui setup, ESLint 9, Prettier 3, Vitest 5; exact pins and a committed lock file; Next telemetry off (WP4a). |
 | 62 | Client generator and drift check | ASSUMED | `console/scripts/generate-client.mjs` writes `src/generated/bank_agent.ts` and `registry.ts`; `--check` compares byte for byte and exits 1 on any difference; generated files are type-checked but not linted or formatted (WP4a). |
-| 63 | Guard against keys in `NEXT_PUBLIC_` variables | ASSUMED | An ESLint rule and a test that scans every console file fail on a `NEXT_PUBLIC_` name containing KEY, SECRET, TOKEN, PASSWORD, HASH or CREDENTIAL (WP4a). |
+| 63 | Guard against keys in `NEXT_PUBLIC_` variables | ASSUMED | An ESLint rule, and a test that scans the console's source, config, env, Dockerfile, YAML, shell and `.npmrc` files and `infra/compose*.yaml`, fail on a `NEXT_PUBLIC_` name containing KEY, SECRET, TOKEN, PASSWORD, HASH or CREDENTIAL (WP4a; widened by the WP4a/WP4b review). |
 | 64 | Console dev server | ASSUMED | `npm run dev` and `npm start` listen on `localhost:3000`, the banks' CORS origin; Next's generated `AGENTS.md` is switched off; the Compose service comes in WP4b (WP4a). |
 | 65 | Shared layout and console tests | ASSUMED | One `AppShell` component: skip link, header, nav from a prop, main. No shadcn component until a screen uses one. Tests live in `console/test/` (WP4a). |
 | 66 | Shared list views | ASSUMED | `ListState` (loading, error with or without a contract error, ready with a page) and `ListView`, which picks the loading, error, empty or table view; `Pager` reports offsets and shows `total` (WP4b). |
 | 67 | Console health page | ASSUMED | `GET /healthz` answers 200 `{"status":"ok","service":"console"}`, `no-store`, no login, no secret; a later sign-in gate must leave it open, and `health.sh` fails on a redirect (WP4b). |
-| 68 | Console image and Compose service | ASSUMED | `console/Dockerfile` on `node:22-slim`, Next standalone server only when `CONSOLE_STANDALONE=1`, uid 10001; service `console` in `compose.services.yaml` on `127.0.0.1:3000`, no `depends_on`, no environment value until WP12 (WP4b). |
-| 69 | No direct network call outside `src/lib/api/` | ASSUMED | ESLint `no-restricted-globals`, `-properties` and `-imports` in `console/src/` except `src/lib/api/`: `fetch` in every form, `XMLHttpRequest`, `EventSource`, `WebSocket`, `sendBeacon`, `openapi-fetch` and other HTTP libraries (WP4b). |
+| 68 | Console image and Compose service | ASSUMED | `console/Dockerfile` on `node:22-slim`, Next standalone server only when `CONSOLE_STANDALONE=1`, uid 10001, `/app` owned by root and read-only to it; service `console` in `compose.services.yaml` on `127.0.0.1:3000`, no `depends_on`, no environment value until WP12 (WP4b). |
+| 69 | No direct network call outside `src/lib/api/` | ASSUMED | ESLint `no-restricted-globals`, `-properties`, `-imports` and `-syntax` in every script file of `console/src/` except `src/lib/api/`: `fetch`, `XMLHttpRequest`, `EventSource` and `WebSocket` bare or on `window`, `globalThis` or `self`, `sendBeacon`, `openapi-fetch`, other HTTP libraries and Node's network modules with any subpath, by static or dynamic import or `require`. Known limit: an aliased global (WP4b; widened by the WP4a/WP4b review). |
 | 70 | CI job `console` | ASSUMED | Node 22 on `ubuntu-latest`: `npm ci`, drift check, ESLint and Prettier, `tsc`, unit tests, then the standalone build the image runs; no secret, no artifact (WP4b). |
 
 ---
@@ -844,8 +844,13 @@ Edited by the WP2b and WP3 review of 2026-12-06: status DECIDED changed to ASSUM
 **Decision (ASSUMED, WP4a).** The name. A `NEXT_PUBLIC_` variable whose name contains `KEY`, `SECRET`, `TOKEN`, `PASSWORD`, `HASH` or `CREDENTIAL` (any case) is treated as holding a key.
 
 - ESLint `no-restricted-syntax` reports `process.env.NEXT_PUBLIC_<name>` and `process.env["NEXT_PUBLIC_<name>"]` for such a name, with a message citing `CLAUDE.md` "Console rules". Public names such as a bank URL are allowed.
-- A test scans every text file under `console/` except `node_modules/`, `.next/` and `src/generated/`, `.env` files included, and fails on such a name. It catches the names that the lint rule cannot see, for example in `next.config.ts` or an env file.
+- A test (`console/test/no-public-secrets.test.ts`) scans these files and fails on such a name:
+  - under `console/`, skipping `node_modules/`, `.next/`, `coverage/` and `src/generated/`: files ending in `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.json` (not `package-lock.json`), `.css`, `.md`, `.yaml`, `.yml` or `.sh`; files whose name starts with `.env` or `Dockerfile`; and `.npmrc`;
+  - under `infra/`: the stack's Compose files, `compose*.yaml` (today `compose.yaml` and `compose.services.yaml`), where a build argument or environment value for the console would be set.
+  It catches the names that the lint rule cannot see, for example in `next.config.ts`, an env file, a Dockerfile `ARG` or a Compose `args` entry. Any other file type is not scanned. The test asserts that `console/Dockerfile`, `console/.npmrc`, `console/eslint.config.mjs` and both Compose files are among the files it read.
 - Both have tests that show they fire on a key-like name and stay quiet on a public one. WP12 adds the build-output search for the auditor key itself.
+
+Edited by the WP4a/WP4b review of 2026-12-06, Vedant's instruction: the scan also reads the console's Dockerfile, YAML, shell and `.npmrc` files and `infra/compose*.yaml`, and this entry now lists exactly what the code scans instead of "every text file under `console/`". A temporary `ARG NEXT_PUBLIC_DEMO_TOKEN` in `console/Dockerfile` and a `NEXT_PUBLIC_REGISTRY_SECRET` comment in `infra/compose.services.yaml` each failed the test, naming the file; both were removed.
 
 **Affects.** WP4a, WP5, WP12.
 
@@ -899,11 +904,14 @@ Next 16.5's `next dev` writes and keeps restoring a `console/AGENTS.md` of instr
 **Decision (ASSUMED, WP4b).**
 
 - Decision 47 settles the file: the service `console` is in `infra/compose.services.yaml`, included by `infra/compose.yaml`.
-- `console/Dockerfile`, build context `console`, three stages on `node:22-slim` (Node 22.12 or later, the `engines` floor; 22.23 at the time of WP4b): `npm ci` from the lock file; `npm run build` with `CONSOLE_STANDALONE=1`; then only `.next/standalone` and `.next/static`, run as uid 10001 like the other images, `HOSTNAME=0.0.0.0`, `PORT=3000`, `node server.js`, and a `HEALTHCHECK` on `/healthz` through Node's `fetch`. `console/.dockerignore` keeps `node_modules`, `.next`, tests and env files out of the context.
+- `console/Dockerfile`, build context `console`, three stages on `node:22-slim` (Node 22.12 or later, the `engines` floor; 22.23 at the time of WP4b): `npm ci` from the lock file; `npm run build` with `CONSOLE_STANDALONE=1`; then only `.next/standalone` and `.next/static`, copied as root, run as uid 10001 like the other images, `HOSTNAME=0.0.0.0`, `PORT=3000`, `node server.js`, and a `HEALTHCHECK` on `/healthz` through Node's `fetch`. `console/.dockerignore` keeps `node_modules`, `.next`, tests and env files out of the context.
 - `next.config.ts` sets `output: "standalone"` only when `CONSOLE_STANDALONE=1`. With it always on, `npm start` (decision 64) prints that it does not work with standalone output; the variable keeps local `npm start` as WP4a left it.
 - Image `onepledge-stack/console:local` (decision 51), built by `up.sh`'s `--build`. Port `127.0.0.1:3000:3000`, the banks' CORS origin (decision 19).
 - No `depends_on`. The browser calls the banks (decision 8), so the console's server needs no service to start. `reset.sh` stops the banks by name and then runs `docker compose up -d` (decision 58); with no dependency and an unchanged configuration, Compose neither stops nor recreates the console. WP4b checked this: the container's id, start time and restart count were the same before and after two resets in a row, and a `/healthz` probe every second during them got 200 every time.
+- `/app` and everything in it stay owned by root with the default modes (directories 755, files 644), so the runtime user reads the server and writes nothing there, as in the other images (`bank_agent/Dockerfile` installs as root and switches to uid 10001). The standalone server needs no write: Next writes `.next/cache` only for image optimization and incremental regeneration, which the console does not use. Checked in the WP4a/WP4b review: in the rebuilt image `find /app -user onepledge` and `find /app -writable`, run as uid 10001, list nothing, `touch /app/x` and `touch /app/.next/x` are refused, and the recreated container turns healthy, serves `/` with 200 and passes `health.sh`.
 - No environment value from `.env` or `infra/.env.stack` yet. `OPERATOR_PASSWORD_HASH`, `CONSOLE_SESSION_SECRET`, `STACK_AUDITOR_API_KEY` and the registry URL (decisions 20, 21) are added in WP12 with the server routes that read them, so no unused secret sits in the container before then.
+
+Edited by the WP4a/WP4b review of 2026-12-06, Vedant's instruction: `/app` is owned by root and read-only to the runtime user (the WP4b image had copied it with `--chown` to uid 10001).
 
 **Affects.** WP4b, WP5 (bank URLs for the browser), WP12, WP15.
 
@@ -918,6 +926,18 @@ Next 16.5's `next dev` writes and keeps restoring a `console/AGENTS.md` of instr
 - `no-restricted-imports`: `openapi-fetch`, `axios`, `ky`, `got`, `node-fetch`, `undici`, `http`, `https`, `node:http`, `node:https`.
 
 Every message says to call through the typed client in `src/lib/api/`. `console/test/network-rule.test.ts` shows each form is reported in a feature file, that the same code is allowed in `src/lib/api/`, that a feature calling `createBankClient` is allowed, and that every current `src/` file is clean. The generated types themselves may be imported anywhere; they hold no call.
+
+Edited by the WP4a/WP4b review of 2026-12-06, Vedant's instruction. The block now covers:
+
+- Files: every script file in `src/` except `src/lib/api/**`: `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`.
+- `no-restricted-globals`: `fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`.
+- `no-restricted-properties`: each of those four on `window`, `globalThis` and `self` (dot, bracket with a string and destructuring), and `navigator.sendBeacon`.
+- `no-restricted-imports` by one regex pattern, so a subpath is blocked too (`openapi-fetch/dist/index.js`, `axios/lib/...`): `openapi-fetch`, `axios`, `ky`, `got`, `node-fetch`, `undici`, and `http`, `https`, `http2`, `net`, `tls`, `dgram` with or without `node:`. `tls` and `dgram` were added with `http2` and `net` because they open sockets the same way. A static `import` and an `export ... from` are both covered.
+- `no-restricted-syntax`: a dynamic `import()` or a `require()` of the same modules; and a dynamic `import()` or `require()` whose module is not a plain string (a variable or a template literal), because lint cannot check what it loads. A plain-string dynamic import of anything else stays allowed. This block's `no-restricted-syntax` replaces the global one for these files, so it repeats decision 63's `NEXT_PUBLIC_` selectors; `console/test/public-env-rule.test.ts` fails if it drops them.
+
+Every new form has a case in `console/test/network-rule.test.ts`, global `WebSocket` included, plus a check that the rule fires in `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts` and `.mts` files. Run against the WP4b config, 28 of the 46 cases fail; against this one all pass.
+
+Known limit of lint: an alias of a global, such as `const g = globalThis; g.fetch(url)` or `const w = window; new w.WebSocket(url)`, is not reported, because the rules match names and member expressions, not values. The same holds for a call reached through a function that returns `globalThis`. Review checks for it: a reviewer searches the diff for `globalThis`, `window` and `self` assigned to a name outside `src/lib/api/`.
 
 **Affects.** WP4b, every screen package, WP12 (its registry client goes in `src/lib/api/`).
 
