@@ -68,17 +68,8 @@ export async function openScreen(page: Page, label: string): Promise<void> {
  * no default (SPEC_DECISIONS 96). Returns the submission id from the progress page's URL.
  */
 export async function uploadStep(page: Page, step: Step): Promise<string> {
-  await openScreen(page, "Tapes");
-  const facility = page.getByTestId("upload-facility");
-  const option = facility.getByRole("option", { name: new RegExp(`^${step.facilityCode},`) });
-  await expect(option).toHaveCount(1);
-  await facility.selectOption(await option.getAttribute("value"));
-  await page.getByTestId("upload-kind").selectOption(step.kind);
-  await page.getByTestId("upload-date").fill(step.asOfDate);
-  await page.getByTestId("upload-file").setInputFiles(step.file);
-  await page.getByTestId("upload-submit").click();
-  await page.waitForURL(new RegExp(`/tapes/${UUID.source}$`));
-  return new URL(page.url()).pathname.split("/").pop()!;
+  await fillUpload(page, step);
+  return submitUpload(page);
 }
 
 /** Waits on the progress page until the bank reports COMPLETED; FAILED fails at once. */
@@ -123,4 +114,90 @@ export async function linkIds(table: Locator, testId: string): Promise<string[]>
 /** The list total under the table's pager. */
 export async function listTotal(page: Page): Promise<number> {
   return readNumber(page.getByTestId("list-total"));
+}
+
+/** The text of one column, found by its header, in every row of a table on screen now. */
+export async function columnTexts(table: Locator, header: string): Promise<string[]> {
+  const headers = await table.getByRole("columnheader").allTextContents();
+  const index = headers.findIndex((h) => h.trim() === header);
+  expect(index, `column ${header}`).toBeGreaterThanOrEqual(0);
+  const rows = table.getByTestId("data-table-row");
+  const out: string[] = [];
+  for (let i = 0; i < (await rows.count()); i += 1) {
+    out.push(((await rows.nth(i).getByRole("cell").nth(index).textContent()) ?? "").trim());
+  }
+  return out;
+}
+
+/** Reads every page of a paged table with Next, one `read` per page, in order. */
+export async function allPages<T>(
+  page: Page,
+  table: Locator,
+  read: () => Promise<T[]>,
+): Promise<T[]> {
+  const out: T[] = [];
+  for (;;) {
+    await expect(table.getByTestId("data-table-row").first()).toBeVisible();
+    out.push(...(await read()));
+    const next = page.getByRole("button", { name: "Next" });
+    if (await next.isDisabled()) return out;
+    const range = await page.getByTestId("pager-range").textContent();
+    await next.click();
+    await expect(page.getByTestId("pager-range")).not.toHaveText(range ?? "");
+  }
+}
+
+/** VIN and state of every loan in the Loans table, over all its pages. */
+export async function loansByVin(page: Page): Promise<{ vin: string; state: string }[]> {
+  const table = page.getByRole("table", { name: "Loans" });
+  return allPages(page, table, async () => {
+    const vins = await columnTexts(table, "VIN");
+    const states = await cellTexts(table, "loan-state");
+    return vins.map((vin, i) => ({ vin, state: states[i]! }));
+  });
+}
+
+/** Searches the Loans screen by VIN lines (POST body) and returns VIN and state of each loan found. */
+export async function searchVins(
+  page: Page,
+  vins: string[],
+): Promise<{ vin: string; state: string }[]> {
+  await openScreen(page, "Loans");
+  await page.getByTestId("search-vin").fill(vins.join("\n"));
+  await page.getByTestId("search-submit").click();
+  await expect(page.getByTestId("search-summary")).toBeVisible({ timeout: 300_000 });
+  const table = page.getByRole("table", { name: "Search results" });
+  if ((await table.count()) === 0) return [];
+  const found = await columnTexts(table, "VIN");
+  const states = await cellTexts(table, "loan-state");
+  return found.map((vin, i) => ({ vin, state: states[i]! }));
+}
+
+/** Fills the upload form for a step without pressing Upload (scene 8 presses both at once). */
+export async function fillUpload(page: Page, step: Step): Promise<void> {
+  await openScreen(page, "Tapes");
+  const facility = page.getByTestId("upload-facility");
+  const option = facility.getByRole("option", { name: new RegExp(`^${step.facilityCode},`) });
+  await expect(option).toHaveCount(1);
+  await facility.selectOption(await option.getAttribute("value"));
+  await page.getByTestId("upload-kind").selectOption(step.kind);
+  await page.getByTestId("upload-date").fill(step.asOfDate);
+  await page.getByTestId("upload-file").setInputFiles(step.file);
+  await expect(page.getByTestId("upload-submit")).toBeEnabled();
+}
+
+/** Presses Upload on a filled form and returns the submission id from the progress page's URL. */
+export async function submitUpload(page: Page): Promise<string> {
+  await page.getByTestId("upload-submit").click();
+  await page.waitForURL(new RegExp(`/tapes/${UUID.source}$`));
+  return new URL(page.url()).pathname.split("/").pop()!;
+}
+
+/** Alert total of the bank's Alerts screen, 0 when the list is empty. */
+export async function alertTotal(page: Page): Promise<number> {
+  await openScreen(page, "Alerts");
+  const table = page.getByRole("table", { name: "Alerts" });
+  const empty = page.getByTestId("empty-state");
+  await expect(table.or(empty)).toBeVisible();
+  return (await empty.isVisible()) ? 0 : listTotal(page);
 }

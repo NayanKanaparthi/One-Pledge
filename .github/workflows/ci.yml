@@ -1,6 +1,6 @@
-# OnePledge CI (layer 3, WP1, WP2b and WP4b). Runs the repository's existing `make ci` unchanged
-# (docs/layer3/SPEC_DECISIONS.md decisions 26 and 45), checks the stack's Compose file (decision 56)
-# and checks the console (decision 70).
+# OnePledge CI (layer 3, WP1, WP2b, WP4b and WP15). Runs the repository's existing `make ci`
+# unchanged (docs/layer3/SPEC_DECISIONS.md decisions 26 and 45), checks the stack's Compose file
+# (decision 56), checks the console (decision 70) and runs all nine scenes end to end (decision 128).
 name: CI
 
 on:
@@ -136,3 +136,57 @@ jobs:
 
       - name: No console secret in the browser bundle
         run: npm run check:bundle
+
+  # WP15: the whole stack on the runner and every scene through the console (SPEC 10; decisions 41,
+  # 128). up.sh makes throwaway secrets on the runner, builds the images and waits for health;
+  # run-scenes.sh resets, runs every spec in order and resets again. Traces and videos are off in
+  # playwright.config.ts; the report is uploaded only after a scan finds no stack secret in it.
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Start the stack
+        run: infra/scripts/up.sh
+
+      - name: Install the e2e packages and Chromium
+        working-directory: e2e
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Typecheck and format check
+        working-directory: e2e
+        run: |
+          npm run typecheck
+          npm run format:check
+
+      - name: Run all nine scenes
+        run: e2e/run-scenes.sh
+
+      - name: No stack secret in the report
+        id: scan
+        if: always()
+        run: e2e/scripts/scan-report.sh
+
+      - name: Upload the Playwright report
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: e2e/playwright-report
+          retention-days: 7
+
+      - name: Stop the stack
+        if: always()
+        run: infra/scripts/down.sh --volumes

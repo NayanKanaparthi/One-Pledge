@@ -4,7 +4,21 @@
 // Traces and videos are off, so no typed password and no bearer token is stored in a report.
 import { defineConfig, devices } from "@playwright/test";
 
-const ORDER = ["scene1", "scene2", "scene3", "scene4", "scene5", "cross-bank"] as const;
+// Scene order (SPEC_DECISIONS 117, 122): cross-bank and operator-scan after scenes 1 to 6 (RUBRIC
+// RC-10); scene 9 last, because it edits the ledger and ends with a reset.
+const ORDER = [
+  "scene1",
+  "scene2",
+  "scene3",
+  "scene4",
+  "scene5",
+  "scene6",
+  "cross-bank",
+  "operator-scan",
+  "scene7",
+  "scene8",
+  "scene9",
+] as const;
 
 export default defineConfig({
   testDir: ".",
