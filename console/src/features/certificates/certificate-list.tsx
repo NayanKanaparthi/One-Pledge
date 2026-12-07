@@ -1,0 +1,66 @@
+// The signed certificates the bank received from the registry, each field as the bank returned it
+// (SPEC 7 scene 1: "A signed certificate appears"). The bank checked the signature; the console
+// shows its `verified` answer and never checks anything itself.
+import type { Column } from "@/components/table/data-table";
+import type { ListState } from "@/components/table/list-state";
+import { ListView } from "@/components/table/list-view";
+
+import type { Certificate } from "./use-certificates";
+
+const SUMMARY = ["checked", "locked", "held", "released", "rejected"] as const;
+
+const COLUMNS: readonly Column<Certificate>[] = [
+  {
+    id: "id",
+    header: "Certificate",
+    cell: (c) => (
+      <span className="font-mono text-xs" data-testid="certificate-id">
+        {c.certificate_id}
+      </span>
+    ),
+  },
+  { id: "kind", header: "Kind", cell: (c) => c.kind },
+  { id: "seq", header: "As of seq", align: "right", cell: (c) => c.as_of_seq },
+  { id: "issued", header: "Issued at", cell: (c) => c.issued_at },
+  ...SUMMARY.map((field): Column<Certificate> => ({
+    id: field,
+    header: field[0]!.toUpperCase() + field.slice(1),
+    align: "right",
+    cell: (c) => <span data-testid={`summary-${field}`}>{c.summary[field]}</span>,
+  })),
+  { id: "key", header: "Signing key", cell: (c) => c.signing_key_id },
+  {
+    id: "verified",
+    header: "Verified by the bank",
+    cell: (c) => (
+      <span data-testid="certificate-verified">
+        {c.verified ? "Yes" : "No"}, {c.verified_at}
+        {c.failure_reason ? `, ${c.failure_reason}` : ""}
+      </span>
+    ),
+  },
+  {
+    id: "hash",
+    header: "Body hash",
+    cell: (c) => <span className="font-mono text-xs break-all">{c.body_hash}</span>,
+  },
+];
+
+export interface CertificateListProps {
+  state: ListState<Certificate>;
+  onOffsetChange: (offset: number) => void;
+  emptyMessage: string;
+}
+
+export function CertificateList({ state, onOffsetChange, emptyMessage }: CertificateListProps) {
+  return (
+    <ListView
+      state={state}
+      caption="Certificates"
+      columns={COLUMNS}
+      rowKey={(c) => c.certificate_id}
+      emptyMessage={emptyMessage}
+      onOffsetChange={onOffsetChange}
+    />
+  );
+}

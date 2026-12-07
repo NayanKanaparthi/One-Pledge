@@ -391,6 +391,14 @@ docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest
 
 **Stop.** Ask whether to build WP7.
 
+**Handoff (2026-12-06).**
+
+1. Built: `/facilities`, `/tapes` (upload form and list), `/tapes/[submissionId]` (progress, polled every second, Retry for CREDIT_OFFICER on FAILED) and `/certificates` (optional `?submission_id=`), each in `ScreenGate`, with `built: true` in `roles.ts` and kinds from the new `uploadKindsFor`; feature folders `facilities/`, `tapes/`, `certificates/`, plus `usePagedList` and `format.ts` in `src/lib/`.
+2. Done-check: `npm run lint`, `typecheck` and `npm test` exit 0 (141 tests, 30 new). `generate:check`, the standalone build and `make test-fast` (1985 passed) also pass. Five deliberate breaks each failed a test and were then undone: RELEASE offered to ANALYST; polling never stops; a stage marked from status order instead of `stage_history`; a duplicate link with no UUID check; Retry for any role.
+3. Shown: after `reset.sh` (0 tapes, `head_seq` 4), Vedant signed in as `analyst@harbor.example` and chose the S01 file. Facilities showed both Harbor lines at 0, and the kind list offered BACK_BOOK and PLEDGE only. The bank answered 202, and ten polls moved RECEIVED, CLEANED, CHECKED through to COMPLETED in about 9 s, then stopped. The screen showed the six stages with the bank's times, the counts (1097 rows, 6 rejected, 58 fixed, 1091 locked) and three certificates verified by the bank (500, 500 and 91, as of seq 505, 1007 and 1100, key `registry-local-1`). A script reading the bank API matched every value. HARBOR-SUMMIT then showed 1091 LOCKED. Every call went to 8101 only, with no failed login. Mapping: CLEANED is clean, CHECKED is check, TOKENIZED is scramble, SUBMITTED is lock (the registry answered), COMPLETED is the certificates fetched and verified by the bank.
+4. Decisions added: 78 (routes, facilities folder), 79 (upload form), 80 (upload errors), 81 (polling), 82 (stage words), 83 (retry), 84 (data hooks), 85 (formatting).
+5. Next: WP7 adds the tape items view and the certificate detail. It can reuse `usePagedList`, `CertificateList` and the `/tapes/[submissionId]` page. Not shown live: the 409 and 413 paths and Retry against the real bank (component tests only). The progress page reads only the certificate page on screen, so WP7's sum over all certificates needs every page. Test note: a `next/navigation` mock must return a stable router object, or the session effect loops.
+
 ---
 
 ## WP7. Scene 2: tape items and certificate detail

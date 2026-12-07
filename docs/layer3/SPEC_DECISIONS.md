@@ -91,6 +91,14 @@ Status words:
 | 75 | Signed-in pages and the screen gate | ASSUMED | Route group `src/app/(bank)/` behind `SessionProvider`; `/login` and `/healthz` outside it; `ScreenGate` shows a message and no data for a screen outside the role (WP5). |
 | 76 | Shape of `roles.ts` | DECIDED | The whole SPEC 6.2 map now, ADMIN to Auditor included; each screen has a `built` flag and navigation links only built screens; later packages flip the flag (WP5, Vedant's answer). |
 | 77 | Sign out | ASSUMED | Clears this tab's session only; the contract has no logout endpoint, so the token stays valid at the bank until it expires (15 minutes) (WP5). |
+| 78 | Scene 1 routes and screens | ASSUMED | `/facilities`, `/tapes` (upload form and list), `/tapes/[submissionId]` (progress), `/certificates` (optional `?submission_id=`), each inside `ScreenGate`; a non-UUID id shows not found and calls nothing (WP6). |
+| 79 | Upload form | ASSUMED | Facility from `GET /v1/facilities`, kinds from `ROLE_ACTIONS`, as-of date typed by the analyst, any file; the console checks no size, row count or file type and never reads `manifest.json` (WP6). |
+| 80 | Upload errors | ASSUMED | 409 `TAPE_DUPLICATE` links to the submission named in `details`; 413 `TAPE_TOO_LARGE` adds the limits as `bank_agent.yaml` states them; every error shows code and message only (WP6). |
+| 81 | Progress polling | ASSUMED | Every second, `GET /v1/tapes/{id}` and `GET /v1/certificates?submission_id=`; stops at COMPLETED or FAILED, on leaving the page, or on an error, which offers "Check again" (WP6). |
+| 82 | Stage words | ASSUMED | Six stages in contract order with FULL's words (clean, check, scramble, lock); a stage is marked only when the returned `stage_history` holds it (WP6). |
+| 83 | Retry | ASSUMED | Shown only when the returned status is FAILED and `roles.ts` gives `RETRY_TAPE`; a 202 restarts polling; a 409 shows its code and message (WP6). |
+| 84 | Feature data hooks | ASSUMED | One hooks file per feature calling the typed client; a shared `usePagedList` in `src/lib/` turns a page fetcher into a `ListState` (WP6). |
+| 85 | Display formatting | ASSUMED | Cents as US dollars, basis points as a percent, times as the RFC 3339 strings the bank returned; formatting changes no value (WP6). |
 
 ---
 
@@ -1030,6 +1038,104 @@ This replaces WORK_PACKAGES WP5's "its Auditor entry is added to `roles.ts` in W
 **Decision (ASSUMED, WP5).** `bank_agent.yaml` has no logout endpoint, and the token lasts 15 minutes with no refresh. Sign out removes this tab's session and goes to `/login`; other tabs keep theirs. The token stays valid at the bank until it expires, so a copy taken before sign out still works until then. WP17 carries this into `docs/THREAT_MODEL.md` next to the `sessionStorage` row (SPEC 11).
 
 **Affects.** WP5, WP17.
+
+## 78. Scene 1 routes and screens
+
+**Question.** SPEC 7 lists the scene 1 screens (Facilities, Upload, Progress, Certificates) but not their routes. WP5's handoff names `/facilities`, `/tapes` and `/certificates`.
+
+**Decision (ASSUMED, WP6).**
+
+- `/facilities`: the facilities table (`GET /v1/facilities`, paged).
+- `/tapes`: the upload form, then the tape list (`GET /v1/tapes`, paged, newest first as the bank orders it). Upload lives on the Tapes screen, because `SCREENS` in `roles.ts` (decision 76) has no separate upload screen.
+- `/tapes/[submissionId]`: the progress screen for one submission, with its certificates.
+- `/certificates`: every certificate the bank holds (`GET /v1/certificates`), or only one submission's with `?submission_id=<uuid>`.
+- Each page wraps its content in `ScreenGate` (decision 75). `facilities`, `tapes` and `certificates` are `built: true` in `roles.ts` from WP6.
+- The Facilities screen has its own folder, `src/features/facilities/`. SPEC 3's folder list does not name it, but it is a screen of its own with its own call (SPEC 7 scene 1), and putting it under `tapes/` would mix two features.
+- A `submissionId` or `submission_id` that is not a UUID shows "No tape submission has this id." and makes no call, so no other value is ever put in a bank URL (SPEC 7 "A loan id or alert id in a URL is a UUID").
+
+**Affects.** WP6, WP7 (tape items and certificate detail join these routes), WP14.
+
+## 79. Upload form
+
+**Question.** `POST /v1/tapes` needs `facility_id`, `kind`, `as_of_date` and `file` (`bank_agent.yaml` `TapeUpload`). Where does each come from, and does the console check the file?
+
+**Decision (ASSUMED, WP6).**
+
+- Facility: a list from `GET /v1/facilities?limit=200` (the contract's maximum page), shown as code and name, sending the `facility_id` the bank returned.
+- Kind: the options are the upload actions `canDo` allows (decision 10): BACK_BOOK for `UPLOAD_BACK_BOOK`, PLEDGE for `UPLOAD_PLEDGE`, RELEASE for `UPLOAD_RELEASE`. An analyst sees BACK_BOOK and PLEDGE; only a credit officer sees RELEASE. The bank still refuses a RELEASE upload from an analyst (`bank_agent.yaml` `paths./v1/tapes.post` description).
+- As-of date: a date field the analyst fills in. In the demo the analyst reads it from `docs/DEMO_SCRIPT.md`, which takes it from the data set's `manifest.json` (decision 11). The console never reads `manifest.json` or any file of `var/data`.
+- File: any file the analyst picks. The console checks no size, row count, column count or file type; the bank applies its limits and answers 413 or 422 (decision 80). The file is sent as a `FormData` body through the typed client, which lets the browser set the multipart boundary.
+- A 202 opens the progress screen of the `submission_id` the bank returned.
+
+**Affects.** WP6, WP11 (S11 is a RELEASE upload by the officer), WP14, WP17.
+
+## 80. Upload errors
+
+**Question.** WP6 edge cases: "409 `TAPE_DUPLICATE` links to the existing submission. 413 shows the limit." The bank's 413 message is one fixed sentence for every limit (`bank_agent/.../domain/errors.py`), and the contract carries the existing id in `details` (`paths./v1/tapes.post` 409 description; `examples/bank_agent/tape_upload.error.duplicate.json`).
+
+**Decision (ASSUMED, WP6).**
+
+- Every upload error shows the contract `code` and `message` and the `request_id`, never a request value (SPEC 6.3).
+- 409 `TAPE_DUPLICATE`: a link "Open the earlier submission" to `/tapes/<issue>`, taken from the `details` entry whose `field` is `submission_id`, only if `issue` is a UUID. No such entry gives no link.
+- 413 `TAPE_TOO_LARGE`: the limits as `bank_agent.yaml` states them for `POST /v1/tapes`: 5 MiB, 20,000 data rows, 64 columns, 512 characters per cell. The console quotes them; it does not test the file against them.
+- No answer (network failure, or a response the browser cannot read): "The bank did not answer."
+
+**Affects.** WP6, WP11.
+
+## 81. Progress polling
+
+**Question.** `POST /v1/tapes` returns 202 and says "poll `GET /v1/tapes/{submission_id}`". How often, what else is read, and when does it stop? WP6 edge case: "Polling stops at `COMPLETED` or `FAILED`".
+
+**Decision (ASSUMED, WP6).**
+
+- Every second the progress screen reads `GET /v1/tapes/{submission_id}` and `GET /v1/certificates?submission_id=<id>`, so a certificate shows as soon as the bank has stored it (SPEC 7 scene 1: "A signed certificate appears"). The next read starts a second after the previous pair answered, so reads never overlap.
+- It stops when the returned `status` is COMPLETED or FAILED, after that read's certificates are shown. These two are the end states of the `TapeStatus` enum named in the WP6 edge case; the console judges nothing else.
+- It also stops when the page is left, and on an error (a contract error or no answer). The error is shown with the last tape read and a "Check again" button that resumes polling.
+- A certificate list longer than one page shows the bank's `total` and pages with Previous and Next; polling reads the page being shown.
+
+**Affects.** WP6, WP11 (race tapes), WP14.
+
+## 82. Stage words
+
+**Question.** SPEC 7: "Progress shows the six stages `RECEIVED, CLEANED, CHECKED, TOKENIZED, SUBMITTED, COMPLETED` and `FAILED` in the words FULL uses: clean, check, scramble, lock." Which word goes with which status, and how is a stage marked done?
+
+**Decision (ASSUMED, WP6).**
+
+- The stages are listed in the contract's `TapeStatus` order: RECEIVED "Received", CLEANED "Clean", CHECKED "Check", TOKENIZED "Scramble", SUBMITTED "Lock", COMPLETED "Certificate". `bank_agent/README.md` stage table: SUBMITTED is the stage that sends the codes to the registry and applies its answers (the lock); COMPLETED fetches and verifies the certificates. The enum value is shown next to each word.
+- A stage is marked, with its time, only when the returned `stage_history` holds an entry for it. Nothing is inferred from `status` or from the order: a stage missing from the history stays unmarked even if a later one is present.
+- The current `status` is named as returned. FAILED shows `failed_stage`, `failure_code` and `attempts` as returned.
+- The ten `TapeCounts` fields are shown as returned, with no sum or check.
+
+**Affects.** WP6, WP14, WP17.
+
+## 83. Retry
+
+**Decision (ASSUMED, WP6).** WP6 edge case: "retry button only where `roles.ts` allows (CREDIT_OFFICER)". The progress screen shows Retry only when the returned `status` is FAILED and `canDo(role, "RETRY_TAPE")`. It calls `POST /v1/tapes/{submission_id}/retry`. A 202 shows the returned submission and restarts polling. A 409 `TAPE_NOT_RETRYABLE` or any other error shows its code and message. Whether a failure can be retried is the bank's decision.
+
+**Affects.** WP6.
+
+## 84. Feature data hooks
+
+**Question.** SPEC 3: "One data hook per feature calling the generated client". A feature like tapes reads a list, uploads, polls and retries.
+
+**Decision (ASSUMED, WP6).**
+
+- Each feature keeps all its calls in one hooks file (`use-facilities.ts`, `use-tapes.ts`, `use-certificates.ts`). Components call only those hooks, never the client.
+- `src/lib/use-paged-list.ts` holds `usePagedList(fetchPage)`, which turns a page fetcher into the `ListState` of decision 66 and an `offset` setter. The fetcher calls the typed client; the hook only tracks loading, error and the page. WP7 to WP11 reuse it.
+
+**Affects.** WP6 to WP11.
+
+## 85. Display formatting
+
+**Decision (ASSUMED, WP6).** `bank_agent.yaml` "Conventions": money is integer cents, times are RFC 3339 UTC. `src/lib/format.ts`:
+
+- Cents as US dollars with two decimals, from the integer by string arithmetic, so no value is rounded (7500000000 shows `$75,000,000.00`).
+- Basis points as a percent with two decimals (8500 shows `85.00%`).
+- Times as the strings the bank returned.
+
+This only changes how a value is written; no value is computed from another.
+
+**Affects.** WP6 to WP11.
 
 ---
 
