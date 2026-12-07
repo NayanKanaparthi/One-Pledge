@@ -1,7 +1,8 @@
 # OnePledge console (SPEC 4.1; docs/layer3/SPEC_DECISIONS.md decision 68). Build context: console.
 # The image holds Next's standalone server and no secret. The bank URLs are build arguments
-# (SPEC_DECISIONS 71). It reads no environment value until WP12 adds the operator and registry
-# settings, which Compose will pass at run time.
+# (SPEC_DECISIONS 71). At run time Compose passes the server routes' settings: REGISTRY_URL,
+# REGISTRY_AUDITOR_API_KEY, OPERATOR_PASSWORD_HASH and CONSOLE_SESSION_SECRET (SPEC_DECISIONS 106).
+# None is a build argument, so none can be inlined into the browser bundle.
 #   docker build -t onepledge-stack/console:local console
 FROM node:22-slim AS deps
 WORKDIR /app

@@ -117,6 +117,12 @@ Status words:
 | 101 | Outcome by loan state on the items screen | ASSUMED | Locked, Conflict, Held in the bank and Released, each the tape's `TapeCounts` field unchanged, each linking to that tape's loans in that state (WP11). |
 | 102 | Search results have no pager | ASSUMED | The bank returns one page of at most 50 matches per search; a search whose `total` is higher says "first 50 of N matches"; the results show no pager (review B). |
 | 103 | A facility list error on the Loans screen | ASSUMED | Shown in place of the facility filter only; the state filter and the table stay (review B). |
+| 104 | Operator password check and session | ASSUMED | scrypt check of the typed password against `OPERATOR_PASSWORD_HASH`, one at a time; session cookie `<expiry>.<HMAC-SHA256>` with `CONSOLE_SESSION_SECRET`, httpOnly, SameSite=Strict, two hours, no Secure flag (no TLS) (WP12). |
+| 105 | Operator page and console routes | ASSUMED | `/operator`; `POST`/`DELETE /api/operator/session`; `GET /api/registry/ledger` and `/api/registry/checkpoint`, each 401 without the session and calling nothing; contract error shape; a registry failure is 502 (WP12). |
+| 106 | Console environment in Compose | ASSUMED | `REGISTRY_URL`, `REGISTRY_AUDITOR_API_KEY` (from `STACK_AUDITOR_API_KEY`), `OPERATOR_PASSWORD_HASH`, `CONSOLE_SESSION_SECRET` at run time only; never the plaintext password; still no `depends_on` (WP12). |
+| 107 | Operator search and ledger table | ASSUMED | Case-insensitive substring match of the trimmed text over each fetched event's shown text; hit count; the table pages the fetched list 100 rows at a time (WP12). |
+| 108 | Bundle secret check | ASSUMED | `npm run check:bundle` searches `.next/static` for the auditor key, the operator password, its hash and the session secret, fails on a hit, an unset value or no build; CI runs it with throwaway values (WP12). |
+| 109 | Recorded `view=full` fixture | ASSUMED | `console/test/fixtures/ledger_events.full.json`: 13 events of every event type present after S08, copied unchanged from the stack registry's answer, with its `head_seq` (WP12). |
 
 ---
 
@@ -1344,6 +1350,57 @@ This amends decision 79.
 **Decision (ASSUMED, review B of 2026-12-07).** The filter form always renders. A failed facility list shows its contract error (or "did not answer") in place of the facility select only, under the word "Facility"; the state filter, the search and the loans table stay and work. Amends decision 93.
 
 **Affects.** WP10, WP14.
+
+## 104. Operator password check and session
+
+**Question.** D20 says the console server holds only the operator password's hash and a session secret and sets an httpOnly, SameSite=Strict cookie. It does not say how the cookie is made, how long it lasts or how the hash is checked.
+
+**Decision (ASSUMED, WP12).**
+
+- `src/lib/operator/session.ts` (server only) parses `OPERATOR_PASSWORD_HASH` in the format of decision 50 and runs Node's `crypto.scrypt` with the hash's N, r and p, `maxmem` 256 MiB, then compares in constant time. Verifications run one at a time, so many parallel attempts cannot each hold 128 MiB. There is no lockout; each check costs one scrypt run, and the form counts as a login in decision 8's rule.
+- The session value is `<expiry in ms>.<HMAC-SHA256 of "operator.<expiry>" with CONSOLE_SESSION_SECRET, base64url>`. It holds no password, hash or key. It is valid until its expiry, two hours after sign-in, and only with the secret that signed it.
+- The cookie `onepledge_operator` is `HttpOnly; SameSite=Strict; Path=/; Max-Age=7200`. It has no `Secure` flag because the demo runs on `http://localhost` with no TLS (SPEC N6, SPEC 12). Sign-out answers with the same cookie empty and `Max-Age=0`. There is no server-side session store, so a stolen cookie lasts until its expiry; on one single-user laptop this is accepted, and WP17 records it in `docs/THREAT_MODEL.md`.
+- The sign-in route refuses a POST whose `Origin` names another host (403) before any check, since SameSite does not cover a login form posted from elsewhere.
+
+**Affects.** WP12, WP13, WP15, WP17.
+
+## 105. Operator page and console routes
+
+**Decision (ASSUMED, WP12).**
+
+- `/operator` (outside the `(bank)` group) is a server component that reads the cookie and renders the sign-in form or the operator screen in `AppShell`, with no navigation and a Sign out button. Without the four settings of decision 106 it says the login is not configured. `roles.ts` is unchanged: the operator is not a bank role (decision 10).
+- `POST /api/operator/session` with `{"password": "..."}` answers 204 with the cookie, 401 `UNAUTHENTICATED`, 403 for a foreign origin, 422 without a password, or 503 when not configured. `DELETE` clears the cookie.
+- `GET /api/registry/ledger` answers `{events, head_seq}` from `GET /v1/ledger/events?view=full`, paged per decision 29 (`after_seq` from 0, `limit=1000`, stopping at the first page's `head_seq` or an empty page). `GET /api/registry/checkpoint` answers the registry's `SignedCheckpoint`. Both run the session check first: without a valid cookie they answer 401 and make no registry call. A test walks every `route.ts` under `src/app/api/registry/` and asserts it; WP13's headers route is the single exception (decision 24) and is named there.
+- Every error uses the contract shape `{"error": {"code", "message", "request_id"}}` with `Cache-Control: no-store`. A registry error is answered 502 with the registry's own code, message and request id (fixed sentences, `registry.yaml` `ErrorResponse`), so a registry 401 is never read as the operator's session ending. An unreachable registry is 502 `SERVICE_UNAVAILABLE` "The registry did not answer." No stack trace, URL or key is returned.
+- The registry client lives in `src/lib/api/registry-server.ts` (decision 69) and the browser's same-origin calls in `src/lib/api/operator-client.ts`. A 401 from a console route makes the page render again, which shows the sign-in form.
+
+**Affects.** WP12, WP13, WP15.
+
+## 106. Console environment in Compose
+
+**Decision (ASSUMED, WP12).** Service `console` in `infra/compose.services.yaml` gets, at run time, `REGISTRY_URL: http://registry:8400`, `REGISTRY_AUDITOR_API_KEY` from `STACK_AUDITOR_API_KEY`, `OPERATOR_PASSWORD_HASH` and `CONSOLE_SESSION_SECRET` from `infra/.env.stack`. None is a build argument, so Next cannot inline one into the browser bundle, and no name is `NEXT_PUBLIC_` (decision 63). `OPERATOR_PASSWORD` is never passed (decisions 20, 28); `test/bank-urls.test.ts` asserts the exact four names. The console still has no `depends_on`: it calls the registry per request, and `reset.sh` never stops it (decision 58). This replaces decision 68's "no environment value until WP12".
+
+**Affects.** WP12, WP13.
+
+## 107. Operator search and ledger table
+
+**Decision (ASSUMED, WP12).** D3's search is `features/ledger/ledger-search.ts`: the trimmed text, lower-cased, is looked for in each fetched event's shown text (seq, event type, recorded at, payload hash, prev hash, event hash, and the payload as pretty JSON), also lower-cased, so a code typed in upper case still matches. The screen says "K of N events contain the typed text." and shows only those rows. The typed text goes into no URL and no request. A seq number also matches hashes that contain its digits; the search is a text filter, not a lookup. The table shows the fetched list 100 rows at a time with the shared `Pager`; paging changes no request. At S08 the ledger holds 4616 events, about 5 MB, read once per page load.
+
+**Affects.** WP12, WP15.
+
+## 108. Bundle secret check
+
+**Question.** WP12's done-check asks for a test that reads the auditor key from the environment and searches `console/.next/static` after `npm run build`. `npm test` runs before any build, in CI too.
+
+**Decision (ASSUMED, WP12).** `console/scripts/check-bundle-secrets.mjs`, run as `npm run check:bundle` after a build made with the same environment, reads `REGISTRY_AUDITOR_API_KEY`, `OPERATOR_PASSWORD`, `OPERATOR_PASSWORD_HASH` and `CONSOLE_SESSION_SECRET`, searches every file under `.next/static`, prints names only, and exits 1 on a hit, on an unset value (so a run without the values cannot pass) or when the folder is missing. `test/bundle-secrets.test.ts` runs it on temporary folders: clean passes, each planted value fails, an unset value fails, a missing folder fails. CI job `console` writes four throwaway values to `GITHUB_ENV` before the build and runs the check after it. Locally the build and the check run in a subshell that sources `infra/.env.stack`, printing nothing.
+
+**Affects.** WP12, WP16.
+
+## 109. Recorded `view=full` fixture
+
+**Decision (ASSUMED, WP12).** Decision 15's gap is filled by `console/test/fixtures/ledger_events.full.json`, recorded from the layer 3 stack's registry after `reset.sh` and `replay-to.sh S08`, through `GET /v1/ledger/events?view=full` with the auditor key read inside a subshell. It keeps 13 of the 4616 events unchanged (seq 1 to 6, 505 and 1916 to 1921: every event type present at S08, namely MEMBER_JOINED, CHECKPOINT_SIGNED, LOCK_ACQUIRED, CERTIFICATE_ISSUED, CONFLICT_DETECTED and CASE_OPENED) and the answer's `head_seq` 4616. A test checks the `LedgerEvent` keys, the 64-hex hashes, the order and the absence of any VIN-shaped string. It holds codes and registry ids only, no secret.
+
+**Affects.** WP12, WP15.
 
 ---
 

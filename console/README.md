@@ -26,23 +26,26 @@ Next telemetry is off in every script.
 
 ## Folders
 
-| Folder                        | Contents                                                                                                 |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `src/generated/`              | Types generated from the contracts. Never edited by hand; change the contract and run `npm run generate` |
-| `src/lib/api/`                | `createBankClient` and `createAuthedBankClient`, openapi-fetch clients typed by the generated `paths`    |
-| `src/config/`                 | `roles.ts`, the only role map (decisions 10, 76), and `banks.ts`, the bank URLs (decision 71)            |
-| `src/features/auth/`          | Login, the tab's session, the signed-in frame and `ScreenGate` (decisions 72 to 77)                      |
-| `src/features/facilities/`    | The Facilities screen and its data hook (decision 78)                                                    |
-| `src/features/tapes/`         | Upload form, tape list, progress screen and their data hooks (decisions 79 to 84)                        |
-| `src/features/certificates/`  | The certificate list, used by the Certificates and progress screens (decision 78)                        |
-| `src/lib/`                    | `usePagedList` (decision 84) and display formatting (decision 85)                                        |
-| `src/components/layout/`      | `AppShell`, the frame of every page (decision 65)                                                        |
-| `src/components/table/`       | `ListView`, `DataTable`, `Pager` and the `ListState` type (decision 66)                                  |
-| `src/components/state/`       | The loading, empty and error views (decision 66)                                                         |
-| `src/app/healthz/`            | The health page, `GET /healthz`, open without a login (decision 67)                                      |
-| `src/app/`                    | `login/`, the signed-in group `(bank)/` and, from WP12, server routes                                    |
-| `scripts/generate-client.mjs` | The generator and drift check                                                                            |
-| `test/`                       | Unit and component tests. `test/contract-types.typecheck.ts` is checked by `tsc`, not run                |
+| Folder                             | Contents                                                                                                                                                                                                                        |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/generated/`                   | Types generated from the contracts. Never edited by hand; change the contract and run `npm run generate`                                                                                                                        |
+| `src/lib/api/`                     | `createBankClient` and `createAuthedBankClient`, openapi-fetch clients typed by the generated `paths`; `registry-server.ts` (server only, the auditor key) and `operator-client.ts` (same-origin calls to the console's routes) |
+| `src/lib/operator/`                | The operator's password check, session cookie and route answers, server only (decisions 104, 105)                                                                                                                               |
+| `src/features/ledger/`             | The operator screen: sign-in, checkpoint, ledger table and search (decisions 105, 107)                                                                                                                                          |
+| `src/config/`                      | `roles.ts`, the only role map (decisions 10, 76), and `banks.ts`, the bank URLs (decision 71)                                                                                                                                   |
+| `src/features/auth/`               | Login, the tab's session, the signed-in frame and `ScreenGate` (decisions 72 to 77)                                                                                                                                             |
+| `src/features/facilities/`         | The Facilities screen and its data hook (decision 78)                                                                                                                                                                           |
+| `src/features/tapes/`              | Upload form, tape list, progress screen and their data hooks (decisions 79 to 84)                                                                                                                                               |
+| `src/features/certificates/`       | The certificate list, used by the Certificates and progress screens (decision 78)                                                                                                                                               |
+| `src/lib/`                         | `usePagedList` (decision 84) and display formatting (decision 85)                                                                                                                                                               |
+| `src/components/layout/`           | `AppShell`, the frame of every page (decision 65)                                                                                                                                                                               |
+| `src/components/table/`            | `ListView`, `DataTable`, `Pager` and the `ListState` type (decision 66)                                                                                                                                                         |
+| `src/components/state/`            | The loading, empty and error views (decision 66)                                                                                                                                                                                |
+| `src/app/healthz/`                 | The health page, `GET /healthz`, open without a login (decision 67)                                                                                                                                                             |
+| `src/app/`                         | `login/`, the signed-in group `(bank)/`, `operator/`, and the server routes under `api/` (decision 105)                                                                                                                         |
+| `scripts/generate-client.mjs`      | The generator and drift check                                                                                                                                                                                                   |
+| `scripts/check-bundle-secrets.mjs` | Fails if a console secret is in `.next/static` (decision 108)                                                                                                                                                                   |
+| `test/`                            | Unit and component tests. `test/contract-types.typecheck.ts` is checked by `tsc`, not run                                                                                                                                       |
 
 Other feature folders come with the packages that use them.
 
@@ -96,3 +99,12 @@ CI job `console` runs `npm ci`, `generate:check`, `lint`, `typecheck`, `test` an
 - A 409 `TAPE_DUPLICATE` links to the earlier submission the bank named. A 413 `TAPE_TOO_LARGE` adds the limits `bank_agent.yaml` states (decision 80).
 - `/tapes/<submission id>` reads the tape and its certificates every second and stops at COMPLETED or FAILED (decision 81). The six stages show in FULL's words (Received, Clean, Check, Scramble, Lock, Certificate). A stage is marked only when the bank's `stage_history` holds it (decision 82). The counts and certificates are shown as returned. Retry shows only on a FAILED tape, for a role that `roles.ts` allows (decision 83).
 - `/certificates` lists every certificate, or one submission's with `?submission_id=<uuid>`. An id that is not a UUID is refused before any call.
+
+## Scene 6: the operator view
+
+- `/operator` is the operator's own page, outside the bank screens. It is not a bank login and has no role in `roles.ts` (decisions 3, 20).
+- The operator types the password from `OPERATOR_PASSWORD` in `infra/.env.stack`. The console server checks it against the scrypt hash it holds and sets an httpOnly, SameSite=Strict session cookie for two hours (decision 104). Script in the page cannot read the cookie.
+- The page reads two console routes, `/api/registry/ledger` and `/api/registry/checkpoint`. The server calls the registry's `GET /v1/ledger/events?view=full` (pages of 1000 up to the first `head_seq`) and `GET /v1/checkpoints/latest` with the auditor key (decisions 21, 29, 105). Without the session cookie each route answers 401 and calls nothing.
+- The screen shows the latest checkpoint and every event as returned: seq, type, time, the three hashes and the codes-only payload, 100 rows a page. The search narrows the fetched events to those whose shown text contains the typed text, ignoring case. A car ID finds nothing because the registry holds only codes (decision 107).
+- The server's settings come from Compose at run time: `REGISTRY_URL`, `REGISTRY_AUDITOR_API_KEY`, `OPERATOR_PASSWORD_HASH`, `CONSOLE_SESSION_SECRET`. The plaintext password is never passed (decision 106). For `npm run dev` outside the stack, set the same four in the shell; without them `/operator` says the login is not configured.
+- After `npm run build` with those values in the environment, `npm run check:bundle` fails if any of them, or `OPERATOR_PASSWORD`, is in `.next/static`. CI runs it with throwaway values (decision 108).

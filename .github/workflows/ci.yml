@@ -116,7 +116,23 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      # WP12 (decision 108): throwaway values for the server routes' settings, made on the runner
+      # and never printed, are in the environment of the build and of the bundle check, which fails
+      # if any of them is in .next/static.
+      - name: Throwaway console secrets
+        working-directory: .
+        run: |
+          {
+            echo "REGISTRY_AUDITOR_API_KEY=opa_$(openssl rand -hex 24)"
+            echo "OPERATOR_PASSWORD=$(openssl rand -hex 18)"
+            echo "OPERATOR_PASSWORD_HASH=scrypt:N=131072,r=8,p=1:$(openssl rand -hex 8):$(openssl rand -hex 16)"
+            echo "CONSOLE_SESSION_SECRET=$(openssl rand -hex 24)"
+          } >> "$GITHUB_ENV"
+
       - name: Build, as the Compose image does
         env:
           CONSOLE_STANDALONE: "1"
         run: npm run build
+
+      - name: No console secret in the browser bundle
+        run: npm run check:bundle
