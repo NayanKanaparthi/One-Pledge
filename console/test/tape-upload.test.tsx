@@ -59,11 +59,15 @@ function parseMultipart(contentType: string | null, body: string): Part[] {
     });
 }
 
-function kindOptions() {
-  return within(screen.getByTestId("upload-kind"))
+/** The values of a select's real choices, without its empty "Choose ..." placeholder. */
+function optionValues(testId: string) {
+  return within(screen.getByTestId(testId))
     .getAllByRole("option")
-    .map((option) => option.getAttribute("value"));
+    .map((option) => option.getAttribute("value"))
+    .filter((value) => value !== "");
 }
+
+const kindOptions = () => optionValues("upload-kind");
 
 describe("tape upload", () => {
   beforeEach(() => router.push.mockReset());
@@ -95,12 +99,39 @@ describe("tape upload", () => {
       "ANALYST",
       bank(() => notFound()),
     );
-    const select = await screen.findByTestId("upload-facility");
-    expect(
-      within(select)
-        .getAllByRole("option")
-        .map((o) => o.getAttribute("value")),
-    ).toEqual([FACILITY_ID]);
+    await screen.findByTestId("upload-facility");
+    expect(optionValues("upload-facility")).toEqual([FACILITY_ID]);
+  });
+
+  it("starts with no facility and no kind, and enables Upload only once both are chosen", async () => {
+    const { calls } = renderSignedIn(
+      <TapesPage />,
+      "ANALYST",
+      bank(() => json(example("tape_upload.response.json"), 202)),
+    );
+    const facility = (await screen.findByTestId("upload-facility")) as HTMLSelectElement;
+    const kind = screen.getByTestId("upload-kind") as HTMLSelectElement;
+    const submit = screen.getByTestId("upload-submit");
+    expect(facility.value).toBe("");
+    expect(kind.value).toBe("");
+    expect(submit).toBeDisabled();
+
+    fireEvent.change(facility, { target: { value: FACILITY_ID } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(facility, { target: { value: "" } });
+    fireEvent.change(kind, { target: { value: "PLEDGE" } });
+    expect(submit).toBeDisabled();
+
+    // With the kind alone chosen, a submit (Enter in a field) sends nothing.
+    fireEvent.change(screen.getByTestId("upload-date"), { target: { value: "2026-09-30" } });
+    const file = new File([CSV], "S07_HARBOR-SUMMIT_PLEDGE.csv", { type: "text/csv" });
+    fireEvent.change(screen.getByTestId("upload-file"), { target: { files: [file] } });
+    fireEvent.submit(screen.getByRole("form", { name: "Upload a tape" }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls().filter((call) => call.method === "POST")).toEqual([]);
+
+    fireEvent.change(facility, { target: { value: FACILITY_ID } });
+    expect(submit).toBeEnabled();
   });
 
   it("sends one multipart POST to the session bank and opens the new submission", async () => {

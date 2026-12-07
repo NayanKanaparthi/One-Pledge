@@ -109,6 +109,7 @@ Status words:
 | 93 | Loans screen and filters | ASSUMED | `/loans` lists `GET /v1/loans` with a state filter and a facility filter kept in the URL as an enum value and a UUID; no loan value is ever in a URL (WP10). |
 | 94 | Loan search | ASSUMED | `POST /v1/loans/search` with the typed VIN or lender loan number in the body only; at most 50 rows; the URL and the error text never hold the value (WP10). |
 | 95 | Loan lineage | ASSUMED | `/loans/[loanId]` shows steps, cleaning issues, the four local checks with evidence, the registry request (or none) and the number of codes held; no code, key or hash is rendered (WP10). |
+| 96 | Upload form starts empty | DECIDED | No default facility and no default kind; Upload stays disabled until both are chosen. Amends 79 (Vedant's fix after WP10). |
 
 ---
 
@@ -1258,6 +1259,16 @@ This only changes how a value is written; no value is computed from another.
 The console proves nothing by itself: decision 23's proof is these bank-returned facts side by side (state `HELD_LOCAL`, a FAIL check, no request, no codes) and the tape counts one click away.
 
 **Affects.** WP10, WP14.
+
+## 96. The upload form starts with no facility and no kind
+
+**Question.** Decision 79's form preselected the first facility and the first kind (BACK_BOOK), the browser's default for a select. In WP9 the default was left in place and S09 went up as BACK_BOOK instead of PLEDGE, so the stack had to be reset (WP9 handoff).
+
+**Decision (DECIDED, Vedant's fix of 2026-12-07).** The facility and kind selects start on an empty, disabled "Choose a facility" and "Choose a kind" option. The Upload button stays disabled until a facility and a kind are both chosen, and the submit handler sends nothing while either is empty. The as-of date and the file keep their `required` attributes, which the browser checks. Everything else in decision 79 is unchanged. `console/test/tape-upload.test.tsx` checks the empty start, the disabled button with only one of the two chosen, that a submit then sends no request, and the enabled button with both.
+
+This amends decision 79.
+
+**Affects.** WP6, WP11, WP14, WP15, WP17.
 
 ---
 
