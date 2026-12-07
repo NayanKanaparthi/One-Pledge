@@ -503,6 +503,14 @@ docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest
 
 **Stop.** Ask whether to build WP11.
 
+**Handoff (2026-12-07).**
+
+1. Built: `/loans` (the bank's loans as returned, a state filter and a facility filter kept in the URL as a contract state and a facility UUID, search by VIN or lender loan number in the POST body) and `/loans/[loanId]` (lineage: loan fields, tapes with cleaning issues, the four local checks with evidence, the registry request or "none", the number of codes held, certificate and alert links). Lineage renders no token value, idempotency key or hash, and no raw row or audit entry. `roles.ts` marks Loans built. Files are in `console/src/features/loans/`.
+2. Done-check: `npm run generate:check`, `lint`, `typecheck`, Prettier and `npm test` exit 0 (239 tests, 21 new in `loans.test.tsx` and `loan-lineage.test.tsx`), and the console image built in `up.sh`. Five deliberate breaks each failed tests, then were undone: the VIN written to the URL, token values rendered, the idempotency key rendered, the state filter not checked, "none" shown as a request.
+3. Shown: after `reset.sh` and `replay-to.sh S09`, Vedant signed in as `analyst@harbor.example` and chose the S10 file (I set HARBOR-SUMMIT, PLEDGE and 2026-11-05). S10: 195 rows, 190 loans accepted, 75 held in the bank, 115 sent to the registry, 115 locked, 0 conflict. The filter `HELD_LOCAL` put `?state=HELD_LOCAL` in the URL and listed 75 loans, the same ids in the same order as the bank's API. All 75 lineages, read from the bank, had no registry request, no codes and no certificate. One with a failed title check was opened: TITLE_EXISTS FAIL (NO_TITLE_RECORD), LIENHOLDER_MATCH UNKNOWN, PAYMENTS_RECEIVED FAIL, CONTRACT_PRESENT PASS, evidence equal to the bank's, "Registry request: none", "Registry codes ... none", no 64-character string on the page, and a link to the tape. A VIN search was one POST to `/v1/loans/search`; the VIN is in no URL. Every call went to 127.0.0.1:8101, no failed login. The proof that the registry never received them is the bank's data side by side: the 75 held loans, no request, no codes, and `items_submitted` 115 which excludes the 75.
+4. Decisions added: 93 (loans screen and filters), 94 (search), 95 (lineage); summary rows added.
+5. Next: WP11. Of the 75 held loans, 30 fail the title check (NO_TITLE_RECORD, the invented loans); the others fail lienholder (20) or payments (55), so RC-04's "held loans show a failed title check" holds for the 30, not all 75, and WP14's scene 5 test should pick a loan by its title check, not by state alone. Not shown live: a 404 lineage and a 422 search (component tests only). The Loans table has no selection or Release yet; WP11 adds it to `features/loans/`, and `useLoans` already takes a filter.
+
 ---
 
 ## WP11. Scenes 7 and 8: release and race

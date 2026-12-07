@@ -106,6 +106,9 @@ Status words:
 | 90 | Review actions | ASSUMED | START_REVIEW and SUBMIT_POSITION follow `roles.ts` and the returned status; the bank decides (WP8). |
 | 91 | Registry sync button | ASSUMED | A panel on the Alerts screen for the credit officer, the five returned counts, no judgement (WP8). |
 | 92 | Match detail on the alert screen | ASSUMED | A "How it matched" section shows match kind, match basis, `kinds_matched`, `kinds_not_matched` and the labelled explanation as returned; token kind names only; a Basis column on the list (WP9). |
+| 93 | Loans screen and filters | ASSUMED | `/loans` lists `GET /v1/loans` with a state filter and a facility filter kept in the URL as an enum value and a UUID; no loan value is ever in a URL (WP10). |
+| 94 | Loan search | ASSUMED | `POST /v1/loans/search` with the typed VIN or lender loan number in the body only; at most 50 rows; the URL and the error text never hold the value (WP10). |
+| 95 | Loan lineage | ASSUMED | `/loans/[loanId]` shows steps, cleaning issues, the four local checks with evidence, the registry request (or none) and the number of codes held; no code, key or hash is rendered (WP10). |
 
 ---
 
@@ -1221,6 +1224,40 @@ This only changes how a value is written; no value is computed from another.
 - The alerts list gains a "Basis" column (`match_basis`) next to "Match", so the LIKELY alert with basis `ASSET` and the one with basis `FIELDS` of scene 4 can be told apart in the list (RUBRIC SC-04). The list still has no filter (decision 89).
 
 **Affects.** WP9, WP14.
+
+## 93. Loans screen and filters
+
+**Question.** WP10: a loans table with state and facility filters, "filter state lives in the URL as enum values only", and no loan value in a URL (SPEC 3).
+
+**Decision (ASSUMED, WP10).**
+
+- `/loans` (inside `ScreenGate` for `loans`, whose `roles.ts` entry becomes `built: true`) lists `GET /v1/loans` with the shared `ListView`, in the bank's order (`updated_at` descending, then `loan_id`) and default page size. Columns, as returned: loan id (a link to the lineage), lender loan number, VIN, borrower ref, origination date, original amount and balance (decision 85), state, open alerts, updated at. The bank's own loan values are shown in the page, never in a URL.
+- Filters: `state` and `facility`. The URL carries `?state=<LoanState>&facility=<uuid>`. `state` is sent only if it is one of the contract's five `LoanState` values (`LOAN_STATES`, typed against the generated enum, so a contract change fails the type check); `facility` is sent only if it is a UUID. Any other value in the URL is ignored and never sent. Changing a filter replaces the URL and starts at the first page. The facility choices come from `GET /v1/facilities`. The console does not offer the contract's `submission_id` filter; no scene needs it.
+- A held loan is a loan whose state the bank returns as `HELD_LOCAL`; the console does not decide that.
+
+**Affects.** WP10, WP11, WP14.
+
+## 94. Loan search
+
+**Decision (ASSUMED, WP10).** `bank_agent.yaml` "Conventions" puts raw loan values in the body. The loans screen has a search form with a VIN field and a lender loan number field. It sends the non-empty ones, as typed, to `POST /v1/loans/search`, shows the (at most 50) loans returned in the same table, or the contract `code`, `message` and `request_id`. The console checks no VIN format; the bank answers 422. The typed value is not kept in the URL and no error text repeats it. An empty form sends nothing.
+
+**Affects.** WP10, WP14.
+
+## 95. Loan lineage
+
+**Question.** WP10 and RC-04: held loans show a failed title check, an empty token list and no registry request, with no codes on screen.
+
+**Decision (ASSUMED, WP10).** `/loans/[loanId]` (a non UUID id shows not found and calls nothing, decision 78; a 404 shows the contract error and no data) shows `GET /v1/loans/{id}/lineage` as returned:
+
+- The loan fields.
+- For each step, oldest first: tape (a link to its row outcomes, where the tape counts show `loans_held_local` and `items_submitted`), file name, kind, as-of date, disposition, cleaning issues, and the local checks: `check_type`, `result`, `reason_code` and `evidence` as pretty-printed JSON in a keyboard-focusable region (as decision 88 does for the certificate body). The certificate, when there is one, as a link to its detail.
+- The registry request: "none" when the bank returned null, otherwise kind, origin, attempts, sent at, response status and the outcome's result. The idempotency key is not shown.
+- Codes: "Registry codes held by this bank: none" when `tokens` is empty, otherwise the count and "not shown". `tokens[].token`, `idempotency_key` and every SHA-256 in the response are never rendered, and neither are the raw row payload or the audit entries (the scene needs neither).
+- Alerts on the loan, as links to their detail.
+
+The console proves nothing by itself: decision 23's proof is these bank-returned facts side by side (state `HELD_LOCAL`, a FAIL check, no request, no codes) and the tape counts one click away.
+
+**Affects.** WP10, WP14.
 
 ---
 
