@@ -1,0 +1,269 @@
+{
+  "events": [
+    {
+      "seq": 1,
+      "event_type": "MEMBER_JOINED",
+      "payload_hash": "643488ea67ac0003ca77f9d5c001968116e728422a62d80392d7489269ffac7d",
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "event_hash": "a586a4deae5f7ccc1b4717aae07ba929f6aa6519856b8ded26615d6c5a533880",
+      "recorded_at": "2026-12-07T07:50:28Z",
+      "schema_version": 1,
+      "payload": {
+        "member_id": "7d40b041-991f-420d-a61f-91021479f2ee"
+      }
+    },
+    {
+      "seq": 2,
+      "event_type": "MEMBER_JOINED",
+      "payload_hash": "f6f94360e9bb55ceed331a952d8fe212b0492ed614b4af45b0bc6af3be4114a5",
+      "prev_hash": "a586a4deae5f7ccc1b4717aae07ba929f6aa6519856b8ded26615d6c5a533880",
+      "event_hash": "d282bd4d5565fb22180f7e21277a33814cb28f3ee27355879b3e875b1198b0ca",
+      "recorded_at": "2026-12-07T07:50:28Z",
+      "schema_version": 1,
+      "payload": {
+        "member_id": "53397eda-a0a2-4236-b061-bac8f15e06b9"
+      }
+    },
+    {
+      "seq": 3,
+      "event_type": "MEMBER_JOINED",
+      "payload_hash": "d9827eaaa7d32a893c642a897caca1d4541ed1e603ce93a9fc8f7ade4d5fbd88",
+      "prev_hash": "d282bd4d5565fb22180f7e21277a33814cb28f3ee27355879b3e875b1198b0ca",
+      "event_hash": "6ba7715c71b4b5fcbed4fb6371837937bf47853d4aa6c294767d025b87355a75",
+      "recorded_at": "2026-12-07T07:50:28Z",
+      "schema_version": 1,
+      "payload": {
+        "member_id": "e8cc745d-090e-44fc-b5d0-d475bffa5e5c"
+      }
+    },
+    {
+      "seq": 4,
+      "event_type": "CHECKPOINT_SIGNED",
+      "payload_hash": "fb8ff88e546c6ee4ab5e52680bef6e6c74370f7ae5ba90748a4d1ef282fea740",
+      "prev_hash": "6ba7715c71b4b5fcbed4fb6371837937bf47853d4aa6c294767d025b87355a75",
+      "event_hash": "7bac72df491659928510e629ee73d513bd350875b0276d977d47433aa451dd83",
+      "recorded_at": "2026-12-07T07:50:28Z",
+      "schema_version": 1,
+      "payload": {
+        "checkpoint_seq": 1,
+        "head_hash": "6ba7715c71b4b5fcbed4fb6371837937bf47853d4aa6c294767d025b87355a75",
+        "last_event_seq": 3
+      }
+    },
+    {
+      "seq": 5,
+      "event_type": "LOCK_ACQUIRED",
+      "payload_hash": "26ef5c045b6db02719639d0eb45ac3d4c89b331721d8c3eeb684caaaa85304f1",
+      "prev_hash": "7bac72df491659928510e629ee73d513bd350875b0276d977d47433aa451dd83",
+      "event_hash": "9b8167815d40d8f6b061bd2c4a2c1a2a4d1856e340d772344042402fd227cf3a",
+      "recorded_at": "2026-12-07T07:51:07Z",
+      "schema_version": 1,
+      "payload": {
+        "asset_token": "d6e73e975b74379a500faf38246a5c0ee245d27c74a5611fab70e28205c9ce8a",
+        "field_tokens": {
+          "AMOUNT_100": "bece2204ab6abdca65c27e93c22723f4de26e4627883f20b35fb1a17371976a3",
+          "AMOUNT_1000": "67f14f9aaa514252271a1e985629d45e49585e5c6ee48a8c8afd8b70ad494f97",
+          "AMOUNT_EXACT": "f41d1898d86d9b38ac59e1ff9fdca4a44d4eb05e7f3e8a9065d8d4b42f1acb6b",
+          "BORROWER": "357daec6b543dad6315cf6cb29267bc4eac537db0ed455f342499b58110a489d",
+          "DATE_DAY": "4f44fda3012a7858c5bb7f6a2e48e1990da9fcde34efaa059b6007589985c34c",
+          "DATE_MONTH": "b2d2a5ccf175e697dacf6f057cb0849a1633c6c6ab631bc75761c8ed2a5603c6",
+          "VIN": "6698c27cf9f9ab8258aae01c33e2925c7cd755e5818e8cfb343e65213c5ad14e"
+        },
+        "lock_id": "fb6dea4d-6ba3-4aba-a5c3-7980f5c9c485",
+        "member_id": "7d40b041-991f-420d-a61f-91021479f2ee",
+        "submission_id": "1f90d905-1de3-4ddf-b131-9cc7b4b247a7"
+      }
+    },
+    {
+      "seq": 6,
+      "event_type": "LOCK_ACQUIRED",
+      "payload_hash": "0f698450d347948f5b5bb00c860a0a87e5b1eaf21b2509bf8d427beaec7f8f99",
+      "prev_hash": "9b8167815d40d8f6b061bd2c4a2c1a2a4d1856e340d772344042402fd227cf3a",
+      "event_hash": "3a37f64c26c9af89114cd032b0060c17b69259ef10c0dc8665873eaf90d7cc71",
+      "recorded_at": "2026-12-07T07:51:07Z",
+      "schema_version": 1,
+      "payload": {
+        "asset_token": "8a54b79f25a5dac20345a1e8ca4b0d58bfb1e639b5b5b607b6d1d534184a5b1c",
+        "field_tokens": {
+          "AMOUNT_100": "51df645bf6ca339cfa5649af821ba681df28ffe3b180ba6054e623edc0208a73",
+          "AMOUNT_1000": "533c970ecb90e3f3a750094264c517055c8252fa295a0bcd88c65898d1831175",
+          "AMOUNT_EXACT": "49e77287bc208ff1ffd02df062d155e5a84e8af75a3edb19ffbce37a73d95955",
+          "BORROWER": "58ad27010ec62d6532d35342e2b34d392b401fdd0ec9b6f8699a54b9a73f3612",
+          "DATE_DAY": "540f45ba1e4e6377932da7f2c12e89b799a75738e831135589dd03bf5c74c5e9",
+          "DATE_MONTH": "666cec5af54153a088297291b8beeb4ba49b6ec55c4acefb87c7d6f74adc1b47",
+          "VIN": "0723864b0a88581258937be052da7449dc0ad2177618366b5abf1e2526179bb0"
+        },
+        "lock_id": "afb4b6f0-bd38-4a82-ac27-b035131ba279",
+        "member_id": "7d40b041-991f-420d-a61f-91021479f2ee",
+        "submission_id": "1f90d905-1de3-4ddf-b131-9cc7b4b247a7"
+      }
+    },
+    {
+      "seq": 505,
+      "event_type": "CERTIFICATE_ISSUED",
+      "payload_hash": "5171a1e03e6a2c223efdb0735af2ff6ea5aef561cbd5cffc0897cad5ec388d00",
+      "prev_hash": "663c6bb4d3c4b439d58acff805e75d0ea48e76db640cd55ae7dd25e3dcb6febe",
+      "event_hash": "dedc63d4ece184bcc0fcb97876d46ef94fcc0813d694c8110ecb6e8e675d4d5e",
+      "recorded_at": "2026-12-07T07:51:07Z",
+      "schema_version": 1,
+      "payload": {
+        "body_hash": "68a3cebd603f4202b9a633d8a644005fc5fa26c8f46f7519ee420a9f0334fe52",
+        "certificate_id": "e8ce3833-8107-4bc8-9ed0-7b93937909b3",
+        "member_id": "7d40b041-991f-420d-a61f-91021479f2ee",
+        "submission_id": "1f90d905-1de3-4ddf-b131-9cc7b4b247a7"
+      }
+    },
+    {
+      "seq": 1916,
+      "event_type": "LOCK_ACQUIRED",
+      "payload_hash": "d629424f76a01a282171f46fecac1e2ef9c3c920ff0b3788b90ab3b9ecadaf24",
+      "prev_hash": "00ac12cabe9b06602a4b9657e3cfd5747d662878c6e6a4ca38416af6a3d536f8",
+      "event_hash": "bf0d7ed7332851ca28c6c2ecd88d91a1a40ec354b4533177b74c06d6b7ce8ac0",
+      "recorded_at": "2026-12-07T07:51:21Z",
+      "schema_version": 1,
+      "payload": {
+        "asset_token": "0c03d1b79fbc87899f70e3e7b367ef318f2d88c6d498fb2cfe994c4132036495",
+        "field_tokens": {
+          "AMOUNT_100": "486dc633d82923be45defdbb3dba814d1904e6aec988ef4a5d11a422803fd429",
+          "AMOUNT_1000": "290abe524efa9dc587259ac45f7cdf687a6744b8c67dba713ba5a8948109a833",
+          "AMOUNT_EXACT": "9f6d7d9e896ac4cac7b58bd3a784fdb34ef3de87f0f06bf74e3a2038ab5768bb",
+          "BORROWER": "330829ad5f2c4607e13979498021f72862245de827ff4d741c627929cfb25a0a",
+          "DATE_DAY": "099ec8525d34be358494d7f04e4332895e7b7cf2338f7be282a1005e68be16a4",
+          "DATE_MONTH": "3bb6b952883755ea9d0de426adb221a481461d985043af1d40892f1e78c7304c",
+          "VIN": "0fb693f60765678a7f1030b8bb5697d32cf012354d174efa897e7951080581ae"
+        },
+        "lock_id": "cdd043d8-744e-4baa-93d3-f2fcc41d4379",
+        "member_id": "53397eda-a0a2-4236-b061-bac8f15e06b9",
+        "submission_id": "b8db33bd-f022-4f1e-9440-6ef33f6423db"
+      }
+    },
+    {
+      "seq": 1917,
+      "event_type": "LOCK_ACQUIRED",
+      "payload_hash": "b76318dec7f005e5826730b66a7599b1b2ae7ca204b48acf881fda4bcfc07cf6",
+      "prev_hash": "bf0d7ed7332851ca28c6c2ecd88d91a1a40ec354b4533177b74c06d6b7ce8ac0",
+      "event_hash": "53decd2e594d221a580a906a64bb748e0d6ab6b6f90ecd64a9cb3e32683f2852",
+      "recorded_at": "2026-12-07T07:51:21Z",
+      "schema_version": 1,
+      "payload": {
+        "asset_token": "b88aeb2aa4cef1e72e90579e14ddff653567a109e576e8b1f8775f6c0f243ec7",
+        "field_tokens": {
+          "AMOUNT_100": "81d3221f4ffefe65b91aad3f3885b7c9ff608f345125f1a46bc7be87d3d79e11",
+          "AMOUNT_1000": "edddac10b98723af1701cbcad3396f226834ab33a3135df2cbb0734386899a39",
+          "AMOUNT_EXACT": "8b1e75cef2dcd053d9af5087cb840c227655618bab2e1fe838c90e8c33786988",
+          "BORROWER": "212df12d39cb6614952c8c0e0747808b43122abfe70d912340f88dcb3bc8c4b0",
+          "DATE_DAY": "24c569719b164557613087abc2fcd27b79a0b5d0a4ae0639b6c7c4c302fde8fe",
+          "DATE_MONTH": "44bf5d4543fcd3db5dd5a920f0b9bb9824de4b58c0806558162998d65188b038",
+          "VIN": "b6fabe3a0ef896b035b9ad3715a824a1c3aaad7cafb766acd515ecb8ba4f98de"
+        },
+        "lock_id": "c9d2ce3b-6721-4cb3-bf40-3faf13f75736",
+        "member_id": "53397eda-a0a2-4236-b061-bac8f15e06b9",
+        "submission_id": "b8db33bd-f022-4f1e-9440-6ef33f6423db"
+      }
+    },
+    {
+      "seq": 1918,
+      "event_type": "CONFLICT_DETECTED",
+      "payload_hash": "b51bf42050b1c01c8125996a69672732d49c9b0bbf4a220d8c0e92f6c9e2f283",
+      "prev_hash": "53decd2e594d221a580a906a64bb748e0d6ab6b6f90ecd64a9cb3e32683f2852",
+      "event_hash": "a52e4b0d35056f63f1eeaff588a3100e58175c2aa77bc1824dcb8ad4010a1339",
+      "recorded_at": "2026-12-07T07:51:21Z",
+      "schema_version": 1,
+      "payload": {
+        "claimant_asset_token": "b0172cc481ff52b7e8b9ecfdfba77669cf129e61b7ab1f6ff96db743f62be310",
+        "claimant_member_id": "53397eda-a0a2-4236-b061-bac8f15e06b9",
+        "kinds_matched": [
+          "ASSET",
+          "VIN",
+          "BORROWER",
+          "AMOUNT_EXACT",
+          "AMOUNT_100",
+          "AMOUNT_1000",
+          "DATE_DAY",
+          "DATE_MONTH"
+        ],
+        "lock_id": "99b2addf-7555-4e5a-b825-d3d884a13b14",
+        "match_basis": "ASSET",
+        "match_kind": "EXACT",
+        "submission_id": "b8db33bd-f022-4f1e-9440-6ef33f6423db"
+      }
+    },
+    {
+      "seq": 1919,
+      "event_type": "CASE_OPENED",
+      "payload_hash": "da4bb6ee7dc9bbfe0b19db654c8c03a002eec4fde2480470e7236ca879a0d249",
+      "prev_hash": "a52e4b0d35056f63f1eeaff588a3100e58175c2aa77bc1824dcb8ad4010a1339",
+      "event_hash": "ecc7322fe1cb8f02c83d9ef74e5b21736653f4b9c724437bcaee66975f0a459f",
+      "recorded_at": "2026-12-07T07:51:21Z",
+      "schema_version": 1,
+      "payload": {
+        "case_id": "d8608ac5-01ab-4c28-a72a-8e0a3078b035",
+        "claimant_asset_token": "b0172cc481ff52b7e8b9ecfdfba77669cf129e61b7ab1f6ff96db743f62be310",
+        "claimant_member_id": "53397eda-a0a2-4236-b061-bac8f15e06b9",
+        "holder_member_id": "7d40b041-991f-420d-a61f-91021479f2ee",
+        "kinds_matched": [
+          "ASSET",
+          "VIN",
+          "BORROWER",
+          "AMOUNT_EXACT",
+          "AMOUNT_100",
+          "AMOUNT_1000",
+          "DATE_DAY",
+          "DATE_MONTH"
+        ],
+        "lock_id": "99b2addf-7555-4e5a-b825-d3d884a13b14",
+        "match_basis": "ASSET",
+        "match_kind": "EXACT"
+      }
+    },
+    {
+      "seq": 1920,
+      "event_type": "LOCK_ACQUIRED",
+      "payload_hash": "05f89440853acf61ee9a922462bcdcdb8ad9d4f86252afe476414286886544cb",
+      "prev_hash": "ecc7322fe1cb8f02c83d9ef74e5b21736653f4b9c724437bcaee66975f0a459f",
+      "event_hash": "d200916be281cdf568cf8fb606f1c0bb723d24ac7cd2b69d2913a674c52c1369",
+      "recorded_at": "2026-12-07T07:51:21Z",
+      "schema_version": 1,
+      "payload": {
+        "asset_token": "a8e2b8d79a25401f192ee68e9b674839acc493e4ce2a309b2f708d0176386723",
+        "field_tokens": {
+          "AMOUNT_100": "eb80a52ab377b47027677c6ee47c50f5c8e346230924f0092af365dfb99a7232",
+          "AMOUNT_1000": "9024015ad99d258c1c15d0b39677ea290e3283516a67b722ac735496b017f7ea",
+          "AMOUNT_EXACT": "a2df8c8a5cc7caa2e1d907db2258730ec6c7c63ff5443687221a46baa83c57c0",
+          "BORROWER": "186e474f1755c47a54f612c750d2817f53a629874df708b1b00b1f66e35792c2",
+          "DATE_DAY": "f10b1bb2fd2d9eda5310f2611c8d2354172a8c0c3fcc195324ab7ea915311ceb",
+          "DATE_MONTH": "6ad9c9c745ccbad236b933b6ecd170efaa197cb4f5c280bdc26aae1cd9eb43e9",
+          "VIN": "c78b6b8898415dc39e672382b06a85562a09a4c7183e893b735dd903296694ee"
+        },
+        "lock_id": "3957b523-c667-45ae-ba3b-0affc22bf060",
+        "member_id": "53397eda-a0a2-4236-b061-bac8f15e06b9",
+        "submission_id": "b8db33bd-f022-4f1e-9440-6ef33f6423db"
+      }
+    },
+    {
+      "seq": 1921,
+      "event_type": "LOCK_ACQUIRED",
+      "payload_hash": "b11d132ea375b810e9540cc8a818454e22c7c91171c625f932cf7a9dd1504cd3",
+      "prev_hash": "d200916be281cdf568cf8fb606f1c0bb723d24ac7cd2b69d2913a674c52c1369",
+      "event_hash": "8f62174e94819ad4e47053793c9e440e91ca090ca1ddb4a06d75b5b1c6e20162",
+      "recorded_at": "2026-12-07T07:51:21Z",
+      "schema_version": 1,
+      "payload": {
+        "asset_token": "8878cded0208ff164ae92086eadb7220fa33e19d718f74e58d0df3c1585f975c",
+        "field_tokens": {
+          "AMOUNT_100": "6108f5cdb52ce8ac1c8935f29e50ecbb257a37ac2caf60dc65c5bd212ab46b3e",
+          "AMOUNT_1000": "3770f0fe63b360535b0c386ce2eef259a538055b14047cc77dd122ce18eb2d43",
+          "AMOUNT_EXACT": "1ed1c14aee2eede98973c7ba37b2e132ca2fb08477cae72c8013db7fc95f4292",
+          "BORROWER": "2f01dc62265b33d608d3272d3673fab21285f93ed8ff5e7fc60b5f27f069930c",
+          "DATE_DAY": "6d3baf368c6c97ebc766439e783e0b8edd51382f796beae3d961796dbb03546e",
+          "DATE_MONTH": "0a5985ce65ad0f07738d17eb39a33753a81093e17620493ddd3855c884b9e1d3",
+          "VIN": "bdabe0aa88dc0d9e1b12213c1c3c79e670b90924566a1136e3ab22ae30e7df5f"
+        },
+        "lock_id": "8bd61d90-4993-423a-8126-dd82a16bb4b5",
+        "member_id": "53397eda-a0a2-4236-b061-bac8f15e06b9",
+        "submission_id": "b8db33bd-f022-4f1e-9440-6ef33f6423db"
+      }
+    }
+  ],
+  "head_seq": 4616
+}

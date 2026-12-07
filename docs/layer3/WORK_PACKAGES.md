@@ -559,6 +559,14 @@ docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest
 
 **Stop.** Ask whether to build WP13.
 
+**Handoff (2026-12-07).**
+
+1. Built: `/operator`, a console-only login (the typed password is checked with scrypt against `OPERATOR_PASSWORD_HASH` on the console server; the session is an httpOnly, SameSite=Strict cookie signed with `CONSOLE_SESSION_SECRET`), and console routes `GET /api/registry/ledger` (`view=full`, paged by `after_seq` up to the first `head_seq`) and `GET /api/registry/checkpoint`, both holding the auditor key server-side and answering 401 without the session before any registry call. The screen shows the latest checkpoint, "N events fetched, up to head seq H", the events 100 per page with their codes-only payloads, and a search that filters the fetched events for the typed text. The console env goes in `infra/compose.services.yaml`, where the console service lives (not `infra/compose.yaml`); never the plaintext password.
+2. Done-check: `npm run generate:check`, `lint`, `typecheck`, Prettier and `npm test` exit 0 (291 tests in 35 files; new in `operator-session.test.ts`, `registry-routes.test.ts`, `operator-screen.test.tsx`, `bundle-secrets.test.ts`). The standalone build with the real stack values, then `npm run check:bundle`, found none of the four secrets in 26 files under `.next/static`; CI runs the same check with throwaway values; actionlint and `docker compose config -q` exit 0. Four deliberate breaks each failed, then were undone: no session check on the ledger route, `view=headers` sent, paging past `head_seq`, and the key inlined into a client component (caught by `check:bundle`).
+3. Shown, after `reset.sh`, `replay-to.sh S08` and `up.sh` (11 health checks green): `curl` without a session got 401. Vedant signed in (two failed logins, then 204). Checkpoint 15, last event seq 4615, key `registry-local-1`; 4616 events up to head seq 4616. The S08 VIN `1HGXGG942PX007205` gave "0 of 4616 events contain the typed text."; "1919" gave 46 hits including seq 1919 CASE_OPENED. The network log showed only `localhost:3000`, the `/api/registry` answers held no VIN, loan number or amount, and `document.cookie` could not see the session. The auditor key reads every ledger event and checkpoint, so it stays on the console server.
+4. Decisions added: 104 (password check and session), 105 (page, routes, error shape), 106 (console env in Compose), 107 (search and paging), 108 (bundle secret check), 109 (recorded fixture); summary rows added.
+5. Next: WP13, whose headers route must be added to the exception list in `registry-routes.test.ts`. The cookie has no `Secure` flag (no TLS) and no server-side revocation; WP17 records both in `docs/THREAT_MODEL.md`. In the narrow browser pane the hash column is squeezed (WP16).
+
 ---
 
 ## WP13. Auditor view and tamper scripts (scene 9)

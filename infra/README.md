@@ -104,7 +104,7 @@ Running `up.sh` after a reset, or between scenes, changes no data. Its jobs crea
 | provision, provision-kh1, provision-kh2, provision-registry | one-shot jobs, no port | |
 | stack-check, replay | tools (profile `tools`), run only by `reset.sh` and `replay-to.sh` | |
 
-The console's image is built from `console/Dockerfile` (Next's standalone server, uid 10001). It gets no environment value from `.env` or `infra/.env.stack` yet; WP12 adds the operator and registry settings with the server routes that use them (decision 68). The browser, not the console's server, calls the banks (decision 8), which is why the banks allow the origin `http://localhost:3000`.
+The console's image is built from `console/Dockerfile` (Next's standalone server, uid 10001). At run time Compose gives it `REGISTRY_URL` (`http://registry:8400`) and, from `infra/.env.stack`, the auditor key, the operator password's hash and the session secret, for its server routes only; it never gets the plaintext operator password (decisions 20, 106). The operator signs in at `http://localhost:3000/operator`. The browser, not the console's server, calls the banks (decision 8), which is why the banks allow the origin `http://localhost:3000`.
 
 The banks reach kh1, kh2, the registry and outside records by those network names. They get the real registry's public key and the API keys from `.env` and `infra/.env.stack` through Compose.
 

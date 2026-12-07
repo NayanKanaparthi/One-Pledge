@@ -287,9 +287,12 @@ services:
   # The console (SPEC 4.1; SPEC_DECISIONS 68) at http://localhost:3000, the origin the banks allow
   # (SPEC_DECISIONS 19). The browser calls the banks itself (SPEC_DECISIONS 8), so the console's
   # server needs no other service to start and has no depends_on: reset.sh stops the banks and never
-  # touches it. It gets no environment value yet; WP12 adds the operator and registry settings with
-  # the server routes that read them. The build arguments are the public bank URLs the browser calls,
-  # each the port that bank publishes above; they are inlined at build time (SPEC_DECISIONS 71).
+  # touches it. The build arguments are the public bank URLs the browser calls, each the port that
+  # bank publishes above; they are inlined at build time (SPEC_DECISIONS 71). The run-time environment
+  # is read only by the console's server routes (SPEC_DECISIONS 20, 21, 106): the registry URL on the
+  # Compose network, the auditor key, the operator password's hash and the session secret. The
+  # plaintext operator password is never passed (SPEC_DECISIONS 28). The registry is called per
+  # request, so the console still needs no depends_on.
   console:
     image: onepledge-stack/console:local
     build:
@@ -298,6 +301,11 @@ services:
         NEXT_PUBLIC_BANK_HARBOR_URL: http://127.0.0.1:8101
         NEXT_PUBLIC_BANK_NORTHGATE_URL: http://127.0.0.1:8102
         NEXT_PUBLIC_BANK_CALDER_URL: http://127.0.0.1:8103
+    environment:
+      REGISTRY_URL: http://registry:8400
+      REGISTRY_AUDITOR_API_KEY: ${STACK_AUDITOR_API_KEY:?run infra/scripts/secrets.sh}
+      OPERATOR_PASSWORD_HASH: ${OPERATOR_PASSWORD_HASH:?run infra/scripts/secrets.sh}
+      CONSOLE_SESSION_SECRET: ${CONSOLE_SESSION_SECRET:?run infra/scripts/secrets.sh}
     ports:
       - "127.0.0.1:3000:3000"
 
