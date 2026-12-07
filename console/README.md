@@ -29,16 +29,18 @@ Next telemetry is off in every script.
 | Folder                        | Contents                                                                                                 |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `src/generated/`              | Types generated from the contracts. Never edited by hand; change the contract and run `npm run generate` |
-| `src/lib/api/`                | `createBankClient`, the openapi-fetch client typed by the generated `paths`                              |
+| `src/lib/api/`                | `createBankClient` and `createAuthedBankClient`, openapi-fetch clients typed by the generated `paths`    |
+| `src/config/`                 | `roles.ts`, the only role map (decisions 10, 76), and `banks.ts`, the bank URLs (decision 71)            |
+| `src/features/auth/`          | Login, the tab's session, the signed-in frame and `ScreenGate` (decisions 72 to 77)                      |
 | `src/components/layout/`      | `AppShell`, the frame of every page (decision 65)                                                        |
 | `src/components/table/`       | `ListView`, `DataTable`, `Pager` and the `ListState` type (decision 66)                                  |
 | `src/components/state/`       | The loading, empty and error views (decision 66)                                                         |
 | `src/app/healthz/`            | The health page, `GET /healthz`, open without a login (decision 67)                                      |
-| `src/app/`                    | Pages and, from WP12, server routes                                                                      |
+| `src/app/`                    | `login/`, the signed-in group `(bank)/` and, from WP12, server routes                                    |
 | `scripts/generate-client.mjs` | The generator and drift check                                                                            |
 | `test/`                       | Unit and component tests. `test/contract-types.typecheck.ts` is checked by `tsc`, not run                |
 
-Feature folders (`src/features/`) and the role map (`src/config/roles.ts`) come with the packages that use them.
+Other feature folders come with the packages that use them.
 
 ## The contract is the type
 
@@ -46,7 +48,7 @@ Every call goes through a client typed by `src/generated/`. A path, method, para
 
 ## Keys stay on the server
 
-Next copies every `NEXT_PUBLIC_` variable into the browser bundle. A `NEXT_PUBLIC_` name that contains `KEY`, `SECRET`, `TOKEN`, `PASSWORD`, `HASH` or `CREDENTIAL` fails `npm run lint` (when read through `process.env`) and `npm test` (anywhere in `console/`, env files included) (decision 63; `CLAUDE.md` "Console rules").
+Next copies every `NEXT_PUBLIC_` variable into the browser bundle. A `NEXT_PUBLIC_` name that contains `KEY`, `SECRET`, `TOKEN`, `PASSWORD`, `HASH` or `CREDENTIAL` fails `npm run lint` (when read through `process.env`) and `npm test` (in the console's source, config, env, Dockerfile, YAML, shell and `.npmrc` files and in `infra/compose*.yaml`) (decision 63; `CLAUDE.md` "Console rules").
 
 ## Lists and their states
 
@@ -64,7 +66,18 @@ Previous and Next report the new `offset`; the hook fetches that page.
 
 ## Calls go through the typed client
 
-In `src/`, outside `src/lib/api/`, ESLint reports `fetch`, `window.fetch`, `globalThis.fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`, `navigator.sendBeacon` and imports of `openapi-fetch` or another HTTP library (decision 69). Components and hooks call the banks and the registry through the clients in `src/lib/api/`, typed by `src/generated/`. `test/network-rule.test.ts` shows each form is reported.
+In every script file of `src/` outside `src/lib/api/`, ESLint reports `fetch`, `XMLHttpRequest`, `EventSource` and `WebSocket`, bare or on `window`, `globalThis` or `self`, `navigator.sendBeacon`, and any import, dynamic `import()` or `require()` of `openapi-fetch`, another HTTP library or a Node network module, subpaths included (decision 69). Lint cannot follow an alias such as `const g = globalThis; g.fetch()`; review checks for it. Components and hooks call the banks and the registry through the clients in `src/lib/api/`, typed by `src/generated/`. `test/network-rule.test.ts` shows each form is reported.
+
+## Bank login and roles
+
+- `/login` asks for the bank, email and password. The browser calls that bank's `POST /v1/auth/login` directly, and there is no server route (decision 8).
+- The token and the bank are kept in this tab's `sessionStorage`, so two tabs can be signed in to two banks (decision 72).
+- Each signed-in page asks the tab's bank `GET /v1/auth/me` for the role. A 401, an expired token included, sends the tab back to `/login`.
+- The client adds the token only to requests for the tab's own bank and refuses any other (decision 73).
+- `src/config/roles.ts` is the only place that maps a role to screens and actions. ADMIN, the auditor, sees the Auditor screen only. Navigation links only screens whose page exists (`built: true`, decision 76).
+- The bank URLs are public `NEXT_PUBLIC_BANK_<BANK>_URL` values, inlined at build time. Defaults are the stack's `127.0.0.1:8101` to `8103` in `next.config.ts`, and the image gets them as Compose build arguments (decision 71). Open the console at `http://localhost:3000`, the origin the banks allow.
+- Sign out clears this tab only. The bank has no logout endpoint, so the token lasts its 15 minutes (decision 77).
+- Every failed login counts toward the bank's limit of 20 per address. On one laptop all tabs share that address (`docs/layer1/KNOWN_LIMITATIONS.md` row 1), so keep wrong passwords to a few.
 
 ## In the stack
 

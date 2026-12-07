@@ -1,6 +1,7 @@
 # OnePledge console (SPEC 4.1; docs/layer3/SPEC_DECISIONS.md decision 68). Build context: console.
-# The image holds Next's standalone server and no secret. It reads no environment value until WP12
-# adds the operator and registry settings, which Compose will pass at run time.
+# The image holds Next's standalone server and no secret. The bank URLs are build arguments
+# (SPEC_DECISIONS 71). It reads no environment value until WP12 adds the operator and registry
+# settings, which Compose will pass at run time.
 #   docker build -t onepledge-stack/console:local console
 FROM node:22-slim AS deps
 WORKDIR /app
@@ -9,8 +10,16 @@ RUN npm ci --no-audit --no-fund
 
 FROM node:22-slim AS build
 WORKDIR /app
+# The banks' public base URLs, inlined into the browser bundle at build time (SPEC_DECISIONS 71).
+# URLs only, never a key. Unset, next.config.ts uses the stack's published ports.
+ARG NEXT_PUBLIC_BANK_HARBOR_URL
+ARG NEXT_PUBLIC_BANK_NORTHGATE_URL
+ARG NEXT_PUBLIC_BANK_CALDER_URL
 ENV NEXT_TELEMETRY_DISABLED=1 \
-    CONSOLE_STANDALONE=1
+    CONSOLE_STANDALONE=1 \
+    NEXT_PUBLIC_BANK_HARBOR_URL=$NEXT_PUBLIC_BANK_HARBOR_URL \
+    NEXT_PUBLIC_BANK_NORTHGATE_URL=$NEXT_PUBLIC_BANK_NORTHGATE_URL \
+    NEXT_PUBLIC_BANK_CALDER_URL=$NEXT_PUBLIC_BANK_CALDER_URL
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build

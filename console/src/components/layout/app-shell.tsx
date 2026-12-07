@@ -16,11 +16,13 @@ export interface AppShellProps {
   currentHref?: string;
   /** A short line under the product name, for example the bank and role of the login. */
   context?: string;
+  /** A control at the end of the header, for example Sign out. */
+  headerAction?: ReactNode;
   children: ReactNode;
 }
 
 /** The frame of every console page: skip link, header, navigation and main content. */
-export function AppShell({ nav, currentHref, context, children }: AppShellProps) {
+export function AppShell({ nav, currentHref, context, headerAction, children }: AppShellProps) {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <a
@@ -62,6 +64,7 @@ export function AppShell({ nav, currentHref, context, children }: AppShellProps)
               </ul>
             </nav>
           ) : null}
+          {headerAction}
         </div>
       </header>
       <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">
