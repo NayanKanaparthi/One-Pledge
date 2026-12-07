@@ -129,6 +129,11 @@ Status words:
 | 113 | Auditor screen | ASSUMED | Stored report on load, Verify replaces it; registry chain section with failures; ledger headers around the first failure's `first_bad_event_seq` in the bank's order, every row a failure names marked; other sections' statuses (WP13). |
 | 114 | Tests of the tamper scripts | ASSUMED | The console test suite runs both scripts against a fake `docker` on PATH; the live run is the done-check (WP13). |
 | 115 | Table scroll regions are focusable | ASSUMED | The shared table and the Auditor ledger table sit in a `role="region"` named after the caption ("<caption> table") with `tabIndex={0}`, so a table wider than the page can be scrolled by keyboard (axe `scrollable-region-focusable`, found by WP14). |
+| 116 | E2E toolchain and configuration | ASSUMED | `e2e/` pins Playwright 1.65.2, axe 4.14.1, TypeScript 5.9.3 and Prettier 3.10.2; Chromium only, one worker, traces and videos off, screenshot on failure only, HTML report in `e2e/playwright-report` (WP14). |
+| 117 | E2E run order and starting state | ASSUMED | One Playwright project per spec, chained by `dependencies`; tests in a file run serially; each spec runs the state check and resets and replays only when the stack is not where the scene starts (WP14). |
+| 118 | Scene 3: one shared loan | ASSUMED | A Northgate alert's loan VIN, read from Northgate's lineage, is searched at Harbor in the POST body; Harbor's alert on that loan is HOLDER and Northgate's CLAIMANT; neither page holds the other bank's name, member id or loan id (WP14). |
+| 119 | Scenes 4 and 5: which alerts and loans are opened | ASSUMED | Scene 4 pages through the alert list for the first LIKELY+ASSET and LIKELY+FIELDS; scene 5 opens the tape's held loans in order until a lineage shows TITLE_EXISTS FAIL; any arithmetic is the test's, never the console's (WP14). |
+| 120 | E2E secrets and sign-ins | ASSUMED | `helpers/env.ts` reads only named keys of `.env` and `infra/.env.stack` and never prints a value; every sign-in is correct (no failed login); cross-bank expects the bank's `NOT_FOUND` (WP14). |
 
 ---
 
@@ -1464,6 +1469,65 @@ Edited by review C of 2026-12-07: the threat model note.
 **Decision (ASSUMED, before WP14).** Both wrappers become `role="region"` with `tabIndex={0}` and the shared focus outline. The shared table's region is named "<caption> table", not the caption alone, because a screen section often carries the caption's words as its heading, and two region landmarks with one name fail axe `landmark-unique` (seen on the items screen). The Auditor region is named "Ledger headers around seq N", which its section heading does not repeat. No other markup, style or behaviour changes; `getByRole("table", { name })` still finds each table. Tests: `test/list-view.test.tsx` asserts the named, focusable region; `test/auditor-screen.test.tsx` asserts the ledger region. It is its own commit, before WP14's.
 
 **Affects.** WP14, WP15, WP16.
+
+## 116. E2E toolchain and configuration
+
+**Decision (ASSUMED, WP14).**
+
+- `e2e/` is its own npm package with a committed lock file. It pins `@playwright/test` 1.65.2, `@axe-core/playwright` 4.14.1, `typescript` 5.9.3, `@types/node` 24.19.4 and `prettier` 3.10.2 (the last three match `console/`, decision 61). Scripts: `test`, `typecheck` (`tsc --noEmit`, strict) and `format:check` (width 100, as `console/`).
+- `playwright.config.ts`: `baseURL` is `http://localhost:3000` (`CONSOLE_URL` overrides it), the desktop Chrome device, Chromium only, one worker, no retries and `forbidOnly`. Traces and videos are off from the start rather than only in CI (decision 41), so no typed password or token is ever stored. A screenshot is kept only for a failed test. Reports go to the list output and an HTML report in `e2e/playwright-report`; `.gitignore` covers it, `test-results/` and `node_modules/`.
+- Timeouts: 10 minutes per test and 15 per `beforeAll`, which can reset and replay; 30 seconds per assertion; progress waits up to 5 minutes for COMPLETED and fails at once on FAILED.
+- `helpers/axe.ts` asserts no axe violation on each page a scene visits (decision 40). A failure lists rule ids and node targets, never page text. Its first run found `scrollable-region-focusable`, fixed in decision 115.
+
+**Affects.** WP14, WP15, WP16.
+
+## 117. E2E run order and starting state
+
+**Question.** SPEC 9 runs the specs in order against a stack fresh from `reset.sh`, and decision 39 has `replay-to.sh` bring a stack to a later scene. Playwright runs files alphabetically, which would put `cross-bank` first.
+
+**Decision (ASSUMED, WP14).**
+
+- Each spec is one project in `playwright.config.ts`, and each project depends on the one before: `scene1`, `scene2`, `scene3`, `scene4`, `scene5`, `cross-bank`. WP15 extends the chain. A failed scene skips the later ones. Naming one spec runs the specs before it, and `--no-deps` runs it alone. Inside a file the tests are `serial`, so a failed step skips the later uploads.
+- Each spec's `beforeAll` calls `ensureAt` (`helpers/stack.ts`). It runs the existing state check (`stack-check --expect`, decision 60), and only when the stack is not where the scene starts does it run `infra/scripts/reset.sh` and then `infra/scripts/replay-to.sh` to the step before the scene. Starting states: `start` for scene 1, `S05` for 2, `S07` for 3, `S08` for 4, `S09` for 5, `S10` for cross-bank. In an ordered run each scene leaves exactly the next one's starting state, because the console uploads the same files (the check matches them by SHA-256), so nothing is replayed. A spec run alone is brought there by the scripts. Script output is shown only when a script fails; the scripts print no secret (decisions 58 to 60).
+- `openScreen` follows the main navigation. On the screen it already shows, it reloads instead, because Next does not fetch again for a link to the current route. Without that, a poll of the alerts list never saw new alerts.
+
+**Affects.** WP14, WP15, WP17.
+
+## 118. Scene 3: one shared loan
+
+**Question.** RC-01: "Open the alert of one shared loan as Harbor analyst and as Northgate analyst." Each bank names the loan by its own UUID, and the console compares nothing across banks (decision 100).
+
+**Decision (ASSUMED, WP14).** The test does the matching from what each bank shows its own login:
+
+- it reads each bank's alert total before S08 and waits until both grow; every role on the first page is CLAIMANT at Northgate and HOLDER at Harbor;
+- it opens a Northgate alert, its loan's lineage, and reads the VIN;
+- as Harbor it searches that VIN (`POST /v1/loans/search`, body only), opens the one loan found and its alert from the lineage. It tries Northgate's first ten alerts in list order until one leads to a Harbor alert.
+
+On the pair it asserts Harbor `alert-role` HOLDER on Harbor's loan and Northgate CLAIMANT on Northgate's loan. Neither page's text (`document.body.innerText`) may contain the other bank's word ("Harbor" or "Northgate", case ignored), its member id from `.env`, or its loan id. The Northgate analyst then presses Start review: the bank answers REVIEWING and no position form appears (decision 90).
+
+**Affects.** WP14.
+
+## 119. Scenes 4 and 5: which alerts and loans are opened
+
+**Decision (ASSUMED, WP14).**
+
+- Scene 4 waits until Calder's alert total grows after S09. It then pages through the alert list, reading the `alert-match-kind` and `alert-match-basis` cells, and opens the first LIKELY with ASSET and the first LIKELY with FIELDS. Each must show at least one field that agreed (kind names only), the fields that did not agree, a non-empty `explanation_text`, its labelled source, and role CLAIMANT.
+- Scene 5 reads S10's counts on the items screen and asserts `items_submitted + loans_held_local = loans_accepted`, with held above 0 (RC-04 "items_submitted excludes loans_held_local"). The sum is the test's; the console shows the bank's numbers unchanged (decision 101).
+  - The outcome link lists exactly `loans_held_local` loans of that tape, all HELD_LOCAL. The state filter alone also lists only HELD_LOCAL.
+  - Because only some held loans lack a title (decision 95), the test opens the tape's held loans in order until a lineage shows TITLE_EXISTS FAIL. That lineage must show state HELD_LOCAL, "Registry request: none", no request block, "Registry codes held by this bank for this loan: none." and no certificate.
+
+**Affects.** WP14.
+
+## 120. E2E secrets and sign-ins
+
+**Decision (ASSUMED, WP14).**
+
+- `helpers/env.ts` parses `.env` and `infra/.env.stack` (`KEY=VALUE`, optional quotes) and returns only the key asked for: `DEMO_USER_PASSWORD` and the three `BANK_<CODE>_MEMBER_ID` in WP14 (WP15 adds the operator password). It never logs a value; a missing key fails with the key's name and file.
+- Each spec signs in through `/login` in its own browser context, one bank login per tab (decision 16). WP14 makes 13 correct sign-ins (5, 2, 2, 1, 1 and 2 by spec) and no failed one (decision 8: at most 3). The state check's own logins are also correct.
+- Cross-bank reads a Harbor loan id and alert id from Harbor's tables, opens both as Harbor first (so the data exists), then as Northgate. Each page must show `error-state` with code `NOT_FOUND` (`bank_agent.yaml` `ErrorResponse` codes) and no loan or alert field.
+- After a run, a scan of `e2e/playwright-report` and `e2e/test-results` for the demo password value finds none (checked without printing it).
+
+**Affects.** WP14, WP15.
 
 ---
 

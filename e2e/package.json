@@ -1,0 +1,22 @@
+{
+  "name": "onepledge-e2e",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Playwright end-to-end tests of the nine demo scenes against the layer 3 stack (SPEC 9).",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.4",
+    "prettier": "3.10.2",
+    "typescript": "5.9.3"
+  }
+}

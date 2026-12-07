@@ -1,0 +1,126 @@
+// Page steps shared by the scene specs, with role and test-id selectors only (SPEC_DECISIONS 30).
+// Each bank login lives in one browser tab's sessionStorage (SPEC_DECISIONS 16), so a spec opens one
+// page per login and keeps using it.
+import { expect, type Browser, type Locator, type Page } from "@playwright/test";
+
+import { rootEnv } from "./env";
+import type { BankCode, Step } from "./manifest";
+
+export type BankRole = "analyst" | "officer" | "admin";
+
+const LABELS: Record<BankCode, string> = {
+  HARBOR: "Harbor",
+  NORTHGATE: "Northgate",
+  CALDER: "Calder",
+};
+export const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
+
+/** The bank's display word, as the console's login form and shell name it. */
+export function bankLabel(bank: BankCode): string {
+  return LABELS[bank];
+}
+
+export function emailFor(bank: BankCode, role: BankRole): string {
+  return `${role}@${bank.toLowerCase()}.example`;
+}
+
+/** The step's uploader login (manifest `uploader_role`). */
+export function uploaderOf(step: Step): BankRole {
+  return step.uploaderRole === "CREDIT_OFFICER" ? "officer" : "analyst";
+}
+
+/** Signs in on the console's login page; the password comes from .env and is never printed. */
+export async function signIn(page: Page, bank: BankCode, role: BankRole): Promise<void> {
+  await page.goto("/login");
+  await page.getByTestId(`login-bank-${bank}`).check();
+  await page.getByTestId("login-email").fill(emailFor(bank, role));
+  await page.getByTestId("login-password").fill(rootEnv("DEMO_USER_PASSWORD"));
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByTestId("shell-context")).toContainText(emailFor(bank, role));
+}
+
+/** A new browser context and tab signed in as that bank login. */
+export async function openLogin(browser: Browser, bank: BankCode, role: BankRole): Promise<Page> {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await signIn(page, bank, role);
+  return page;
+}
+
+/**
+ * Opens a screen from the main navigation, as a person would. On that screen already, a link click
+ * would not fetch again, so the page is reloaded instead (the tab keeps its sessionStorage login).
+ */
+export async function openScreen(page: Page, label: string): Promise<void> {
+  const link = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: label });
+  const href = await link.getAttribute("href");
+  if (href !== null && new URL(page.url()).pathname === href) {
+    await page.reload();
+  } else {
+    await link.click();
+    if (href !== null) await page.waitForURL((url) => url.pathname === href);
+  }
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+}
+
+/**
+ * Uploads a manifest step from the Tapes screen. Facility and kind are always chosen: the form has
+ * no default (SPEC_DECISIONS 96). Returns the submission id from the progress page's URL.
+ */
+export async function uploadStep(page: Page, step: Step): Promise<string> {
+  await openScreen(page, "Tapes");
+  const facility = page.getByTestId("upload-facility");
+  const option = facility.getByRole("option", { name: new RegExp(`^${step.facilityCode},`) });
+  await expect(option).toHaveCount(1);
+  await facility.selectOption(await option.getAttribute("value"));
+  await page.getByTestId("upload-kind").selectOption(step.kind);
+  await page.getByTestId("upload-date").fill(step.asOfDate);
+  await page.getByTestId("upload-file").setInputFiles(step.file);
+  await page.getByTestId("upload-submit").click();
+  await page.waitForURL(new RegExp(`/tapes/${UUID.source}$`));
+  return new URL(page.url()).pathname.split("/").pop()!;
+}
+
+/** Waits on the progress page until the bank reports COMPLETED; FAILED fails at once. */
+export async function waitCompleted(page: Page): Promise<void> {
+  const status = page.getByTestId("tape-status");
+  await expect
+    .poll(async () => ((await status.isVisible()) ? ((await status.textContent()) ?? "") : ""), {
+      timeout: 5 * 60 * 1000,
+      intervals: [1000],
+    })
+    .toMatch(/COMPLETED|FAILED/);
+  await expect(status).toContainText("COMPLETED");
+}
+
+/** A number the page shows under a test id, read as an integer. */
+export async function readNumber(locator: Locator): Promise<number> {
+  const text = ((await locator.textContent()) ?? "").trim();
+  expect(text, "a whole number on screen").toMatch(/^\d+$/);
+  return Number(text);
+}
+
+/** The text of one test-id cell in every row of a table, in row order. Reads the rows on screen now. */
+export async function cellTexts(table: Locator, testId: string): Promise<string[]> {
+  const rows = table.getByTestId("data-table-row");
+  const out: string[] = [];
+  for (let i = 0; i < (await rows.count()); i += 1) {
+    out.push(((await rows.nth(i).getByTestId(testId).textContent()) ?? "").trim());
+  }
+  return out;
+}
+
+/** The ids in the hrefs of one link test id in a table, in row order. Reads the rows on screen now. */
+export async function linkIds(table: Locator, testId: string): Promise<string[]> {
+  const links = table.getByTestId(testId);
+  const out: string[] = [];
+  for (let i = 0; i < (await links.count()); i += 1) {
+    out.push((await links.nth(i).getAttribute("href"))!.split("/").pop()!);
+  }
+  return out;
+}
+
+/** The list total under the table's pager. */
+export async function listTotal(page: Page): Promise<number> {
+  return readNumber(page.getByTestId("list-total"));
+}
