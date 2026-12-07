@@ -1,7 +1,7 @@
 "use client";
 
-// One alert (SPEC 7 scene 3; SPEC_DECISIONS 89): only fields the contract names, as returned. The
-// match basis and the fields that agreed are WP9's. Nothing here can name another bank.
+// One alert (SPEC 7 scenes 3 and 4; SPEC_DECISIONS 89, 92): only fields the contract names, as
+// returned. The match section shows how it matched. Nothing here can name another bank.
 import { useParams } from "next/navigation";
 import { useState } from "react";
 
@@ -9,13 +9,13 @@ import { ErrorState } from "@/components/state/error-state";
 import { LoadingState } from "@/components/state/loading-state";
 import { isUuid } from "@/lib/format";
 
+import { MatchDetail } from "./match-detail";
 import { ReviewActions } from "./review-actions";
 import { useAlert, type Alert } from "./use-alerts";
 
 const FIELDS: readonly { key: keyof Alert; label: string; id: string }[] = [
   { key: "loan_id", label: "Loan", id: "loan" },
   { key: "role", label: "Role", id: "role" },
-  { key: "match_kind", label: "Match", id: "match-kind" },
   { key: "status", label: "Status", id: "status" },
   { key: "case_status", label: "Case status", id: "case-status" },
   { key: "bank_position", label: "Bank position", id: "position" },
@@ -43,14 +43,7 @@ function Detail({ alertId }: { alertId: string }) {
           </div>
         ))}
       </dl>
-      <section aria-labelledby="explanation-heading" className="mt-6">
-        <h2 id="explanation-heading" className="mb-2 text-lg font-semibold">
-          What the registry reported
-        </h2>
-        <p className="max-w-prose text-sm" data-testid="alert-explanation">
-          {alert.explanation_text}
-        </p>
-      </section>
+      <MatchDetail alert={alert} />
       <ReviewActions
         key={`${alert.status}#${alert.bank_position}`}
         alert={alert}

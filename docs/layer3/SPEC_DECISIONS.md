@@ -99,6 +99,13 @@ Status words:
 | 83 | Retry | ASSUMED | Shown only when the returned status is FAILED and `roles.ts` gives `RETRY_TAPE`; a 202 restarts polling; a 409 shows its code and message (WP6). |
 | 84 | Feature data hooks | ASSUMED | One hooks file per feature calling the typed client; a shared `usePagedList` in `src/lib/` turns a page fetcher into a `ListState` (WP6). |
 | 85 | Display formatting | ASSUMED | Cents as US dollars, basis points as a percent, times as the RFC 3339 strings the bank returned; formatting changes no value (WP6). |
+| 86 | Scene 2 routes and the items screen | ASSUMED | `/tapes/[submissionId]/items` and `/certificates/[certificateId]`; the items screen shows the tape counts, the certificate comparison and the rows as returned (WP7). |
+| 87 | Certificate counts against tape counts | ASSUMED | Every certificate page is read and summed; the mapping is one constant; no verdict is shown (WP7). |
+| 88 | Certificate detail | ASSUMED | Fields, signature, body hash and body as text; the bank checked the signature, the console recomputes nothing (WP7). |
+| 89 | Alert screens | ASSUMED | `/alerts` and `/alerts/[alertId]`, contract fields only, no field for another bank (WP8). |
+| 90 | Review actions | ASSUMED | START_REVIEW and SUBMIT_POSITION follow `roles.ts` and the returned status; the bank decides (WP8). |
+| 91 | Registry sync button | ASSUMED | A panel on the Alerts screen for the credit officer, the five returned counts, no judgement (WP8). |
+| 92 | Match detail on the alert screen | ASSUMED | A "How it matched" section shows match kind, match basis, `kinds_matched`, `kinds_not_matched` and the labelled explanation as returned; token kind names only; a Basis column on the list (WP9). |
 
 ---
 
@@ -1200,6 +1207,20 @@ This only changes how a value is written; no value is computed from another.
 **Decision (ASSUMED, WP8).** `POST /v1/registry/sync` ("Pull and process pending registry messages now", CREDIT_OFFICER or ADMIN; `roles.ts` gives the console action `REGISTRY_SYNC` to CREDIT_OFFICER only) is called by a panel in the `integrity` feature (`SPEC` 3, WP8 files). It is shown on the Alerts screen, because syncing is how an officer fetches new alerts, and only when `canDo(role, "REGISTRY_SYNC")`. The result is shown as the five returned counts (`messages_processed`, `alerts_created`, `case_updates_applied`, `checkpoints_verified`, `checkpoints_failed`), with no judgement. A successful sync reloads the alerts list from its first page. The bank's worker also syncs on its own (`bank_agent/README.md`), so an analyst's list still receives alerts without this button.
 
 **Affects.** WP8, WP14.
+
+## 92. Match detail on the alert screen
+
+**Question.** WP9: the alert detail must show match kind, basis, the fields that agreed and did not, and the plain-words explanation, so the room sees why an alert says "likely". How, without the console deciding anything?
+
+**Decision (ASSUMED, WP9).**
+
+- `features/alerts/match-detail.tsx` renders a section "How it matched" from the returned `Alert`: `match_kind`, `match_basis`, `kinds_matched` as "Fields that agreed", `kinds_not_matched` as "Fields that did not agree", `explanation_text`, and `explanation_source`. The section takes over `match_kind` and the explanation that WP8 showed elsewhere on the page, so each value appears once.
+- Match basis (`ASSET` or `FIELDS`) is printed as the bank returned it. The console adds no sentence about which registry rule fired: the rules are the registry's (`registry.yaml` "Decision rules", B and C) and `explanation_text` is the bank's own wording of the rule. The reader gets the rule from that text, not from the console.
+- `kinds_matched` and `kinds_not_matched` are lists of `TokenKind` names (`ASSET`, `VIN`, `BORROWER`, `AMOUNT_EXACT`, `AMOUNT_100`, `AMOUNT_1000`, `DATE_DAY`, `DATE_MONTH`) in the order returned. An empty list shows "none". The `Alert` schema holds no token value and the console reads none: a test feeds extra unknown fields (`tokens`, `asset_token`) and asserts none is rendered.
+- `explanation_source` is labelled, with the enum value beside it: `TEMPLATE` "Written from a template", `MODEL` "Written by a model". Both render and the console does not rank them.
+- The alerts list gains a "Basis" column (`match_basis`) next to "Match", so the LIKELY alert with basis `ASSET` and the one with basis `FIELDS` of scene 4 can be told apart in the list (RUBRIC SC-04). The list still has no filter (decision 89).
+
+**Affects.** WP9, WP14.
 
 ---
 
