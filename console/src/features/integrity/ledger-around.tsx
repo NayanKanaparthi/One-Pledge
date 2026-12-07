@@ -25,7 +25,12 @@ export function LedgerAround({ seq, marked }: { seq: number; marked: readonly nu
       {headers.status === "loading" ? <LoadingState what="the ledger headers" /> : null}
       {headers.status === "error" ? <ErrorState error={headers.error} /> : null}
       {headers.status === "ready" ? (
-        <div className="overflow-x-auto rounded-md border border-border">
+        <div
+          role="region"
+          aria-label={`Ledger headers around seq ${seq}`}
+          tabIndex={0}
+          className="overflow-x-auto rounded-md border border-border focus-visible:outline-2 focus-visible:outline-ring"
+        >
           <table className="w-full border-collapse text-sm" data-testid="ledger-around">
             <caption className="sr-only">Ledger headers around seq {seq}</caption>
             <thead className="bg-muted text-left">

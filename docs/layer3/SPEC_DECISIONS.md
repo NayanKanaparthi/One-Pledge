@@ -128,6 +128,7 @@ Status words:
 | 112 | Auditor headers route | ASSUMED | `GET /api/registry/headers?seq=N`: `view=headers`, five events either side, each rebuilt from the seven header fields; no session gate (decision 24); 422 for a bad seq (WP13). |
 | 113 | Auditor screen | ASSUMED | Stored report on load, Verify replaces it; registry chain section with failures; ledger headers around the first failure's `first_bad_event_seq` in the bank's order, every row a failure names marked; other sections' statuses (WP13). |
 | 114 | Tests of the tamper scripts | ASSUMED | The console test suite runs both scripts against a fake `docker` on PATH; the live run is the done-check (WP13). |
+| 115 | Table scroll regions are focusable | ASSUMED | The shared table and the Auditor ledger table sit in a `role="region"` named after the caption ("<caption> table") with `tabIndex={0}`, so a table wider than the page can be scrolled by keyboard (axe `scrollable-region-focusable`, found by WP14). |
 
 ---
 
@@ -1455,6 +1456,14 @@ Edited by review C of 2026-12-07: the threat model note.
 **Decision (ASSUMED, WP13).** `console/test/tamper-scripts.test.ts` copies each script into a temporary repository layout with its own `.env` and `infra/.env.stack`, puts a fake `docker` first on PATH, and runs the real script. The fake logs each call and its stdin and answers as PostgreSQL would, chosen per test (refusal, trigger message, success, failed login, another error, changed hash, wrong Compose project, missing database). The tests prove what each script sends and when it exits 0, 1 or 2, and that no password reaches argv or output; CI runs them in the console job. The live runs on the stack are the done-check.
 
 **Affects.** WP13, WP16.
+
+## 115. Table scroll regions are focusable
+
+**Question.** WP14's axe check (decisions 30, 40) failed on Northgate's Facilities screen with `scrollable-region-focusable` (serious): when a table is wider than the page, its `overflow-x-auto` wrapper scrolls, but a keyboard user cannot focus it to scroll. The same wrapper holds every list table (`components/table/data-table.tsx`) and the Auditor screen's ledger headers (`features/integrity/ledger-around.tsx`). WP16 owns accessibility polish, but decision 40 requires axe-clean scene pages from WP14 on.
+
+**Decision (ASSUMED, before WP14).** Both wrappers become `role="region"` with `tabIndex={0}` and the shared focus outline. The shared table's region is named "<caption> table", not the caption alone, because a screen section often carries the caption's words as its heading, and two region landmarks with one name fail axe `landmark-unique` (seen on the items screen). The Auditor region is named "Ledger headers around seq N", which its section heading does not repeat. No other markup, style or behaviour changes; `getByRole("table", { name })` still finds each table. Tests: `test/list-view.test.tsx` asserts the named, focusable region; `test/auditor-screen.test.tsx` asserts the ledger region. It is its own commit, before WP14's.
+
+**Affects.** WP14, WP15, WP16.
 
 ---
 

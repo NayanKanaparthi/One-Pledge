@@ -103,6 +103,7 @@ describe("auditor screen", () => {
     expect(marked[0]).toHaveAttribute("aria-current", "true");
     expect(marked[0]).toHaveTextContent("First bad entry");
     expect(marked[0]).toHaveTextContent(header(7).event_hash);
+    expect(screen.getByRole("region", { name: "Ledger headers around seq 7" }).tabIndex).toBe(0);
   });
 
   it("marks the entry when the stored report is already broken", async () => {

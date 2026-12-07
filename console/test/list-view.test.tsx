@@ -44,6 +44,14 @@ function renderList(state: ListState<Loan>, onOffsetChange = vi.fn()) {
 }
 
 describe("ListView with contracts/examples/bank_agent/loans.response.json", () => {
+  it("puts the table in a keyboard-focusable region named after the caption (SPEC_DECISIONS 115)", () => {
+    renderList({ status: "ready", page: loans });
+
+    const region = screen.getByRole("region", { name: "Loans table" });
+    expect(region.tabIndex).toBe(0);
+    expect(within(region).getByRole("table", { name: "Loans" })).toBeTruthy();
+  });
+
   it("renders one row per item with the contract's values and the total", () => {
     renderList({ status: "ready", page: loans });
 
