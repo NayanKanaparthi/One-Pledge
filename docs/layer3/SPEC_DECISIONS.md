@@ -135,6 +135,13 @@ Status words:
 | 119 | Scenes 4 and 5: which alerts and loans are opened | ASSUMED | Scene 4 pages through the alert list for the first LIKELY+ASSET and LIKELY+FIELDS; scene 5 opens the tape's held loans in order until a lineage shows TITLE_EXISTS FAIL; any arithmetic is the test's, never the console's (WP14). |
 | 120 | E2E secrets and sign-ins | ASSUMED | `helpers/env.ts` reads only named keys of `.env` and `infra/.env.stack` and never prints a value; every sign-in is correct (no failed login); cross-bank expects the bank's `NOT_FOUND` (WP14). |
 | 121 | Contrast of the "First bad entry" label | ASSUMED | The label on the Auditor's marked row uses the foreground colour; the row keeps its red tint and outline (axe `color-contrast`, found by WP15). |
+| 122 | E2E order and starting states for scenes 6 to 9 | ASSUMED | Chain: scene1 to scene6, cross-bank, operator-scan, scene7, scene8, scene9; starting states S10 (6, cross-bank, scan, 7), S13 (8, always rebuilt by replay after the console release), S15 (9) (WP15). |
+| 123 | Scene 6 and the operator scan | ASSUMED | A well-formed S08 VIN gives 0 hits and LOCK_ACQUIRED gives hits; the page text and every `/api/registry/` body hold no stand-alone VIN token, no S08 VIN string and no S08 amount in decimal form (WP15). |
+| 124 | Scene 7 by VIN | ASSUMED | The officer pastes the S11 VIN column, selects all found and releases; S12 and S13 complete with no conflict; each S11 VIN is RELEASED at Harbor and LOCKED at Northgate or Harbor; alert totals unchanged over 20 s (WP15). |
+| 125 | Scene 8 by VIN | ASSUMED | Both forms filled, both Upload buttons pressed in one `Promise.all`; the loans of each tape are read by VIN; every shared VIN is one LOCKED and one CONFLICT; the winner is not asserted (WP15). |
+| 126 | Scene 9 from the test | ASSUMED | The test runs `tamper-try.sh` (4 refusals) and `tamper-force.sh` (seq parsed), verifies as Harbor ADMIN and waits for the verify answer; then `reset.sh`, a new sign-in and verify OK (WP15). |
+| 127 | `e2e/run-scenes.sh` | ASSUMED | Node 22.12+ and Docker on the host; installs the e2e packages and Chromium if missing; reset, every spec in order, reset again; exit 0 only if all passed and both resets succeeded (WP15). |
+| 128 | CI job `e2e` | ASSUMED | `up.sh`, install, typecheck and format check, `run-scenes.sh`, `scan-report.sh` (no stack secret or JWT in the report), upload only after a clean scan, `down.sh --volumes` (WP15). |
 
 ---
 
@@ -1537,6 +1544,115 @@ On the pair it asserts Harbor `alert-role` HOLDER on Harbor's loan and Northgate
 **Decision (ASSUMED, before WP15).** The label's colour becomes `text-foreground`, still semibold. The row keeps `aria-current="true"`, the red tint and the red outline, so the marking is unchanged and is still not carried by colour alone (the label's words and `aria-current` carry it). No other change. Proof: WP15's scene 9 axe check on the marked page; `test/auditor-screen.test.tsx` still asserts the label and `aria-current`. Its own commit, before WP15's.
 
 **Affects.** WP15, WP16.
+
+## 122. E2E order and starting states for scenes 6 to 9
+
+**Question.** Decision 117's chain stops at cross-bank. RC-10 runs cross-bank and the operator scan after scenes 1 to 6, and scene 9 must be last (WP15). After scene 7's release through the console, Harbor holds a RELEASE tape made by `POST /v1/releases`, not the S11 file. So `stack-check --expect S13`, which matches every manifest step by file SHA-256 (decision 60), can never pass after scene 7.
+
+**Decision (ASSUMED, WP15).**
+
+- The chain is `scene1`, `scene2`, `scene3`, `scene4`, `scene5`, `scene6`, `cross-bank`, `operator-scan`, `scene7`, `scene8`, `scene9`.
+- Starting states for `ensureAt`: `S10` for scene6, cross-bank, operator-scan and scene7 (scene 6 and the two checks change nothing); `S13` for scene8; `S15` for scene9.
+- Scene 8 therefore resets and replays to S13 in an ordered run, about two minutes, before its race. This is decision 39's `replay-to.sh` reaching the scene. The state check stays strict rather than learning to accept a release made through the console.
+- After scene 8's two uploads of the S14 and S15 files, `--expect S15` matches, so scene 9 keeps that state.
+
+**Affects.** WP15, WP17.
+
+## 123. Scene 6 and the operator scan
+
+**Question.** SPEC 9 scans the operator page and its network responses for "17 characters of `[A-HJ-NPR-Z0-9]`". The ledger's hashes and tokens are 64-character lowercase hex. Long digit runs are common inside them, and the genesis `prev_hash` is 64 zeros, so the bare pattern matched inside a hash on the first run.
+
+**Decision (ASSUMED, WP15).**
+
+- Scene 6 signs in as the operator (password from `infra/.env.stack`, never printed) and checks three things:
+  - the checkpoint and "N events fetched, up to head seq H" are shown, with N = H;
+  - the first well-formed VIN of the S08 tape gives "0 of N events contain the typed text." and no row;
+  - `LOCK_ACQUIRED` gives a non-zero count, so the search works.
+  
+  axe runs before and after the search.
+- The operator scan keeps every response whose path starts with `/api/registry/` (it must see `/ledger` and `/checkpoint`) and the page text. In each it checks for:
+  1. the VIN pattern as a token of its own, not inside a longer run of letters and digits (`helpers/tape.ts` `VIN_TOKEN`);
+  2. every VIN string of the S08 tape as written, dirty ones included;
+  3. every S08 amount in the decimal forms a page shows (`44230.36`, `44,230.36`).
+  
+  Amounts as bare cents digits are not scanned, because any digit string of that length occurs inside hex hashes. Tape columns are found by header name (`helpers/tape.ts`). A deliberate check pointed at a Northgate loans page found a VIN, so the scan is not trivially empty.
+
+**Affects.** WP15.
+
+## 124. Scene 7 by VIN
+
+**Decision (ASSUMED, WP15).**
+
+1. The test records the alert totals of Harbor (officer), Northgate and Calder.
+2. The Harbor officer pastes the S11 tape's VIN column into the search (decision 98). It must read "60 loans found, 0 searches found no loan." (one per VIN).
+3. The officer presses "Select all found", chooses the facility named by the manifest step and its as-of date, and releases (decision 97). The RELEASE tape's progress page reaches COMPLETED with `items_released` equal to the VIN count.
+4. The manifest's uploaders upload S12 at Northgate and S13 at Harbor. Each completes with `items_conflict` 0.
+5. A VIN search of all S11 VINs at Harbor and at Northgate reads each loan's VIN and state. The VIN cell is found by its column header, since it has no test id. Every VIN must be RELEASED at Harbor and LOCKED at Northgate or at Harbor (RC-05).
+6. The three alert totals must equal the first ones on ten reads, two seconds apart, after the last tape completed.
+
+Four sign-ins, none failed.
+
+**Affects.** WP15.
+
+## 125. Scene 8 by VIN
+
+**Decision (ASSUMED, WP15).**
+
+1. Harbor's and Calder's analysts each have their own browser context. Both upload forms are filled first, with facility, kind, date and file from the manifest.
+2. Both Upload buttons are pressed in one `Promise.all`, as close to the same moment as two pages allow (decision 5), and both tapes reach COMPLETED.
+3. Each window opens its tape's loans (`/loans?submission=<id>`, decision 100) and reads VIN and state over every page.
+4. The VINs both lists hold are the raced loans; there must be at least one. For each, the two states sorted are exactly CONFLICT and LOCKED.
+5. Which bank won is not asserted (WP11 handoff); the registry's unique index decides.
+
+**Affects.** WP15.
+
+## 126. Scene 9 from the test
+
+**Decision (ASSUMED, WP15).**
+
+1. The test runs `infra/scripts/tamper-try.sh`. It must exit 0 with four "refused" lines and "4 of 4 attempts were refused".
+2. The test runs `infra/scripts/tamper-force.sh`. It must exit 0, and the seq is read from "forced edit: ledger seq N".
+3. `admin@harbor.example` opens Auditor and presses Verify. The test waits for the bank's `POST /v1/integrity/verify` answer (200), so the stored report can never pass for the new one.
+4. The chain status must be BROKEN and the first failure's first bad seq must equal N. Exactly one row is marked, seq N with `aria-current`, and axe runs on that page; its first run found decision 121.
+5. The test then runs `reset.sh`. That recreates the bank databases, so the auditor signs in again (WP13 handoff). Verify shows OK, "No break found." and no marked row.
+
+Script output is shown only in a failure message; the scripts print no secret (decisions 110, 111).
+
+**Affects.** WP15.
+
+## 127. `e2e/run-scenes.sh`
+
+**Decision (ASSUMED, WP15).** The FULL release checklist's "one script runs all nine scenes" is `e2e/run-scenes.sh`. It needs the stack up (`infra/scripts/up.sh`), Docker, and Node 22.12 or later on the host; `make setup` is not needed. It installs the e2e packages (`npm ci`) and Playwright's Chromium only when they are missing. It then runs:
+
+1. `infra/scripts/reset.sh`;
+2. `npx playwright test`, every spec in decision 122's order;
+3. `infra/scripts/reset.sh` again, whatever the result, so scene 9's forced edit never stays.
+
+It exits 0 only when every spec passed and both resets succeeded. It prints no secret. A run on the laptop took 5.3 minutes: 4.1 for the 16 tests, the rest for the two resets.
+
+**Affects.** WP15, WP16, WP17, `RUBRIC.md` RC-11.
+
+## 128. CI job `e2e`
+
+**Decision (ASSUMED, WP15).** Job `e2e` in `.github/workflows/ci.yml`, on `ubuntu-latest`, 60 minutes. Steps:
+
+1. Node 22 with the npm cache keyed by `e2e/package-lock.json`.
+2. `infra/scripts/up.sh`, which makes throwaway `.env` and `infra/.env.stack` on the runner, builds every image and waits for health.
+3. `npm ci` and `npx playwright install --with-deps chromium`.
+4. `npm run typecheck` and `npm run format:check`.
+5. `e2e/run-scenes.sh`.
+6. `e2e/scripts/scan-report.sh`, run always. It searches `e2e/playwright-report` for:
+   - the demo password, from `.env`;
+   - the operator password, its hash, the auditor key and the session secret, from `infra/.env.stack`;
+   - any JWT-shaped token.
+   
+   It prints key names only, never a value, and fails on a hit.
+7. The report is uploaded as artifact `playwright-report`, kept seven days, only when that scan passed, including after a failed run.
+8. `infra/scripts/down.sh --volumes`, run always.
+
+Traces and videos are off in `playwright.config.ts` (decisions 41, 116). A planted operator password made the scan exit 1. `test-results/` is not uploaded.
+
+**Affects.** WP15, `RUBRIC.md` RC-13.
 
 ---
 
