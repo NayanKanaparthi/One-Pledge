@@ -1,0 +1,7 @@
+# Dependencies and build output (the root .gitignore is not changed, SPEC_DECISIONS 27).
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts

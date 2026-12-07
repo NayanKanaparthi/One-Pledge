@@ -257,6 +257,19 @@ cd console && npm ci && npm run generate:check && npm run lint && npm run typech
 
 **Stop.** Ask whether to build WP4b.
 
+**Handoff (2026-12-06).**
+
+1. Built: `console/` with Next 16.5, React 19.3, TypeScript 5.9 strict, Tailwind 4 and the shadcn/ui setup, ESLint 9, Prettier and Vitest, all pinned exactly with a committed lock file. Also: `scripts/generate-client.mjs` (generate and `--check`), `src/generated/bank_agent.ts` and `registry.ts`, `createBankClient` on openapi-fetch, the `AppShell` layout and the home page, the `NEXT_PUBLIC_` key guard (ESLint rule and file scan), and `console/README.md`. Next's own `AGENTS.md` writer is switched off in `next.config.ts`.
+2. Done-check: `npm ci && npm run generate:check && npm run lint && npm run typecheck && npm test` exit 0 from an empty `node_modules`, with 15 tests passing. Negative proofs, each undone after:
+   - A hand edit of `src/generated/bank_agent.ts` makes `generate:check` exit 1.
+   - `process.env.NEXT_PUBLIC_X_API_KEY` in `src/` makes ESLint exit 1 and the scan test fail.
+   - In a temp copy regenerated from changed contracts, `tsc` exits 2 when `Loan` gains `lender_name` (TS2578, unused `@ts-expect-error`) and when it loses `open_alert_count` (TS2339).
+   - The drift tests edit a temp copy only; `git diff -- contracts/` is empty.
+   - `npm run build`, `make lint` and actionlint pass. Layer 1's container on 55432 and its volume are untouched.
+3. Shown: `npm run dev` served `http://localhost:3000` (HTTP 200). The browser pane showed the header, the heading inside main, and the skip link on the first Tab, with no console errors. A field missing from the YAML is missing from the generated `paths` and `components`, so any read of it is TS2339 and `npm run typecheck` fails. A field the YAML gains turns the matching `@ts-expect-error` in `test/contract-types.typecheck.ts` into TS2578.
+4. Decisions added: 61 (toolchain; TypeScript 5.9 because of the openapi-typescript and eslint-config-next peers; ESLint 9 because three Next plugins stop at 9), 62 (generator and drift check), 63 (`NEXT_PUBLIC_` key guard), 64 (dev server on `localhost:3000`, Next's `AGENTS.md` off), 65 (layout and tests).
+5. Next: WP4b adds the shared table and state views, `/healthz`, the Compose service (in `infra/compose.services.yaml`, decision 47), the `health.sh` console line and CI job `console`. That job should run the same five commands with Node 22.12 or later. npm 11 notes that `fsevents`' install script is not approved; it is an optional macOS file watcher and is not needed.
+
 ---
 
 ## WP4b. Shared table, health page, Compose service, CI job

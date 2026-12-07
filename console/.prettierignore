@@ -1,0 +1,6 @@
+node_modules/
+.next/
+coverage/
+package-lock.json
+# Owned by scripts/generate-client.mjs (SPEC_DECISIONS 62).
+src/generated/

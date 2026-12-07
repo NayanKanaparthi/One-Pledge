@@ -74,6 +74,11 @@ Status words:
 | 58 | Reset and the provisioning jobs that `up.sh` reruns | ASSUMED | `reset.sh` stops, drops, then lets the same one-shot jobs rebuild through `docker compose up -d`. One provisioning path; `up.sh` after a reset changes nothing. |
 | 59 | `replay-to.sh` in the evaluation image | ASSUMED | A loopback forwarder in the replay container maps `127.0.0.1:8101` to `8103` to the banks; it refuses unless the stack is at the start of scene 1. |
 | 60 | The state check of `reset.sh` and `replay-to.sh` | ASSUMED | `infra/scripts/stack_state.py` in the evaluation image reads contract endpoints only and exits 1 unless the stack is in the expected state. |
+| 61 | Console toolchain and versions | ASSUMED | Next 16.5, React 19.3, TypeScript 5.9 (not 7), Tailwind 4, shadcn/ui setup, ESLint 9, Prettier 3, Vitest 5; exact pins and a committed lock file; Next telemetry off (WP4a). |
+| 62 | Client generator and drift check | ASSUMED | `console/scripts/generate-client.mjs` writes `src/generated/bank_agent.ts` and `registry.ts`; `--check` compares byte for byte and exits 1 on any difference; generated files are type-checked but not linted or formatted (WP4a). |
+| 63 | Guard against keys in `NEXT_PUBLIC_` variables | ASSUMED | An ESLint rule and a test that scans every console file fail on a `NEXT_PUBLIC_` name containing KEY, SECRET, TOKEN, PASSWORD, HASH or CREDENTIAL (WP4a). |
+| 64 | Console dev server | ASSUMED | `npm run dev` and `npm start` listen on `localhost:3000`, the banks' CORS origin; Next's generated `AGENTS.md` is switched off; the Compose service comes in WP4b (WP4a). |
+| 65 | Shared layout and console tests | ASSUMED | One `AppShell` component: skip link, header, nav from a prop, main. No shadcn component until a screen uses one. Tests live in `console/test/` (WP4a). |
 
 ---
 
@@ -795,6 +800,65 @@ Edited by the WP2b and WP3 review of 2026-12-06: status DECIDED changed to ASSUM
 - On a failure it prints which expectation failed and exits 1, so `reset.sh` and `replay-to.sh` exit 1.
 
 **Affects.** WP3, WP7 to WP13.
+
+## 61. Console toolchain and versions
+
+**Question.** SPEC 3 names Next.js, TypeScript strict, Tailwind and shadcn/ui, ESLint and Prettier, and WP4a asks for a test runner. Which versions, and which runner?
+
+**Decision (ASSUMED, WP4a).**
+
+- Next 16.5.0 with the App Router and a `src/` folder; React and React DOM 19.3.1.
+- TypeScript 5.9.3, not the 7.x line: `openapi-typescript` (decision 14) declares the peer `typescript ^5.x`, and `eslint-config-next` declares `<6.1.0`.
+- Tailwind 4.3 through `@tailwindcss/postcss`. shadcn/ui is set up (`components.json`, the `cn` helper, theme tokens); its components are added by the package whose screen first uses one.
+- ESLint 9.39 with flat config (`eslint-config-next` core web vitals and TypeScript rules, `eslint-config-prettier`), Prettier 3. `npm run lint` runs both, because SPEC 3 says ESLint and Prettier pass. ESLint 10 cannot be used yet: `eslint-plugin-react`, `eslint-plugin-import` and `eslint-plugin-jsx-a11y`, which `eslint-config-next` 16.5 depends on, accept ESLint up to 9. npm prints a deprecation notice for 9.39; the move to 10 waits for those plugins.
+- Vitest 5 with jsdom and Testing Library, the runner that works with the Vite React plugin and TypeScript without a separate build step.
+- Every dependency is pinned to an exact version (`console/.npmrc` `save-exact=true`) and `console/package-lock.json` is committed, so `npm ci` installs the same tree everywhere. The lock file does not count toward the package size (decision 37).
+- `engines.node` is `>=22.12`. Every Next script sets `NEXT_TELEMETRY_DISABLED=1`, so the console sends nothing to an outside service.
+
+**Affects.** WP4a and every console package, WP4b (the CI job installs with `npm ci`).
+
+## 62. Client generator and drift check
+
+**Question.** Decision 14 says a check regenerates the types and fails if the committed files differ. How is that built?
+
+**Decision (ASSUMED, WP4a).**
+
+- `console/scripts/generate-client.mjs` runs openapi-typescript's `openapiTS` and `astToString` on `contracts/bank_agent.yaml` and `contracts/registry.yaml` (SPEC 6.1) and writes `console/src/generated/bank_agent.ts` and `console/src/generated/registry.ts`, each under a fixed header that names its source and says it is generated and never edited by hand. `npm run generate` writes them.
+- `npm run generate:check` builds both in memory and compares them byte for byte with the committed files. It exits 1, naming each file that differs or is missing and telling the reader to run `npm run generate`; otherwise it exits 0.
+- `--contracts DIR` points the script at another folder with the same two files. The drift test uses it with a changed copy, so `contracts/` is never written.
+- `src/generated/` is excluded from ESLint and Prettier, because the generator decides its form; `tsc` still checks it. Calls go through `openapi-fetch` typed by the generated `paths` (decision 14).
+
+**Affects.** WP4a, WP4b (the CI job runs the check), every screen package.
+
+## 63. Guard against keys in `NEXT_PUBLIC_` variables
+
+**Question.** WP4a: "A lint rule or test fails on any `NEXT_PUBLIC_` variable holding a key." A value cannot be inspected before it exists, so what is checked?
+
+**Decision (ASSUMED, WP4a).** The name. A `NEXT_PUBLIC_` variable whose name contains `KEY`, `SECRET`, `TOKEN`, `PASSWORD`, `HASH` or `CREDENTIAL` (any case) is treated as holding a key.
+
+- ESLint `no-restricted-syntax` reports `process.env.NEXT_PUBLIC_<name>` and `process.env["NEXT_PUBLIC_<name>"]` for such a name, with a message citing `CLAUDE.md` "Console rules". Public names such as a bank URL are allowed.
+- A test scans every text file under `console/` except `node_modules/`, `.next/` and `src/generated/`, `.env` files included, and fails on such a name. It catches the names that the lint rule cannot see, for example in `next.config.ts` or an env file.
+- Both have tests that show they fire on a key-like name and stay quiet on a public one. WP12 adds the build-output search for the auditor key itself.
+
+**Affects.** WP4a, WP5, WP12.
+
+## 64. Console dev server
+
+**Decision (ASSUMED, WP4a).** `npm run dev` and `npm start` run Next with `--hostname localhost --port 3000`, so the console is opened at `http://localhost:3000`, the origin the banks allow (decision 19). The console reads no database and starts no container; WP4b adds its Compose service and health line.
+
+Next 16.5's `next dev` writes and keeps restoring a `console/AGENTS.md` of instructions for coding agents (`next/dist/server/lib/start-server.js`). `next.config.ts` sets `agentRules: false` and `experimental.agentUpgrade: false`, so no such file is written into the repository; it is not project documentation and it contains em dashes.
+
+**Affects.** WP4a, WP4b, WP5.
+
+## 65. Shared layout and console tests
+
+**Decision (ASSUMED, WP4a).**
+
+- `console/src/components/layout/app-shell.tsx` is the one page frame. It has a skip link to `#main`, a header with the product name and an optional context line (bank and role, from WP5), a navigation list built from a `NavItem[]` prop with `aria-current="page"` on the active entry and no navigation landmark when the list is empty, and `<main id="main">`. It holds no rule. The entries come from `console/src/config/roles.ts` in WP5 (decision 10).
+- The home page renders the shell with the console's title and description. Sign-in and role-based navigation are WP5.
+- Tests and type tests live in `console/test/` (SPEC 3). Contract examples are read in place (decision 15).
+
+**Affects.** WP4a, WP4b, WP5, WP16.
 
 ---
 
