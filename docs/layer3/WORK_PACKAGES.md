@@ -419,6 +419,14 @@ docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest
 
 **Stop.** Ask whether to build WP8.
 
+**Handoff (2026-12-07).**
+
+1. Built: `/tapes/[submissionId]/items` (tape counts, certificate counts beside them, rows paged at 50) and `/certificates/[certificateId]` (fields, signature, body hash and signed body as text), each in `ScreenGate`, under screens `roles.ts` already marks built. `useSubmissionCertificates` reads every certificate page (limit 200) and `certificate-totals.ts` holds the written-out mapping (`checked` to `items_submitted`, `locked` to `items_locked`, `held` to `items_conflict`, `released` to `items_released`, `rejected` to `items_rejected`) and the sum, the console's only calculation. Links: progress page to row outcomes, every certificate id to its detail. Shared `useLoaded` in `src/lib/`.
+2. Done-check: `npm run generate:check`, `lint`, `typecheck` and `npm test` exit 0 (185 tests, 44 new or changed), and the standalone build passes. Three deliberate breaks each failed tests, then were undone: sum of the first page only, `held` mapped to `items_locked`, certificate link removed.
+3. Shown: after `reset.sh` and `replay-to.sh S05`, Vedant signed in as `analyst@harbor.example` and uploaded S06 and S07 (the form was filled by the agent, the file chosen by Vedant). S06: 200 rows, 200 locked, 0 conflict; S07: 165 rows, 160 locked, 0 conflict, 5 rows rejected in cleaning shown with no loan and their issues. For both, the certificate counts summed over 1 certificate equal the tape counts on all five pairs, and the page gave no verdict. The certificate detail showed the bank's `verified` answer, signature, body hash and a body of 160 items with the same summary. Every call went to 127.0.0.1:8101, no failed login, no browser console error. The bank checked the signature; the console shows it.
+4. Decisions added: 86 (routes and items screen), 87 (certificate counts against tape counts), 88 (certificate detail).
+5. Next: WP8. After `replay-to.sh S05` Harbor and Northgate already hold 15 alerts each from the back books, so WP8's alert tests and "show it working" must not assume an empty alert list. `useLoaded` (one-shot fetch) and `usePagedList` are both available. A `next/navigation` mock must return a stable router object.
+
 ---
 
 ## WP8. Scene 3: alerts and review

@@ -1137,6 +1137,38 @@ This only changes how a value is written; no value is computed from another.
 
 **Affects.** WP6 to WP11.
 
+## 86. Scene 2 routes and the items screen
+
+**Question.** WP7 needs per-row outcomes and a certificate detail. Where do they live, and what does a row show?
+
+**Decision (ASSUMED, WP7).**
+
+- `/tapes/[submissionId]/items`, inside `ScreenGate` for `tapes`, and `/certificates/[certificateId]`, inside `ScreenGate` for `certificates`. Both fall under screens `roles.ts` already marks built (decision 76), so no flag changes and `screens-built.test.ts` covers them. A non-UUID id shows not found and calls nothing (decision 78).
+- The items screen shows the tape's status and ten counts as returned (`GET /v1/tapes/{id}`), the certificate comparison of decision 87, then the rows of `GET /v1/tapes/{id}/items` paged with the shared `ListView` at the bank's default page size of 50, so a tape of any size pages and shows `total`. The disposition filter of the contract is not offered; no scene needs it.
+- A row shows, as returned: `row_number`, `disposition`, `loan_id`, `loan_state`, each issue as `field`, `problem` and `action`, each check as `check_type` and `result`, the registry `result` and `match_kind`, and `certificate_id` as a link to the detail. A row the cleaning step rejected has `loan_id` null and still lists its issues. A missing value shows "none". The response carries no token, so none is shown (decision 23).
+- The progress page links to the items screen, and every certificate id in a table links to its detail.
+
+**Affects.** WP7, WP11, WP14.
+
+## 87. Certificate counts against tape counts
+
+**Question.** WP7 and RUBRIC SC-02: the counts summed over all the submission's certificates equal the tape counts. How does the console get and show them?
+
+**Decision (ASSUMED, WP7).**
+
+- The console reads every page of `GET /v1/certificates?submission_id=` with `limit=200` (the contract's maximum), advancing `offset` by the number of rows each page returned, until `offset` reaches `total` or a page comes back empty. A page that fails shows its contract error and no sum, so a partial sum is never on screen.
+- It adds each `CertificateSummary` field over those rows. This sum is the only calculation in the console; it is arithmetic on returned integers, not a business rule.
+- The mapping is `scenes_onboarding.py` `SUMMARY_COUNTS` (decision 38): `checked` to `items_submitted`, `locked` to `items_locked`, `held` to `items_conflict`, `released` to `items_released`, `rejected` to `items_rejected` (`bank_agent.yaml` `CertificateSummary`, `TapeCounts`). It is one constant in `features/certificates/certificate-totals.ts`.
+- The screen shows, for each of the five rows: the summary field, its sum, the tape count field and its value, and the number of certificates summed. It shows no verdict, no "match" or "differs" text and no colour. Whether they agree is judged by the reader here and by the e2e test in WP14.
+
+**Affects.** WP7, WP14, RUBRIC SC-02.
+
+## 88. Certificate detail
+
+**Decision (ASSUMED, WP7).** `GET /v1/certificates/{certificate_id}` returns `certificate`, the signed `body` and `signature`. The page shows the certificate fields as returned (including `verified`, `verified_at` and `failure_reason`, which are the bank's answer), the `signature` and `body_hash` as text, and the `body` as pretty-printed JSON in a keyboard-focusable scroll region. The console recomputes no hash and checks no signature; the page says the bank checked it. The body holds the asset tokens the registry signed; they are shown only inside this text, as the bank returned them, and the console reads no value out of them.
+
+**Affects.** WP7, WP14, WP17.
+
 ---
 
 ## Contract gaps

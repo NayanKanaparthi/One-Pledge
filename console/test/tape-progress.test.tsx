@@ -107,6 +107,14 @@ describe("tape progress", () => {
     expect(tapeReads(calls())).toBe(readsAtEnd);
   });
 
+  it("links the progress page to the row outcomes of the same tape", async () => {
+    renderSignedIn(<TapeProgressPage />, "ANALYST", (_r, url) =>
+      url.pathname === "/v1/certificates" ? json(NO_CERTIFICATES) : json(after(2)),
+    );
+    await settle();
+    expect(screen.getByTestId("items-link")).toHaveAttribute("href", `/tapes/${ID}/items`);
+  });
+
   it("shows a skipped stage unmarked and counts that do not add up exactly as returned", async () => {
     const odd = {
       ...DONE,

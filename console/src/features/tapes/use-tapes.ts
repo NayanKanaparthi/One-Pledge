@@ -9,9 +9,11 @@ import type { TapeKind } from "@/config/roles";
 import { useBankSession } from "@/features/auth/session-provider";
 import type { Certificate } from "@/features/certificates/use-certificates";
 import type { components } from "@/generated/bank_agent";
+import { useLoaded, type Loaded } from "@/lib/use-loaded";
 import { usePagedList, type PagedList } from "@/lib/use-paged-list";
 
 export type Tape = components["schemas"]["TapeSubmission"];
+export type TapeItem = components["schemas"]["TapeItem"];
 export type BankError = components["schemas"]["ErrorResponse"]["error"];
 
 /** An action's outcome: idle, in flight, or failed; `error` absent means the bank did not answer. */
@@ -27,6 +29,30 @@ export function useTapeList(): PagedList<Tape> {
   return usePagedList<Tape>(
     (offset) => client.GET("/v1/tapes", { params: { query: { offset } } }),
     "tapes",
+  );
+}
+
+/** One tape as the bank returned it, read once (the items screen header; decision 86). */
+export function useTape(submissionId: string): Loaded<Tape> {
+  const { client } = useBankSession();
+  return useLoaded<Tape>(
+    () =>
+      client.GET("/v1/tapes/{submission_id}", {
+        params: { path: { submission_id: submissionId } },
+      }),
+    `tape#${submissionId}`,
+  );
+}
+
+/** The rows of one tape in the bank's order, paged at the bank's default size (decision 86). */
+export function useTapeItems(submissionId: string): PagedList<TapeItem> {
+  const { client } = useBankSession();
+  return usePagedList<TapeItem>(
+    (offset) =>
+      client.GET("/v1/tapes/{submission_id}/items", {
+        params: { path: { submission_id: submissionId }, query: { offset } },
+      }),
+    `tape-items#${submissionId}`,
   );
 }
 
