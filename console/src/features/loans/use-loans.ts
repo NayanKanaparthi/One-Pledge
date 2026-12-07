@@ -69,15 +69,30 @@ export function useLoans(filter: LoanFilter): PagedList<Loan> {
   );
 }
 
+/** A search whose matches the bank cut to its first page: `shown` rows of `total` (decision 102). */
+export interface CappedSearch {
+  /** The search's place in the order sent, from 1. */
+  search: number;
+  shown: number;
+  total: number;
+}
+
 export type SearchState =
   | { status: "idle" | "searching" }
   | { status: "error"; error?: ContractError }
-  | { status: "done"; page: ListPage<Loan>; missed: number };
+  | {
+      status: "done";
+      page: ListPage<Loan>;
+      missed: number;
+      searches: number;
+      capped: readonly CappedSearch[];
+    };
 
 /**
  * One `POST /v1/loans/search` per request, one after another; the typed values go in the bodies and
  * nowhere else (decisions 94, 98). The loans found are kept in request order, each loan once;
- * `missed` is the number of requests that found none. The first failure stops and is shown.
+ * `missed` is the number of requests that found none; `capped` names each request whose `total` the
+ * bank reported above the rows it returned (at most 50, decision 102). The first failure stops.
  */
 export function useLoanSearch() {
   const { client } = useBankSession();
@@ -86,12 +101,16 @@ export function useLoanSearch() {
   async function search(bodies: readonly LoanSearchRequest[]) {
     setState({ status: "searching" });
     const found = new Map<string, Loan>();
+    const capped: CappedSearch[] = [];
     let missed = 0;
     try {
-      for (const body of bodies) {
+      for (const [index, body] of bodies.entries()) {
         const { data, error } = await client.POST("/v1/loans/search", { body });
         if (!data) return setState({ status: "error", error: error?.error });
         if (data.items.length === 0) missed += 1;
+        if (data.total > data.items.length) {
+          capped.push({ search: index + 1, shown: data.items.length, total: data.total });
+        }
         for (const loan of data.items) if (!found.has(loan.loan_id)) found.set(loan.loan_id, loan);
       }
     } catch {
@@ -102,6 +121,8 @@ export function useLoanSearch() {
       status: "done",
       page: { items, total: items.length, limit: Math.max(items.length, 1), offset: 0 },
       missed,
+      searches: bodies.length,
+      capped,
     });
   }
 

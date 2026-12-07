@@ -114,6 +114,26 @@ describe("loans screen", () => {
     ]);
   });
 
+  it("keeps the state filter when the facility list fails, with the error at the facility filter", async () => {
+    const down = {
+      error: { code: "SERVICE_UNAVAILABLE", message: "Try later.", request_id: "r-503" },
+    };
+    renderSignedIn(<LoansPage />, "ANALYST", (request, url) =>
+      url.pathname === "/v1/facilities" ? json(down, 503) : bank()(request, url),
+    );
+    await settle();
+    const facilityError = screen.getByTestId("facility-filter-error");
+    expect(within(facilityError).getByTestId("error-code")).toHaveTextContent(
+      "SERVICE_UNAVAILABLE",
+    );
+    expect(screen.queryByTestId("filter-facility")).toBeNull();
+    expect(screen.getAllByTestId("error-state")).toHaveLength(1);
+    expect(within(screen.getByTestId("filter-state")).getAllByRole("option")).toHaveLength(6);
+    fireEvent.change(screen.getByTestId("filter-state"), { target: { value: "HELD_LOCAL" } });
+    expect(router.replace).toHaveBeenLastCalledWith("/loans?state=HELD_LOCAL");
+    expect(screen.getByTestId("data-table-row")).toBeInTheDocument();
+  });
+
   it("shows the empty sentence when no loan is in the chosen state", async () => {
     query.value = "state=HELD_LOCAL";
     renderSignedIn(<LoansPage />, "ANALYST", bank({ items: [], total: 0, limit: 50, offset: 0 }));
@@ -208,26 +228,53 @@ describe("loan search", () => {
     ]);
   });
 
-  it("shows a 422 with its code and message and never repeats the typed value", async () => {
-    const refused = {
-      error: {
-        code: "VALIDATION_FAILED",
-        message: "The request is not valid.",
-        request_id: "r-422",
-      },
-    };
+  it("shows a 422 with the bank's code and message, and its own text never repeats the typed value", async () => {
+    const typed = "BADVIN7QX";
+    const message = `vin ${typed} is not a valid VIN.`;
+    const refused = { error: { code: "VALIDATION_FAILED", message, request_id: "r-422" } };
     renderSignedIn(
       <LoansPage />,
       "ANALYST",
       bank(LOANS, () => json(refused, 422)),
     );
     await settle();
-    fireEvent.change(screen.getByTestId("search-vin"), { target: { value: "BADVIN" } });
+    fireEvent.change(screen.getByTestId("search-vin"), { target: { value: typed } });
     fireEvent.click(screen.getByTestId("search-submit"));
     await settle();
     const results = screen.getByTestId("search-results");
     expect(within(results).getByTestId("error-code")).toHaveTextContent("VALIDATION_FAILED");
-    expect(results.textContent).not.toContain("BADVIN");
+    // The bank's own message is shown as returned, and it holds the value.
+    expect(within(results).getByTestId("error-message")).toHaveTextContent(message);
+    // Everything else on the page is the console's: without the bank's message and the field the
+    // value was typed into, no text may hold the value.
+    const own = document.body.cloneNode(true) as HTMLElement;
+    own.querySelectorAll('[data-testid="error-message"], textarea').forEach((n) => n.remove());
+    expect(own.textContent).not.toContain(typed);
+    expect(own.textContent).toContain("VALIDATION_FAILED");
+  });
+
+  it("says when the bank returned its first 50 of more matches, with no pager", async () => {
+    const fifty = Array.from({ length: 50 }, (_, i) => ({
+      ...LOAN,
+      loan_id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    }));
+    renderSignedIn(
+      <LoansPage />,
+      "ANALYST",
+      bank(LOANS, () => json({ items: fifty, total: 120, limit: 50, offset: 0 })),
+    );
+    await settle();
+    fireEvent.change(screen.getByTestId("search-number"), { target: { value: "SAF" } });
+    fireEvent.click(screen.getByTestId("search-submit"));
+    await settle();
+    const results = screen.getByTestId("search-results");
+    expect(within(results).getByTestId("search-capped")).toHaveTextContent(
+      "First 50 of 120 matches.",
+    );
+    expect(within(results).getAllByTestId("data-table-row")).toHaveLength(50);
+    expect(within(results).queryByTestId("pager-range")).toBeNull();
+    expect(within(results).queryByRole("button", { name: "Next" })).toBeNull();
+    expect(within(results).queryByRole("button", { name: "Previous" })).toBeNull();
   });
 
   it("shows a sentence when the search finds no loan of this bank", async () => {
@@ -272,6 +319,7 @@ describe("loan search", () => {
     const summary = screen.getByTestId("search-summary");
     expect(summary).toHaveTextContent("2 loans found, 1 searches found no loan.");
     for (const vin of vins) expect(summary.textContent).not.toContain(vin);
+    expect(screen.queryAllByTestId("search-capped")).toEqual([]);
     const rows = within(screen.getByTestId("search-results")).getAllByTestId("data-table-row");
     expect(rows.map((r) => within(r).getByTestId("loan-link").textContent)).toEqual([
       "11111111-1111-4111-8111-111111111111",

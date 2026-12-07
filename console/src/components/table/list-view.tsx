@@ -15,7 +15,8 @@ export interface ListViewProps<Row> {
   rowKey: (row: Row) => Key;
   /** The sentence shown when the page has no rows. */
   emptyMessage: string;
-  onOffsetChange: (offset: number) => void;
+  /** Reports the offset of the page asked for. Without it the list has no pager (one page only). */
+  onOffsetChange?: (offset: number) => void;
 }
 
 /**
@@ -41,7 +42,7 @@ export function ListView<Row>({
     return (
       <div>
         <EmptyState message={emptyMessage} />
-        {page.total > 0 ? (
+        {onOffsetChange && page.total > 0 ? (
           <Pager
             limit={page.limit}
             offset={page.offset}
@@ -55,12 +56,14 @@ export function ListView<Row>({
   return (
     <div>
       <DataTable caption={caption} columns={columns} rows={page.items} rowKey={rowKey} />
-      <Pager
-        limit={page.limit}
-        offset={page.offset}
-        total={page.total}
-        onOffsetChange={onOffsetChange}
-      />
+      {onOffsetChange ? (
+        <Pager
+          limit={page.limit}
+          offset={page.offset}
+          total={page.total}
+          onOffsetChange={onOffsetChange}
+        />
+      ) : null}
     </div>
   );
 }

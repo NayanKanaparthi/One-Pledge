@@ -115,6 +115,8 @@ Status words:
 | 99 | The release request and its errors | ASSUMED | Exactly `facility_id`, `loan_ids` in selection order and `as_of_date`; 202 opens the RELEASE submission's progress page; `LOAN_NOT_LOCKED` lists the UUIDs its details name (WP11). |
 | 100 | Loans of one tape | ASSUMED | `/loans?submission=<uuid>` sends the contract's `submission_id`; a non-UUID is ignored; it combines with the state filter (WP11). |
 | 101 | Outcome by loan state on the items screen | ASSUMED | Locked, Conflict, Held in the bank and Released, each the tape's `TapeCounts` field unchanged, each linking to that tape's loans in that state (WP11). |
+| 102 | Search results have no pager | ASSUMED | The bank returns one page of at most 50 matches per search; a search whose `total` is higher says "first 50 of N matches"; the results show no pager (review B). |
+| 103 | A facility list error on the Loans screen | ASSUMED | Shown in place of the facility filter only; the state filter and the table stay (review B). |
 
 ---
 
@@ -1257,11 +1259,15 @@ This only changes how a value is written; no value is computed from another.
 
 - The loan fields.
 - For each step, oldest first: tape (a link to its row outcomes, where the tape counts show `loans_held_local` and `items_submitted`), file name, kind, as-of date, disposition, cleaning issues, and the local checks: `check_type`, `result`, `reason_code` and `evidence` as pretty-printed JSON in a keyboard-focusable region (as decision 88 does for the certificate body). The certificate, when there is one, as a link to its detail.
-- The registry request: "none" when the bank returned null, otherwise kind, origin, attempts, sent at, response status and the outcome's result. The idempotency key is not shown.
-- Codes: "Registry codes held by this bank: none" when `tokens` is empty, otherwise the count and "not shown". `tokens[].token`, `idempotency_key` and every SHA-256 in the response are never rendered, and neither are the raw row payload or the audit entries (the scene needs neither).
+- The registry request: "Registry request: none. Nothing about this loan was sent to the registry." when the bank returned null, otherwise `request_id`, kind, origin, attempts, sent at, response status and the outcome's result. The idempotency key is not shown.
+- Codes: "Registry codes held by this bank for this loan: none." when `tokens` is empty, otherwise "Registry codes held by this bank for this loan: N (not shown).". `tokens[].token`, `idempotency_key` and every SHA-256 in the response are never rendered, and neither are the raw row payload or the audit entries (the scene needs neither).
 - Alerts on the loan, as links to their detail.
 
 The console proves nothing by itself: decision 23's proof is these bank-returned facts side by side (state `HELD_LOCAL`, a FAIL check, no request, no codes) and the tape counts one click away.
+
+RC-04 caveat. After S10, Harbor holds 75 loans `HELD_LOCAL`, but only 30 of them fail the title check (`TITLE_EXISTS` FAIL, `NO_TITLE_RECORD`: the invented loans). The other 45 are held for a failed `LIENHOLDER_MATCH` or `PAYMENTS_RECEIVED` check (WP10 handoff). RC-04's "held loans show a failed title check" therefore holds for those 30, not for every held loan. WP14's scene 5 test must pick a held loan by a failed `TITLE_EXISTS` check in its lineage, not by state alone.
+
+Edited by review B of 2026-12-07: the RC-04 caveat; the two sentences now quote the code's wording; `request_id` added to the registry request's list.
 
 **Affects.** WP10, WP14.
 
@@ -1318,6 +1324,26 @@ This amends decision 79.
 **Decision (ASSUMED, WP11).** `features/tapes/outcome-summary.tsx`, on the items screen after the tape counts, shows four lines: Locked (`items_locked`), Conflict (`items_conflict`), Held in the bank (`loans_held_local`), Released (`items_released`), each the tape's `TapeCounts` field as returned, with no arithmetic. Each links to `/loans?submission=<id>&state=<LoanState>` (decision 100). A note says the counts are the tape's as the bank recorded them and that a list shows the tape's loans whose state is that state now, since a later tape can change a loan's state (a released S01 loan, for example).
 
 **Affects.** WP11, WP14, WP15.
+
+## 102. Search results have no pager
+
+**Question.** Review B: `POST /v1/loans/search` answers "Matching loans (at most 50), newest first" (`bank_agent.yaml` `paths./v1/loans/search.post`) as a `LoanPage`, and the request has no `offset` (`LoanSearchRequest`). The results table used the shared pager with an offset handler that did nothing, so a search with more than 50 matches would offer a Next button that fetched nothing.
+
+**Decision (ASSUMED, review B of 2026-12-07).**
+
+- The search results render with no pager. `ListView` shows its pager only when it is given `onOffsetChange`; the search gives none. Every paged list still passes one.
+- For each search whose returned `total` is above the number of rows it returned, a line says "First 50 of N matches. The bank returns at most 50 loans per search.", with the bank's own counts; with several VIN lines it starts "Search k: first", k being the line's place in the order sent. No line repeats a typed value (decision 94).
+- The console fetches nothing more and narrows nothing: a narrower search is the person's to type.
+
+**Affects.** WP10, WP11, WP14, WP15.
+
+## 103. A facility list error on the Loans screen
+
+**Question.** Review B: when `GET /v1/facilities` failed, the Loans screen's filter form was replaced by the error, so the state filter disappeared with it, although the state filter needs no facility.
+
+**Decision (ASSUMED, review B of 2026-12-07).** The filter form always renders. A failed facility list shows its contract error (or "did not answer") in place of the facility select only, under the word "Facility"; the state filter, the search and the loans table stay and work. Amends decision 93.
+
+**Affects.** WP10, WP14.
 
 ---
 

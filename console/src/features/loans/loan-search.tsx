@@ -1,7 +1,8 @@
 "use client";
 
-// Search by VINs or lender loan number (SPEC_DECISIONS 94, 98). Each VIN line is one POST, its value
-// in the body only: never in a URL, and never repeated on screen outside the bank's own rows.
+// Search by VINs or lender loan number (SPEC_DECISIONS 94, 98, 102). Each VIN line is one POST, its
+// value in the body only: never in a URL, and never repeated on screen outside the bank's own rows.
+// The bank returns one page of at most 50 matches per search, so the results have no pager.
 import { useState, type FormEvent } from "react";
 
 import type { Column } from "@/components/table/data-table";
@@ -93,6 +94,12 @@ export function LoanSearch({ columns, onSelectAll }: LoanSearchProps) {
               <p data-testid="search-summary">
                 {state.page.total} loans found, {state.missed} searches found no loan.
               </p>
+              {state.capped.map((c) => (
+                <p key={c.search} data-testid="search-capped">
+                  {state.searches > 1 ? `Search ${c.search}: first` : "First"} {c.shown} of{" "}
+                  {c.total} matches. The bank returns at most 50 loans per search.
+                </p>
+              ))}
               {onSelectAll && state.page.items.length > 0 ? (
                 <button
                   type="button"
@@ -111,7 +118,6 @@ export function LoanSearch({ columns, onSelectAll }: LoanSearchProps) {
             columns={columns}
             rowKey={(l) => l.loan_id}
             emptyMessage="No loan of this bank matches."
-            onOffsetChange={() => undefined}
           />
         </div>
       ) : null}
