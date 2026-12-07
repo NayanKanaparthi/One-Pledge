@@ -20,10 +20,19 @@ export interface DataTableProps<Row> {
   rowKey: (row: Row) => Key;
 }
 
-/** The shared table: a real table with a caption and column headers. It shows rows as given. */
+/**
+ * The shared table: a real table with a caption and column headers. It shows rows as given. The
+ * wrapper scrolls sideways when the table is wider than the page, so it is a named region that the
+ * keyboard can focus and scroll (axe `scrollable-region-focusable`; SPEC_DECISIONS 115).
+ */
 export function DataTable<Row>({ caption, columns, rows, rowKey }: DataTableProps<Row>) {
   return (
-    <div className="overflow-x-auto rounded-md border border-border">
+    <div
+      role="region"
+      aria-label={`${caption} table`}
+      tabIndex={0}
+      className="overflow-x-auto rounded-md border border-border focus-visible:outline-2 focus-visible:outline-ring"
+    >
       <table className="w-full border-collapse text-sm" data-testid="data-table">
         <caption className="sr-only">{caption}</caption>
         <thead className="bg-muted text-left">
