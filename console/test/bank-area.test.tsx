@@ -67,11 +67,12 @@ describe("signed-in area", () => {
         authorization: "Bearer t-northgate",
       }),
     ]);
-    // Only built screens are linked (SPEC_DECISIONS 76): WP8 built Alerts after Facilities, Tapes, Certificates.
+    // Only built screens are linked (SPEC_DECISIONS 76): WP10 built Loans, after Facilities, Tapes, Alerts, Certificates.
     const links = within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link");
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Facilities", "/facilities"],
       ["Tapes", "/tapes"],
+      ["Loans", "/loans"],
       ["Alerts", "/alerts"],
       ["Certificates", "/certificates"],
     ]);
