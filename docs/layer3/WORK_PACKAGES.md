@@ -328,7 +328,7 @@ docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest
 
 **Files.** `console/src/features/auth/`, `console/src/config/roles.ts`, login page, app shell, tests.
 
-**Edge cases.** Wrong password shows `INVALID_CREDENTIALS` and keeps the form. 429 shows the wait from `Retry-After`. Expired token returns to login. Two tabs, two banks, independent. ADMIN sees no bank data screen; its Auditor entry is added to `roles.ts` in WP13, when the screen exists. Test: `ADMIN` string appears only in `roles.ts` and generated files (D10). A Harbor token is never sent to Northgate's port.
+**Edge cases.** Wrong password shows `INVALID_CREDENTIALS` and keeps the form. 429 shows the wait from `Retry-After`. Expired token returns to login. Two tabs, two banks, independent. ADMIN sees no bank data screen; its Auditor entry is already in `roles.ts` (decision 76) and WP13 only sets that entry's `built` flag when the screen exists. Test: `ADMIN` string appears only in `roles.ts` and generated files (D10). A Harbor token is never sent to Northgate's port.
 
 **Done-check.** `cd console && npm run lint && npm run typecheck && npm test`.
 
