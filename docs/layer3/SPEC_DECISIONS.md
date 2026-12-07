@@ -84,6 +84,13 @@ Status words:
 | 68 | Console image and Compose service | ASSUMED | `console/Dockerfile` on `node:22-slim`, Next standalone server only when `CONSOLE_STANDALONE=1`, uid 10001, `/app` owned by root and read-only to it; service `console` in `compose.services.yaml` on `127.0.0.1:3000`, no `depends_on`, no environment value until WP12 (WP4b). |
 | 69 | No direct network call outside `src/lib/api/` | ASSUMED | ESLint `no-restricted-globals`, `-properties`, `-imports` and `-syntax` in every script file of `console/src/` except `src/lib/api/`: `fetch`, `XMLHttpRequest`, `EventSource` and `WebSocket` bare or on `window`, `globalThis` or `self`, `sendBeacon`, `openapi-fetch`, other HTTP libraries and Node's network modules with any subpath, by static or dynamic import or `require`. Known limit: an aliased global (WP4b; widened by the WP4a/WP4b review). |
 | 70 | CI job `console` | ASSUMED | Node 22 on `ubuntu-latest`: `npm ci`, drift check, ESLint and Prettier, `tsc`, unit tests, then the standalone build the image runs; no secret, no artifact (WP4b). |
+| 71 | Bank base URLs in the browser | ASSUMED | `NEXT_PUBLIC_BANK_HARBOR_URL`, `_NORTHGATE_URL`, `_CALDER_URL`, inlined at build time: defaults in `console/next.config.ts` (the stack's `127.0.0.1:8101` to `8103`), Dockerfile build `ARG`s, Compose `build.args`; URLs only, never a key (WP5). |
+| 72 | Bank session in the tab | ASSUMED | `sessionStorage` key `onepledge.bankSession` holds `{bank, token}` only; the role always comes from `GET /v1/auth/me` (WP5). |
+| 73 | The token's client | ASSUMED | `createAuthedBankClient` in `src/lib/api/` adds the bearer token only for the session bank's origin and refuses any other; a 401 clears the session and returns the tab to `/login` (WP5). |
+| 74 | Login form errors | ASSUMED | Contract `code` and `message`; bank and email kept, password cleared; 429 shows the `Retry-After` seconds; no request value echoed (WP5). |
+| 75 | Signed-in pages and the screen gate | ASSUMED | Route group `src/app/(bank)/` behind `SessionProvider`; `/login` and `/healthz` outside it; `ScreenGate` shows a message and no data for a screen outside the role (WP5). |
+| 76 | Shape of `roles.ts` | DECIDED | The whole SPEC 6.2 map now, ADMIN to Auditor included; each screen has a `built` flag and navigation links only built screens; later packages flip the flag (WP5, Vedant's answer). |
+| 77 | Sign out | ASSUMED | Clears this tab's session only; the contract has no logout endpoint, so the token stays valid at the bank until it expires (15 minutes) (WP5). |
 
 ---
 
@@ -948,6 +955,81 @@ Known limit of lint: an alias of a global, such as `const g = globalThis; g.fetc
 **Decision (ASSUMED, WP4b).** `.github/workflows/ci.yml` job `console` on `ubuntu-latest`, 15 minute timeout, working directory `console`, `actions/setup-node@v4` with Node `22` (the newest 22.x, at least 22.12) and npm's cache keyed by `console/package-lock.json`. Steps: `npm ci`, `npm run generate:check` (it reads `../contracts` from the checkout), `npm run lint` (ESLint, then Prettier check), `npm run typecheck` (`tsc --noEmit`), `npm test`, and `npm run build` with `CONSOLE_STANDALONE=1`, the build the Compose image runs, so a break in it shows in CI before `up.sh`. It uses no secret and uploads nothing. It runs in parallel with `python` and `compose`, under the same triggers and concurrency (decision 45).
 
 **Affects.** WP4b, WP15.
+
+## 71. Bank base URLs in the browser
+
+**Question.** The browser calls each bank itself (decision 8), so the console's client code needs the three bank base URLs. Where are they set?
+
+**Decision (ASSUMED, WP5).** Vedant's WP5 instruction: bank base URLs are not secrets, and as `NEXT_PUBLIC_` values they are fixed at build time, so they go in the image build. Only URLs, never keys.
+
+- Names: `NEXT_PUBLIC_BANK_HARBOR_URL`, `NEXT_PUBLIC_BANK_NORTHGATE_URL`, `NEXT_PUBLIC_BANK_CALDER_URL`. None contains a word of decision 63's guard.
+- `console/src/config/banks.ts` reads each by literal `process.env.NEXT_PUBLIC_...`, the only form Next inlines into the browser bundle.
+- `console/next.config.ts` `env` sets each from the build environment, or else from the stack's published bank port: `http://127.0.0.1:8101`, `8102`, `8103` (`infra/compose.services.yaml`). These defaults are written once, so `npm run dev`, `npm test` and the CI build need no setup. `127.0.0.1` rather than `localhost`, because the banks are published on IPv4 loopback only and `localhost` may resolve to `::1` first.
+- `console/Dockerfile` declares the three as build `ARG`s and passes them as `ENV` to `npm run build` in the build stage only. The runtime stage has none; the values are already inlined.
+- `infra/compose.services.yaml` console `build.args` sets the three URLs. The service still has no run-time `environment` (decision 68). `console/test/bank-urls.test.ts` checks that each argument's port is the port that bank publishes.
+- Changing a URL needs a rebuild (`up.sh` builds; `reset.sh` does not).
+
+**Affects.** WP5, every bank screen, WP15 (CI builds the image).
+
+## 72. Bank session in the tab
+
+**Decision (ASSUMED, WP5).** Decision 16 puts the token in the tab's `sessionStorage` with its bank. The key `onepledge.bankSession` holds JSON `{"bank": "<BANK_CODE>", "token": "<access_token>"}` and nothing else. A value that is not that shape, or names a bank the console does not know, is removed and treated as signed out. The role, user and bank name are never stored: each signed-in page load calls `GET /v1/auth/me` on the session bank (SPEC 6.2), which also checks the token. `sessionStorage` is per tab, so two tabs hold two banks' logins at once (scenes 3, 7 and 8; Vedant's instruction for the scene 8 race). The session store takes the `Storage` as a parameter, so tests use two stores as two tabs.
+
+**Affects.** WP5, every bank screen, WP14, WP15.
+
+## 73. The token's client
+
+**Decision (ASSUMED, WP5).** `console/src/lib/api/bank-client.ts` adds `createAuthedBankClient(session, onUnauthorized)`, the client every signed-in feature uses. openapi-fetch middleware:
+
+- On each request it compares the request URL's origin with the session bank's base URL origin. Equal: it adds `Authorization: Bearer <token>`. Different: it throws before anything is sent. A Harbor token can never go to Northgate's port, even if a later screen built a wrong URL (WP5 edge case).
+- On a 401 answer it clears the session and calls `onUnauthorized`, which sends the tab to `/login` (decision 16; SPEC 6.2). An expired token therefore returns to login on the first call that meets it.
+- 403 and 404 are returned to the feature, which shows a message and no data (SPEC 6.2).
+
+**Affects.** WP5, every bank screen.
+
+## 74. Login form errors
+
+**Decision (ASSUMED, WP5).** The login page calls the chosen bank's `POST /v1/auth/login` from the browser (decision 8):
+
+- 401 `INVALID_CREDENTIALS`: the contract `code` and `message` are shown. The bank and email stay; the password field is cleared, so a wrong password is not resent by accident.
+- 429 `LOGIN_RATE_LIMITED`: the code, and "Try again in N seconds", with N from `Retry-After`. The bank exposes that header to the console origin (`bank_agent/.../interface/http/app.py` `EXPOSED_HEADERS`). Without the header, the sentence leaves out the number.
+- 422 and any other error: code and message. No answer: "The bank did not answer."
+- No error shows the email or password. Tests and the manual check use at most one failed login, well below the 20 of `docs/layer1/KNOWN_LIMITATIONS.md` row 1 (decision 8).
+
+**Affects.** WP5, WP14.
+
+## 75. Signed-in pages and the screen gate
+
+**Decision (ASSUMED, WP5).**
+
+- Pages that need a bank login live in the route group `console/src/app/(bank)/`, whose layout wraps them in `SessionProvider`. With no session it goes to `/login`. Otherwise it calls `GET /v1/auth/me` and gives the page the user, bank, role and the authed client (decision 73). `/` (the signed-in home) is in the group.
+- `/login`, `/healthz` (decision 67) and the operator pages (WP12) are outside it.
+- The shell's context line is the bank name, the role and the email, as `/v1/auth/me` returned them. The header has a Sign out button (decision 77).
+- `ScreenGate` wraps a screen's page: a role without that screen in `roles.ts` sees "This screen is not available for your role." and no data, and no call is made.
+
+**Affects.** WP5, WP6 to WP11, WP13.
+
+## 76. Shape of `roles.ts`
+
+**Question.** WORK_PACKAGES WP5 says ADMIN's Auditor entry is added to `roles.ts` in WP13. Vedant's WP5 instruction says all role-to-screen mapping lives in `roles.ts`, including ADMIN seeing only the Auditor screen, so who the auditor is can change in one place. None of the screen pages exist before WP6.
+
+**Decision (DECIDED, Vedant's answer of 2026-12-06: "map all, link built").** `console/src/config/roles.ts` holds the whole SPEC 6.2 map now:
+
+- `SCREENS`: facilities, tapes, loans, alerts, certificates and auditor, each with its label, href and `built`. All are `built: false` in WP5. The package that adds a screen's page sets it to `true`.
+- `ROLE_SCREENS`, typed by the generated `Role` enum: ANALYST and CREDIT_OFFICER get the five bank screens; ADMIN gets the Auditor screen only.
+- `ROLE_ACTIONS`: ANALYST uploads BACK_BOOK and PLEDGE and starts a review. CREDIT_OFFICER has those, plus a RELEASE upload, release, submitting a position, registry sync and retry. ADMIN verifies. Registry sync stays CREDIT_OFFICER only, as the SPEC 6.2 table says, though `bank_agent.yaml` would also accept ADMIN.
+- `navFor(role)` lists the role's built screens, so no entry points at a missing page. In WP5 every role's navigation is empty.
+- `console/test/screens-built.test.ts` fails when a built screen has no page, or a page under `(bank)` belongs to no built screen. `console/test/admin-string.test.ts` fails when `ADMIN` appears in a `.ts` or `.tsx` file under `src/` other than `roles.ts` and `src/generated/` (decision 10).
+
+This replaces WORK_PACKAGES WP5's "its Auditor entry is added to `roles.ts` in WP13": WP13 sets the auditor screen's `built` flag instead.
+
+**Affects.** WP5, WP6 to WP13.
+
+## 77. Sign out
+
+**Decision (ASSUMED, WP5).** `bank_agent.yaml` has no logout endpoint, and the token lasts 15 minutes with no refresh. Sign out removes this tab's session and goes to `/login`; other tabs keep theirs. The token stays valid at the bank until it expires, so a copy taken before sign out still works until then. WP17 carries this into `docs/THREAT_MODEL.md` next to the `sessionStorage` row (SPEC 11).
+
+**Affects.** WP5, WP17.
 
 ---
 

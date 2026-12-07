@@ -336,6 +336,41 @@ docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest
 
 **Stop.** Ask whether to build WP6.
 
+**Handoff (2026-12-06).**
+
+1. Built:
+   - `/login`: the browser calls the chosen bank's `POST /v1/auth/login` itself and keeps `{bank, token}` in the tab's `sessionStorage`.
+   - The signed-in group `src/app/(bank)/`: `SessionProvider` asks `GET /v1/auth/me` for the role, the shell shows bank, role and email, and there is Sign out.
+   - `createAuthedBankClient`: sends the token to its own bank only; a 401 returns to `/login`.
+   - `src/config/roles.ts`: the whole SPEC 6.2 map, ADMIN to Auditor included, with `built` flags so navigation links no missing page. `ScreenGate` for later screens.
+   - Bank URLs as `NEXT_PUBLIC_` build values: `next.config.ts` defaults, Dockerfile `ARG`s and Compose build args, never a key.
+2. Done-check: `npm run lint`, `typecheck` and `npm test` exit 0 (111 tests); `generate:check` and the standalone build pass. Eight negative proofs each failed their test, then were undone:
+   - an `ADMIN` string in a feature file;
+   - no origin check on the token;
+   - a wrong port in a Compose build arg;
+   - a screen marked built with no page;
+   - ADMIN given Loans;
+   - the password kept after an error;
+   - the role stored in the session;
+   - no redirect on a 401.
+
+   After `reset.sh` and `up.sh`, `health.sh` reported 11 checks ok.
+3. Shown in the browser pane at `http://localhost:3000`:
+   - With no session, `/` went to `/login`.
+   - A wrong password showed `INVALID_CREDENTIALS`, kept the email and cleared the password.
+   - Vedant signed in as `analyst@harbor.example` in one tab and `officer@northgate.example` in another. The shells read "Harbor Bank, Analyst, analyst@harbor.example" and "Northgate Bank, Credit officer, officer@northgate.example", with no navigation yet (no screen built).
+   - Each tab stored only `bank` and `token`.
+   - The network log showed tab one's calls (`login`, `me`, CORS preflights) only to `127.0.0.1:8101` and tab two's only to `8102`.
+   - Two failed logins in the pane, well below 20.
+   - The browser calls the bank because layer 1 built the CORS setting for the console (D8). No console server sits between the tab and the bank, and the token never leaves the tab.
+4. Decisions added: 71 to 77 (bank URLs at build time, the session, the token's client, login errors, the signed-in group and gate, the `roles.ts` shape, sign out).
+   - Decision 76 replaces this package's "Auditor entry added in WP13": WP13 sets the screen's `built` flag.
+   - Also: the console README for WP5 and for the guard fixes.
+5. Next: WP6.
+   - Add pages under `src/app/(bank)/facilities`, `/tapes` and `/certificates` inside `<ScreenGate>`, and set their `built` flags in `roles.ts` (`screens-built.test.ts` enforces both).
+   - Call through `useBankSession().client`.
+   - Gate the upload kinds and retry with `canDo`.
+
 ---
 
 ## WP6. Scene 1: upload, progress, certificate
