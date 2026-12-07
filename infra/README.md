@@ -91,6 +91,20 @@ Another data set: `SEED=... PROFILE=... infra/scripts/reset.sh`, with the same v
 
 Running `up.sh` after a reset, or between scenes, changes no data. Its jobs create only what is missing, write genesis only on an empty ledger, and add only missing demo users.
 
+## Scene 9: the tamper scripts
+
+```bash
+infra/scripts/tamper-try.sh
+```
+
+Tries to change and to delete one ledger event (seq 5 unless a seq is given) on the registry database, as the registry's app role and as its owner role. It prints the database's answer to each of the four attempts and exits 0 only if all four were refused and the event is unchanged (decision 110). The role passwords go to psql through its environment and are never printed.
+
+```bash
+infra/scripts/tamper-force.sh
+```
+
+As the PostgreSQL superuser, turns the ledger triggers off for one transaction and sets one event's `payload_hash` to 64 zeros (the first LOCK_ACQUIRED event unless a seq is given). It prints the seq. It refuses unless it is talking to this stack's PostgreSQL (Compose project `onepledge-stack`) and its registry database (decision 111). The bank's Verify on the console's Auditor screen then names that seq. Run `reset.sh` afterwards: it recreates the registry database and undoes the edit (decision 7).
+
 ## Services
 
 | Service | Address on the host | Inside the Compose network |

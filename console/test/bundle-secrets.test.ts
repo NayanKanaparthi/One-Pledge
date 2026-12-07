@@ -59,7 +59,9 @@ describe("check-bundle-secrets", () => {
   );
 
   it("fails when a value is unset, so a run without the build's environment cannot pass", async () => {
-    const { CONSOLE_SESSION_SECRET: _unset, ...rest } = VALUES;
+    const rest = Object.fromEntries(
+      Object.entries(VALUES).filter(([name]) => name !== "CONSOLE_SESSION_SECRET"),
+    );
     const { code, out } = await check(dir, rest);
     expect(code).toBe(1);
     expect(out).toContain("CONSOLE_SESSION_SECRET");
