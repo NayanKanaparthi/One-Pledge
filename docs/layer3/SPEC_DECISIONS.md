@@ -110,6 +110,11 @@ Status words:
 | 94 | Loan search | ASSUMED | `POST /v1/loans/search` with the typed VIN or lender loan number in the body only; at most 50 rows; the URL and the error text never hold the value (WP10). |
 | 95 | Loan lineage | ASSUMED | `/loans/[loanId]` shows steps, cleaning issues, the four local checks with evidence, the registry request (or none) and the number of codes held; no code, key or hash is rendered (WP10). |
 | 96 | Upload form starts empty | DECIDED | No default facility and no default kind; Upload stays disabled until both are chosen. Amends 79 (Vedant's fix after WP10). |
+| 97 | Loan selection and the release panel | ASSUMED | A credit officer (`canDo` RELEASE_LOANS) gets a checkbox column, "Select all shown" and "Select all found", and a panel with the selected loans, a facility with no default and an as-of date; an analyst sees none of it (WP11). |
+| 98 | Search by a list of VINs | ASSUMED | The VIN field takes one VIN per line; each line is one `POST /v1/loans/search`, one after another, results kept in line order without repeats; one line behaves as before (WP11). |
+| 99 | The release request and its errors | ASSUMED | Exactly `facility_id`, `loan_ids` in selection order and `as_of_date`; 202 opens the RELEASE submission's progress page; `LOAN_NOT_LOCKED` lists the UUIDs its details name (WP11). |
+| 100 | Loans of one tape | ASSUMED | `/loans?submission=<uuid>` sends the contract's `submission_id`; a non-UUID is ignored; it combines with the state filter (WP11). |
+| 101 | Outcome by loan state on the items screen | ASSUMED | Locked, Conflict, Held in the bank and Released, each the tape's `TapeCounts` field unchanged, each linking to that tape's loans in that state (WP11). |
 
 ---
 
@@ -1269,6 +1274,50 @@ The console proves nothing by itself: decision 23's proof is these bank-returned
 This amends decision 79.
 
 **Affects.** WP6, WP11, WP14, WP15, WP17.
+
+## 97. Loan selection and the release panel
+
+**Question.** D4 and D22: the Harbor credit officer selects the S11 loans in the loans table and releases them with `POST /v1/releases`. WP11: the release button only for CREDIT_OFFICER, from `roles.ts`. S11 names 60 loans, all from S01, among about 1091 Harbor-Summit loans, so ticking them row by row in a paged table is not workable in a live demo.
+
+**Decision (ASSUMED, WP11).**
+
+- When `canDo(role, "RELEASE_LOANS")` (CREDIT_OFFICER only, decision 76), the Loans screen shows a "Select" checkbox column first in the loans table and in the search results, a "Select all shown" button above the table (the page on screen) and a "Select all found" button above the search results (decision 98). An analyst sees no checkbox, no button and no panel; no other file checks a role (decision 10).
+- The selection lives in the screen, in the order loans were ticked, and survives paging, filters and searches. It holds the loans as the bank returned them, only to show them.
+- The "Release loans" panel shows the count, the selected loans (loan id, lender loan number, VIN, state) with a Remove button each and Clear selection, a facility select from `GET /v1/facilities` with no default (as decision 96 for the upload form), and an as-of date. Release stays disabled until a facility is chosen, a date is filled and at least one loan is selected.
+- The console does not check that a loan is LOCKED or belongs to the facility; the bank answers 409 `LOAN_NOT_LOCKED` (decision 99). The list of selected loans is a keyboard-focusable scroll region.
+- In the demo the officer pastes the VIN column of Summit's S11 release list into the search (decision 98), presses "Select all found", chooses HARBOR-SUMMIT and the step's as-of date, and presses Release. This is D22's "selects them in the loans table" at 60 rows; WP15 fills the same field from the tape file.
+
+**Affects.** WP11, WP15, WP17.
+
+## 98. Search by a list of VINs
+
+**Question.** Decision 97 needs the officer to find 60 loans by VIN. `LoanSearchRequest` takes one `vin` (`bank_agent.yaml`), and decision 94 keeps values in the body.
+
+**Decision (ASSUMED, WP11).** The search's VIN field is a text area, "VINs, one per line". Each non-empty line, trimmed of surrounding spaces and line-end characters, is one `POST /v1/loans/search` with `{"vin": line}` (plus `lender_loan_number` when typed, as before); with no VIN line the number alone is one request, and an empty form sends nothing. The requests go one after another. The loans found are shown in one table in line order, each loan once, with "N loans found, M searches found no loan.", where M counts the requests that returned no row; no line's value is repeated on screen and none goes into a URL (decision 94). The first failure stops the search and shows its contract error. One line behaves as decision 94 described. The console checks no VIN format; the bank answers 422.
+
+**Affects.** WP11, WP15.
+
+## 99. The release request and its errors
+
+**Decision (ASSUMED, WP11).** `useRelease` in `features/loans/use-loans.ts` sends `POST /v1/releases` with exactly `facility_id`, `loan_ids` (the selection order) and `as_of_date` (`bank_agent.yaml` `ReleaseRequest`, `additionalProperties: false`). On 202 the console opens `/tapes/<submission_id>` of the returned RELEASE submission, where the progress page of decision 81 polls it to COMPLETED and shows `items_released`. Every error shows the contract code, message and request id. For 409 `LOAN_NOT_LOCKED` the panel also lists the `details` entries whose `field` is `loan_ids` and whose `issue` is a UUID (the bank names the loans, `bank_agent/.../domain/errors.py` `LoanNotLockedError`); any other detail is not shown. The release sends nothing else: no alert, review or case call. Open cases on a released loan are the registry's to resolve (contract decision 6, entry 43).
+
+**Affects.** WP11, WP15.
+
+## 100. Loans of one tape
+
+**Question.** Scene 8's outcome is per raced loan across two banks, but a tape row (`TapeItem`) carries no VIN. `GET /v1/loans` has a `submission_id` filter, "Only loans that appeared on this tape", which decision 93 did not offer because no scene needed it.
+
+**Decision (ASSUMED, WP11).** The Loans screen reads `submission` from the URL and sends it as `submission_id` only if it is a UUID; anything else is ignored and never sent. It combines with the state and facility filters, and changing either keeps it. A line names the tape with a link to its row outcomes and a "Show loans of every tape" button. The table shows each loan's VIN and state as returned, so the room reads a raced VIN's state in each bank's window. Each tab still calls only its own bank (decision 73); the console compares nothing across banks.
+
+**Affects.** WP11, WP15.
+
+## 101. Outcome by loan state on the items screen
+
+**Question.** WP11: "Outcome summary counts come from `TapeCounts` and items, never computed rules."
+
+**Decision (ASSUMED, WP11).** `features/tapes/outcome-summary.tsx`, on the items screen after the tape counts, shows four lines: Locked (`items_locked`), Conflict (`items_conflict`), Held in the bank (`loans_held_local`), Released (`items_released`), each the tape's `TapeCounts` field as returned, with no arithmetic. Each links to `/loans?submission=<id>&state=<LoanState>` (decision 100). A note says the counts are the tape's as the bank recorded them and that a list shows the tape's loans whose state is that state now, since a later tape can change a loan's state (a released S01 loan, for example).
+
+**Affects.** WP11, WP14, WP15.
 
 ---
 

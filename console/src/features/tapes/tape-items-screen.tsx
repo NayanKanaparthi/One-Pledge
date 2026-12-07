@@ -13,6 +13,7 @@ import { isUuid } from "@/lib/format";
 
 import { CertificateComparison } from "./certificate-comparison";
 import { ITEM_COLUMNS } from "./item-columns";
+import { OutcomeSummary } from "./outcome-summary";
 import { TapeCounts } from "./tape-counts";
 import { useTape, useTapeItems } from "./use-tapes";
 
@@ -38,6 +39,12 @@ function Items({ submissionId }: { submissionId: string }) {
               Tape counts
             </h2>
             <TapeCounts counts={tape.data.counts} />
+          </section>
+          <section aria-labelledby="outcome-heading" className="mt-8">
+            <h2 id="outcome-heading" className="mb-3 text-lg font-semibold">
+              Outcome by loan state
+            </h2>
+            <OutcomeSummary submissionId={submissionId} counts={tape.data.counts} />
           </section>
           <section aria-labelledby="comparison-heading" className="mt-8">
             <h2 id="comparison-heading" className="mb-3 text-lg font-semibold">
