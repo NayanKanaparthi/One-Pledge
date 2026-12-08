@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
+import { PageHeader } from "@/components/layout/page-header";
 import { isUuid } from "@/lib/format";
 
 import { CertificateList } from "./certificate-list";
@@ -29,21 +30,21 @@ export function CertificatesScreen() {
   const filter = useSearchParams().get("submission_id");
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">Certificates</h1>
-      <p className="mt-2 mb-4 max-w-prose text-muted-foreground">
-        Certificates the registry signed and this bank received and verified.
-      </p>
+      <PageHeader
+        title="Certificates"
+        subtitle="Signed by the registry, received and verified by this bank."
+      />
       {filter === null ? (
         <Certificates />
       ) : isUuid(filter) ? (
         <>
           <p className="mb-4 text-sm" data-testid="certificates-filter">
             For submission <span className="font-mono">{filter}</span>.{" "}
-            <Link href={`/tapes/${filter}`} className="underline">
+            <Link href={`/tapes/${filter}`} className="op-link">
               Open its progress
             </Link>
             {" or "}
-            <Link href="/certificates" className="underline">
+            <Link href="/certificates" className="op-link">
               show all
             </Link>
             .

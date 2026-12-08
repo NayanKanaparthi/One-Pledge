@@ -25,14 +25,22 @@ export interface CertificateComparisonProps {
 
 function columns(sum: CertificateSummary, counts: Tape["counts"]): Column<SummaryField>[] {
   return [
-    { id: "summary", header: "Certificate field", cell: (field) => field },
+    {
+      id: "summary",
+      header: "Certificate field",
+      cell: (field) => <span className="font-mono">{field}</span>,
+    },
     {
       id: "sum",
       header: "Summed over the certificates",
       align: "right",
       cell: (field) => <span data-testid={`sum-${field}`}>{sum[field]}</span>,
     },
-    { id: "count", header: "Tape count field", cell: (field) => SUMMARY_TO_TAPE_COUNT[field] },
+    {
+      id: "count",
+      header: "Tape count field",
+      cell: (field) => <span className="font-mono">{SUMMARY_TO_TAPE_COUNT[field]}</span>,
+    },
     {
       id: "value",
       header: "Tape count",
@@ -54,7 +62,7 @@ export function CertificateComparison({ counts, certificates }: CertificateCompa
     return <EmptyState message="The bank holds no certificate for this tape yet." />;
   return (
     <div>
-      <p className="mb-2 text-sm text-muted-foreground" data-testid="certificates-summed">
+      <p className="mb-3 text-sm text-ink-2" data-testid="certificates-summed">
         Summed over {list.length} {list.length === 1 ? "certificate" : "certificates"}.
       </p>
       <DataTable

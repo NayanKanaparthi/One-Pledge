@@ -42,7 +42,7 @@ describe("certificates screen", () => {
       "2426ba86-decd-54ff-a844-9f712adb8354",
     );
     expect(screen.getByTestId("certificate-verified")).toHaveTextContent(
-      "Yes, 2026-10-22T14:03:13Z",
+      "VERIFIED, 2026-10-22T14:03:13Z",
     );
     for (const [field, value] of [
       ["checked", "3"],
@@ -75,7 +75,7 @@ describe("certificates screen", () => {
     renderSignedIn(<CertificatesPage />, "ANALYST", () => json(page));
     await settle();
     expect(screen.getByTestId("certificate-verified")).toHaveTextContent(
-      "No, 2026-10-22T14:03:13Z, SIGNATURE_INVALID",
+      "NOT_VERIFIED, 2026-10-22T14:03:13Z, SIGNATURE_INVALID",
     );
   });
 

@@ -7,39 +7,40 @@ import { StatusPill } from "@/components/status/status-pill";
 import { Tag } from "@/components/status/tag";
 import type { Column } from "@/components/table/data-table";
 import { ListView } from "@/components/table/list-view";
+import { formatTime } from "@/lib/format";
 
 import { useTapeList, type Tape } from "./use-tapes";
 
 const COLUMNS: readonly Column<Tape>[] = [
   {
     id: "file",
-    header: "File",
+    header: "Tape",
     cell: (t) => (
       <Link
         href={`/tapes/${t.submission_id}`}
-        className="font-mono text-xs whitespace-nowrap underline"
+        className="op-link font-mono"
         data-testid="tape-link"
       >
         {t.file_name}
       </Link>
     ),
   },
-  { id: "kind", header: "Kind", cell: (t) => <Tag value={t.kind} /> },
-  {
-    id: "as_of",
-    header: "As of",
-    cell: (t) => <span className="font-mono text-xs whitespace-nowrap">{t.as_of_date}</span>,
-  },
   {
     id: "status",
     header: "Status",
     cell: (t) => <StatusPill value={t.status} testId="tape-status" />,
   },
+  { id: "kind", header: "Kind", cell: (t) => <Tag value={t.kind} /> },
+  {
+    id: "as_of",
+    header: "As of",
+    cell: (t) => <span className="font-mono">{t.as_of_date}</span>,
+  },
   { id: "rows", header: "Rows", align: "right", cell: (t) => t.row_count },
   {
     id: "uploaded",
-    header: "Uploaded at",
-    cell: (t) => <span className="font-mono text-xs whitespace-nowrap">{t.uploaded_at}</span>,
+    header: "Uploaded",
+    cell: (t) => <span className="font-mono text-ink-2">{formatTime(t.uploaded_at)}</span>,
   },
 ];
 

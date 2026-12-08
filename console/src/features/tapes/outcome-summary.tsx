@@ -23,16 +23,19 @@ export function OutcomeSummary({
 }) {
   return (
     <>
-      <ul className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
+      <ul className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
         {OUTCOMES.map(({ state, label, field }) => (
           <li key={state}>
-            <span className="text-muted-foreground">{label}</span>{" "}
-            <span className="font-mono tabular-nums" data-testid={`outcome-${state}`}>
+            <span className="block text-[13px] leading-[18px] text-ink-2">{label}</span>
+            <span
+              className="block text-[22px] leading-7 tabular-nums"
+              data-testid={`outcome-${state}`}
+            >
               {counts[field]}
-            </span>{" "}
+            </span>
             <Link
               href={`/loans?submission=${submissionId}&state=${state}`}
-              className="underline"
+              className="op-link text-[13px] font-semibold"
               data-testid={`outcome-link-${state}`}
             >
               Show the loans
@@ -40,7 +43,7 @@ export function OutcomeSummary({
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-xs text-muted-foreground">
+      <p className="mt-4 text-[13px] leading-[18px] text-ink-2">
         The counts are this tape&apos;s, as the bank recorded them. A list shows the loans of this
         tape whose state is that state now.
       </p>

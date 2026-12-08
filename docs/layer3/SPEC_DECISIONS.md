@@ -159,6 +159,17 @@ Status words:
 | 143 | Backup video | ASSUMED | Recorded in phase 4 on the demo laptop with macOS screen recording after two clean runs, kept outside the repository and never committed (WP17). |
 | 144 | Threat model scope | ASSUMED | The plan's table with a demo column, the protections in place, the layer 3 limitations of these entries, and the lower layers' limitations that affect the demo (WP17). |
 | 145 | Root README scope | ASSUMED | Only the layer 3 status row and a new "Run the whole system" section change; other out of date lines are noted for their owners (WP17). |
+| 146 | Ledger v4 design | DECIDED | The final design's tokens and shadcn names; accent blue for actions only; a top bar replaces the sidebar; display-only motion, all off under reduced motion; supersedes 139 (WP16b). |
+| 147 | Exact values behind display values | ASSUMED | Each test id still holds the bank's exact value, in a visually hidden span where the screen shows a cut, counting or short form (WP16b). |
+| 148 | One status pill per row | ASSUMED | Each list keeps its row's own status pill; match kind and basis, registry result and case status become tags or text; some list columns removed (WP16b). |
+| 149 | VERIFIED wording | ASSUMED | The certificate's `verified` boolean reads VERIFIED or NOT_VERIFIED; two e2e assertions change from "Yes" (WP16b). |
+| 150 | Times on screen | ASSUMED | ISO times shown as `YYYY-MM-DD HH:MM:SS UTC` or `HH:MM:SS`, the exact text kept hidden where tests read it (WP16b). |
+| 151 | Headlines from enum values | ASSUMED | Banner headlines are fixed sentences per returned enum value; unknown values fall back to the value (WP16b). |
+| 152 | Tape count links | ASSUMED | Lead counts on tape progress link to `/loans?submission=<id>` with the state they count (WP16b). |
+| 153 | Sign-in product preview | ASSUMED | Seven-step story with sample data and no API; 3.2s autoplay, pause, step buttons; reduced motion opens on step 7 paused; caption announced only when paused (WP16b). |
+| 154 | Bank home | ASSUMED | Facilities, first five tapes and the alert total, each gated by `canSee`; ADMIN gets an Auditor card (WP16b). |
+| 155 | Demo script shape | ASSUMED | A 5-minute demo (problem, scene 3 live, scenes 4, 6, 9, close) with staging steps; the nine scenes as an appendix (WP16b). |
+| 156 | Operator screen layout | ASSUMED | The design's checkpoint card and search; each event keeps its payload in a disclosure (WP16b). |
 
 ---
 
@@ -1846,6 +1857,104 @@ Direction B ("Instrument": white canvas, denser rows, white banners with a colou
 **Decision (ASSUMED, WP17).** Only the layer 3 status row changes, and a section "Run the whole system" is added before "Getting started", naming `infra/scripts/up.sh` and `e2e/run-scenes.sh`. The layer 2 and contracts status rows, the sentence "The console is planned in Next.js and TypeScript", the "For Vedant (layer 3)" section and "Repository layout" are left for their owners and listed under "Notes for teammates".
 
 **Affects.** WP17.
+
+## 146. Ledger v4 design
+
+**Question.** Vedant's final design, "Ledger v4", replaces Direction A (decision 139). It came as HTML screens and a system page outside the repository. What changes, and what stays?
+
+**Decision (DECIDED, Vedant's WP16b instruction of 2026-12-08).** The console takes the design's tokens and the shadcn variable names of its Tailwind 4 `@theme` block into `globals.css`:
+
+- canvas `#F7F6F3`, white surfaces, subtle `#F1EFEA`, ink `#0B0D12`, muted ink `#5F6370`, hairlines `#E3E0D9` and `#CFCBC2`;
+- one accent, `#2F5BEA` (hover `#2449C9`, press `#1D3BA6`, tint `#EEF2FE`), used only for actions: primary buttons, the current tab, links, focus rings, the logo mark, the stage line fill, the preview's moving path and selected rows. It never marks a status;
+- status pairs, text on tint: ok `#147A39` on `#E7F4EC`, bad `#B42318` on `#FDECEA`, warn `#9A5B00` on `#FFF4DB`, neutral `#4B5160` on `#EFEFEC`. Each is above 4.5:1. The tone of each status value is unchanged (decision 131).
+
+The left sidebar of decision 140 becomes a sticky top bar: the wordmark, the role's screens from `roles.ts` (the `navigation` named "Main", current tab underlined), the context line and Sign out. Page headers have a breadcrumb where the page has a parent, a 32px title and a subtitle. Danger red fills only the Confirm release button.
+
+Motion, all off under `prefers-reduced-motion`: banners rise in; stages fill with a 90ms stagger and the current stage pulses; counts count up once when a tape completes on screen; new alert rows warm and settle; the release confirm slides down; a toast says "Tape completed", "Release submitted" or "Position submitted" after the bank answered. Each is display only: the count-up shows the bank's number, and each toast follows a hook's success.
+
+Decision 139's tokens are removed. Decision 140 still holds where this entry does not change it.
+
+**Affects.** WP16b; supersedes decision 139.
+
+## 147. Exact values behind display values
+
+**Decision (ASSUMED, WP16b).** Where the design shows a value differently from how the bank returned it (a hash cut in the middle, a count that counts up, a time in the short form of decision 150), the element with the test id still holds the exact value: either the test id moves to a visually hidden span holding the exact value, or the visible part is hidden from assistive technology and an exact copy is read instead. Every test id and accessible role of the earlier screens is kept. `MonoValue` keeps the last 9 characters after the cut, as the design does (decision 140 said 8).
+
+**Affects.** WP16b.
+
+## 148. One status pill per row
+
+**Question.** The design allows at most one status pill per table row. Which pill stays?
+
+**Decision (ASSUMED, WP16b).** The row's own status:
+
+- **Alerts list.** The alert status stays a pill. Match kind and basis become one tag; its two spans keep `alert-match-kind` and `alert-match-basis`. The case status is plain mono text (`alert-case-status`). The column "Basis" is now "Match".
+- **Tape row outcomes.** The loan state stays a pill. The registry result and match kind become tags.
+- **Certificates list.** One VERIFIED or NOT_VERIFIED pill (decision 149). The body hash column is removed; the signing key stays, as plain mono text.
+- **Loans list.** The loan state pill. The loan id and updated-at columns are removed; the number links to the lineage page, which shows both.
+
+**Affects.** WP16b.
+
+## 149. VERIFIED wording
+
+**Decision (ASSUMED, WP16b).** The bank's `verified` boolean on a certificate is shown as the word VERIFIED or NOT_VERIFIED in a pill, then the bank's `verified_at` and, when present, its failure reason. Before, it read "Yes" or "No". The word is a direct rendering of the boolean, not a judgment. Two e2e assertions change to match: scene 1 expects `/^VERIFIED, /` and scene 2 `/^VERIFIED, /` instead of "Yes". On the certificate detail page the failure reason has its own fact (`certificate-failure`).
+
+**Affects.** WP16b, `e2e/scene1.spec.ts`, `e2e/scene2.spec.ts`.
+
+## 150. Times on screen
+
+**Decision (ASSUMED, WP16b).** `formatTime` shows an ISO UTC time as `YYYY-MM-DD HH:MM:SS UTC`, and `formatClock` as `HH:MM:SS` for the stage line; anything that is not an ISO time is shown unchanged. Display only. Where a test or a scene reads the exact time (the stage line, a certificate's `verified_at`, the checkpoint's `signed_at`), the bank's ISO text is kept in a visually hidden span.
+
+**Affects.** WP16b.
+
+## 151. Headlines from enum values
+
+**Decision (ASSUMED, WP16b).** The design gives banners a headline in words. Each is a fixed sentence per enum value the bank returned: the alert's `match_kind` (for example "Likely match"), the loan's `state` (for example "Locked in the registry"), and the registry chain's status with the first bad seq the bank reported ("The ledger chain breaks at seq N"). An unknown value falls back to the value itself. The console decides nothing; the sentence only names what the bank said.
+
+**Affects.** WP16b.
+
+## 152. Tape count links
+
+**Decision (ASSUMED, WP16b).** On the tape progress page, each lead count links to that tape's loans: Rows to `/loans?submission=<id>`, Locked, Conflict and "Held in the bank" to the same with `state=LOCKED`, `CONFLICT` or `HELD_LOCAL`. This is the URL shape the row outcomes page already uses (decision 100), so only a UUID and an enum value go in the URL (decision 137). Each link has the test id `count-link-<field>`.
+
+**Affects.** WP16b.
+
+## 153. Sign-in product preview
+
+**Decision (ASSUMED, WP16b).** The sign-in page shows the design's seven-step story beside the form:
+
+- **Data.** Fixed sample banks, codes, a certificate id and ledger rows in `product-preview/story.ts`. It calls no API, and the page says "Sample banks and data. Nothing here is a real loan."
+- **Playback.** One step every 3.2 seconds. A pause and play button. A step button shows that step and pauses.
+- **Reduced motion.** The story opens on step 7, paused, and moves only when asked; no animation runs.
+- **Announcements.** The design marks the caption `aria-live="polite"`. Here it is polite only while paused, so autoplay does not announce a caption every 3.2 seconds over the sign-in form; a step chosen by the person is announced.
+- **Heading.** The page's h1 stays "Sign in to a bank" and the design's second phrase, "Each bank sees only its own loans.", is a paragraph styled to continue it, so the login test's heading name holds.
+- **Layout.** The page has its own header (wordmark, "Operator sign in" linking to `/operator`) instead of the signed-in top bar.
+
+**Affects.** WP16b.
+
+## 154. Bank home
+
+**Decision (ASSUMED, WP16b).** The home page shows only what the bank already returns, each part for a role that `canSee` that screen in `roles.ts`:
+
+- facility cards from `GET /v1/facilities`, each loan count linking to `/loans?facility=<id>&state=<STATE>`;
+- the first five tapes of `GET /v1/tapes`;
+- the alert `total` of `GET /v1/alerts`.
+
+ADMIN sees a card linking to the Auditor and asks for no loan data. The page title is the bank's name, and `home-signed-in` still says who is signed in. The home now sends these list requests after `/v1/auth/me`, so the signed-in area test checks that every request goes to the session bank with its token, instead of checking for only one request.
+
+**Affects.** WP16b.
+
+## 155. Demo script shape
+
+**Decision (ASSUMED, WP16b, on Vedant's instruction).** `docs/DEMO_SCRIPT.md` leads with a 5-minute demo: the problem (on the sign-in preview), scene 3 live, scenes 4, 6 and 9, and a close. Staging comes first: `reset.sh`, then `replay-to.sh S07` (the start of scene 3), five tabs signed in (Northgate, Harbor and Calder analysts, the operator, Harbor ADMIN), and `tamper-force.sh` typed but not run. Scene 4's tape (S09) is uploaded during scene 3, after S08 has completed, so it is done when scene 4 starts; S09 runs on the state scene 4 always starts from (decision 142). The full nine-scene script follows as an appendix, with its wording updated to the new screens.
+
+**Affects.** WP16b, `docs/DEMO_SCRIPT.md`.
+
+## 156. Operator screen layout
+
+**Decision (ASSUMED, WP16b).** As the design's Operator screen: the codes-only note sits under the title; the latest checkpoint is one card with the checkpoint and last event seqs in large type; the search sits beside "Ledger events" and is labelled "Search". The design shows one payload below the table. Here each row keeps its payload (`event-payload`) in a "Show payload" disclosure, so every event's codes-only payload is still on the page as returned (decision 107).
+
+**Affects.** WP16b.
 
 ---
 

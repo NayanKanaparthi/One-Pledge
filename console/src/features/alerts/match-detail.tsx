@@ -1,8 +1,7 @@
 // How the registry matched an alert (SPEC 7 scene 4; SPEC_DECISIONS 92), the console's version of
-// "why this verdict" (DESIGN_DIRECTION 4.4): match kind, match basis, the fields that agreed and did
-// not, and the bank's plain-words explanation with its source labelled, all as returned. The
-// console decides nothing here: no score, no rule text, and only token kind names, never a value.
-import { StatusPill } from "@/components/status/status-pill";
+// "why this verdict": the fields that agreed and did not, and the bank's plain-words explanation
+// with its source labelled, all as returned. Match kind and basis lead the banner above. The console
+// decides nothing here: no score, no rule text, and only token kind names, never a value.
 import { Tag } from "@/components/status/tag";
 
 import type { Alert } from "./use-alerts";
@@ -26,24 +25,16 @@ function KindList({
 }) {
   return (
     <div>
-      <h3 className="mb-2 flex items-center gap-2 text-sm text-muted-foreground">
-        <span
-          aria-hidden="true"
-          className={agreed ? "font-semibold text-good-fg" : "font-semibold text-neutral-fg"}
-        >
-          {agreed ? "=" : "≠"}
-        </span>
-        {label}
-      </h3>
+      <h3 className="mb-3 text-sm leading-5 text-ink-2">{label}</h3>
       {kinds.length === 0 ? (
-        <p className="font-mono text-xs" data-testid={id}>
+        <p className="font-mono text-sm" data-testid={id}>
           none
         </p>
       ) : (
-        <ul className="flex flex-wrap gap-1.5" data-testid={id}>
+        <ul className="flex flex-wrap gap-2" data-testid={id}>
           {kinds.map((kind) => (
             <li key={kind}>
-              <Tag value={kind} className={agreed ? "text-ink" : undefined} />
+              <Tag value={kind} mark={agreed ? "agreed" : "not-agreed"} />
             </li>
           ))}
         </ul>
@@ -54,25 +45,11 @@ function KindList({
 
 export function MatchDetail({ alert }: { alert: Alert }) {
   return (
-    <section aria-labelledby="match-heading" className="op-card">
-      <h2 id="match-heading" className="mb-4 text-lg font-semibold">
+    <section aria-labelledby="match-heading" className="op-card p-7">
+      <h2 id="match-heading" className="mb-6 text-xl leading-7 font-semibold">
         How it matched
       </h2>
-      <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-        <div>
-          <dt className="text-muted-foreground">Match</dt>
-          <dd className="mt-1">
-            <StatusPill value={alert.match_kind} testId="match-kind" />
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Match basis</dt>
-          <dd className="mt-1">
-            <Tag value={alert.match_basis} testId="match-basis" />
-          </dd>
-        </div>
-      </dl>
-      <div className="mt-5 grid gap-x-6 gap-y-4 border-t border-border pt-5 sm:grid-cols-2">
+      <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
         <KindList
           kinds={alert.kinds_matched}
           id="kinds-matched"
@@ -86,13 +63,24 @@ export function MatchDetail({ alert }: { alert: Alert }) {
           agreed={false}
         />
       </div>
-      <div className="mt-5 border-t border-border pt-5">
-        <h3 className="text-sm text-muted-foreground">Explanation from the bank</h3>
-        <p className="mt-2 max-w-prose text-[15px] leading-relaxed" data-testid="alert-explanation">
+      <div className="mt-6 border-t border-line pt-6">
+        <h3 className="text-sm leading-5 text-ink-2">Explanation from the bank</h3>
+        <p
+          className="mt-3 max-w-[42rem] rounded-[10px] bg-subtle px-5 py-4 text-[15px] leading-6"
+          data-testid="alert-explanation"
+        >
           {alert.explanation_text}
         </p>
-        <p className="mt-2 text-xs text-muted-foreground" data-testid="explanation-source">
-          {SOURCE_LABELS[alert.explanation_source]} ({alert.explanation_source})
+        <p
+          className="mt-3 flex flex-wrap items-center gap-2 text-sm text-ink-2"
+          data-testid="explanation-source"
+        >
+          {SOURCE_LABELS[alert.explanation_source]}{" "}
+          <Tag>
+            <span className="sr-only">(</span>
+            {alert.explanation_source}
+            <span className="sr-only">)</span>
+          </Tag>
         </p>
       </div>
     </section>

@@ -11,12 +11,14 @@ import { uploadKindsFor, type TapeKind } from "@/config/roles";
 import { useBankSession } from "@/features/auth/session-provider";
 import { MAX_PAGE, useFacilities } from "@/features/facilities/use-facilities";
 
+import { FIELD, LABEL, PRIMARY_BUTTON } from "@/components/ui/controls";
+
+import { FileDrop } from "./file-drop";
 import { UploadError } from "./upload-error";
 import { useTapeUpload } from "./use-tapes";
-import { PRIMARY_BUTTON } from "@/components/ui/controls";
+import { cn } from "@/lib/utils";
 
-const FIELD =
-  "mt-1 block w-full rounded-lg border border-input bg-surface px-3 py-2 text-ink text-sm focus-visible:outline-2 focus-visible:outline-ring";
+const SELECT = cn(FIELD, "mt-2");
 
 export function UploadForm() {
   const router = useRouter();
@@ -48,70 +50,73 @@ export function UploadForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="max-w-xl space-y-4" aria-label="Upload a tape">
-      <label className="block text-sm font-medium">
-        Facility
-        <select
-          name="facility_id"
-          required
-          className={FIELD}
-          data-testid="upload-facility"
-          value={facilityId}
-          onChange={(event) => setFacilityId(event.target.value)}
-        >
-          <option value="" disabled>
-            Choose a facility
-          </option>
-          {choices.map((f) => (
-            <option key={f.facility_id} value={f.facility_id}>
-              {f.code}, {f.name}
+    <form onSubmit={onSubmit} className="flex flex-col gap-5" aria-label="Upload a tape">
+      <div className="grid gap-4 md:grid-cols-3">
+        <label className={LABEL}>
+          Facility
+          <select
+            name="facility_id"
+            required
+            className={SELECT}
+            data-testid="upload-facility"
+            value={facilityId}
+            onChange={(event) => setFacilityId(event.target.value)}
+          >
+            <option value="" disabled>
+              Choose a facility
             </option>
-          ))}
-        </select>
-      </label>
-      <label className="block text-sm font-medium">
-        Kind
-        <select
-          name="kind"
-          required
-          className={FIELD}
-          data-testid="upload-kind"
-          value={kind}
-          onChange={(event) => setKind(kinds.find((k) => k === event.target.value) ?? "")}
-        >
-          <option value="" disabled>
-            Choose a kind
-          </option>
-          {kinds.map((k) => (
-            <option key={k} value={k}>
-              {k}
+            {choices.map((f) => (
+              <option key={f.facility_id} value={f.facility_id}>
+                {f.code}, {f.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={LABEL}>
+          Kind
+          <select
+            name="kind"
+            required
+            className={SELECT}
+            data-testid="upload-kind"
+            value={kind}
+            onChange={(event) => setKind(kinds.find((k) => k === event.target.value) ?? "")}
+          >
+            <option value="" disabled>
+              Choose a kind
             </option>
-          ))}
-        </select>
-      </label>
-      <label className="block text-sm font-medium">
-        As-of date
-        <input type="date" name="as_of_date" required className={FIELD} data-testid="upload-date" />
-      </label>
-      <label className="block text-sm font-medium">
-        Tape file (CSV)
-        <input
-          type="file"
-          name="file"
-          required
-          className={FIELD}
-          data-testid="upload-file"
-          onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)}
-        />
-      </label>
-      <button
-        type="submit"
-        disabled={state.status === "submitting" || choices.length === 0 || !chosen}
-        data-testid="upload-submit"
-        className={PRIMARY_BUTTON}
-      >
-        {state.status === "submitting" ? "Uploading" : "Upload"}
-      </button>
+            {kinds.map((k) => (
+              <option key={k} value={k}>
+                {k}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={LABEL}>
+          As-of date
+          <input
+            type="date"
+            name="as_of_date"
+            required
+            className={SELECT}
+            data-testid="upload-date"
+          />
+        </label>
+      </div>
+      <FileDrop file={file} onFile={setFile} />
+      <div className="flex flex-wrap items-center gap-4">
+        <button
+          type="submit"
+          disabled={state.status === "submitting" || choices.length === 0 || !chosen}
+          data-testid="upload-submit"
+          className={PRIMARY_BUTTON}
+        >
+          {state.status === "submitting" ? "Uploading" : "Upload tape"}
+        </button>
+        {!chosen ? (
+          <p className="text-sm leading-5 text-ink-2">Choose a facility and a kind to upload.</p>
+        ) : null}
+      </div>
       {state.status === "error" ? <UploadError error={state.error} /> : null}
     </form>
   );

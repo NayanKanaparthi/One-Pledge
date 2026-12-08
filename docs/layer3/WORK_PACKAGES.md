@@ -728,3 +728,31 @@ infra/scripts/reset.sh && cd e2e && npx playwright test scene1 scene2 scene3 sce
 3. Shown: NOT COMPLETE. The hand run of `DEMO_SCRIPT.md` was started at scene 1 and stopped on Vedant's instruction; no scene of it is confirmed by hand. The script's password and VIN commands were checked against the files. The backup video is recorded in phase 4 on the demo laptop, saved outside the repository and never committed (script "Backup video").
 4. Decisions added: 141 (CI action versions), 142 (cast and recovery), 143 (backup video), 144 (threat model scope), 145 (root README scope).
 5. Next: layer 3 is ready for rubric review; the rubric is not marked passed. Still to do by a person: walk `DEMO_SCRIPT.md` by hand from a reset, and record the video in phase 4. CI for this push is not verified here.
+
+---
+
+## WP16b. Final design (Ledger v4)
+
+**Goal.** Apply Vedant's final design (`design-handoff/OnePledge-console-ledger-v4/`, kept out of git): its tokens and shared components, every screen, the sign-in product preview, the bank home, tape count links, and a 5-minute demo script (D146 to D156).
+
+**Depends on.** WP17.
+
+**Scene outcome.** None new. Every scene outcome still shown.
+
+**Files.** `console/` styles, components, screens and tests; `e2e/scene1.spec.ts`, `e2e/scene2.spec.ts` (VERIFIED wording, D149); `docs/DEMO_SCRIPT.md`.
+
+**Edge cases.** No change to data hooks, API calls, `roles.ts`, routes or rules. Every test id and accessible role kept. 150-line component check, WCAG AA and axe still pass. Reduced motion stops every animation.
+
+**Done-check.** Console checks as WP16, then `e2e/run-scenes.sh` exits 0.
+
+**Show it working.** The sign-in preview playing, pausing and stepping; the home and the screens against the design.
+
+**Stop.** Report and wait.
+
+**Handoff (2026-12-08).**
+
+1. Built: Ledger v4 tokens in `globals.css`; restyled StatusPill, Tag, MonoValue, buttons, DataTable, StatusBanner, stage line, CountGrid (count-up), PropertiesRail, release confirm, skeletons and a new toast; a top bar instead of the sidebar; every screen restyled; the sign-in product preview (`features/auth/product-preview/`); the bank home; tape count links; `docs/DEMO_SCRIPT.md` led by a 5-minute demo with the nine scenes as an appendix.
+2. Done-check: these all pass: `generate:check`, `lint` (150-line and raw-route checks included), `typecheck`, vitest (41 files, 363 tests), the standalone build and `check:bundle` (run with throwaway secrets, as CI does). `e2e/run-scenes.sh` exited 0: 16 of 16 in 5.0 min with no axe violation. Data hooks, API calls, `roles.ts`, routes and `app/api/` are unchanged.
+3. Shown: the sign-in page and preview in the browser pane at 1440px, playing and stepping. The signed-in screens were checked through the e2e run, not by hand, because the demo password is not typed by the agent.
+4. Decisions added: 146 (Ledger v4), 147 (exact values), 148 (one pill per row), 149 (VERIFIED), 150 (times), 151 (headlines), 152 (count links), 153 (preview), 154 (home), 155 (demo script), 156 (operator layout).
+5. Next: walk the 5-minute demo by hand from the staging steps and time it. Retake `e2e/shots` screenshots if wanted (`npx playwright test -c shots.config.ts`).

@@ -96,7 +96,7 @@ describe("tape progress", () => {
     expect(screen.getByTestId("certificate-id")).toHaveTextContent(
       "2426ba86-decd-54ff-a844-9f712adb8354",
     );
-    expect(screen.getByTestId("certificate-verified")).toHaveTextContent("Yes");
+    expect(screen.getByTestId("certificate-verified")).toHaveTextContent("VERIFIED");
     expect(screen.getByTestId("summary-locked")).toHaveTextContent("2");
     expect(screen.getByTestId("poll-state")).toHaveTextContent("Not checking for changes.");
 
@@ -113,6 +113,24 @@ describe("tape progress", () => {
     );
     await settle();
     expect(screen.getByTestId("items-link")).toHaveAttribute("href", `/tapes/${ID}/items`);
+  });
+
+  it("links each lead count to this tape's loans in the state it counts", async () => {
+    renderSignedIn(<TapeProgressPage />, "ANALYST", (_r, url) =>
+      url.pathname === "/v1/certificates" ? json(NO_CERTIFICATES) : json(DONE),
+    );
+    await settle();
+    const links: [string, string][] = [
+      ["rows", ""],
+      ["items_locked", "&state=LOCKED"],
+      ["items_conflict", "&state=CONFLICT"],
+      ["loans_held_local", "&state=HELD_LOCAL"],
+    ];
+    for (const [field, state] of links)
+      expect(screen.getByTestId(`count-link-${field}`)).toHaveAttribute(
+        "href",
+        `/loans?submission=${ID}${state}`,
+      );
   });
 
   it("shows a skipped stage unmarked and counts that do not add up exactly as returned", async () => {

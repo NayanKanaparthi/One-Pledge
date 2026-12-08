@@ -17,8 +17,8 @@ export function Pager({ limit, offset, total, onOffsetChange }: PagerProps) {
   const hasNext = offset + limit < total;
 
   return (
-    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm">
-      <p className="text-muted-foreground" data-testid="pager-range">
+    <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm">
+      <p className="text-ink-2" data-testid="pager-range">
         Rows {first} to {last} of <span data-testid="list-total">{total}</span>
       </p>
       <div className="flex gap-2">

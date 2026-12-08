@@ -1,20 +1,22 @@
 "use client";
 
 // One alert (SPEC 7 scenes 3 and 4; SPEC_DECISIONS 89, 92): only fields the contract names, as
-// returned. Laid out as the brief's three parts (DESIGN_DIRECTION 4.4): a status banner, how it
-// matched, and a properties rail. Nothing here can name, colour or hint at another bank.
+// returned. Laid out as the design's alert screen: a status banner with the match, how it matched,
+// the review, and a properties rail. Nothing here can name, colour or hint at another bank.
 import { useParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { PropertiesRail } from "@/components/detail/properties-rail";
+import { PageHeader } from "@/components/layout/page-header";
 import { ErrorState } from "@/components/state/error-state";
 import { LoadingState } from "@/components/state/loading-state";
-import { StatusBanner } from "@/components/status/status-banner";
+import { Fact, StatusBanner } from "@/components/status/status-banner";
 import { StatusPill } from "@/components/status/status-pill";
 import { Tag } from "@/components/status/tag";
 import { MonoValue } from "@/components/value/mono-value";
-import { isUuid } from "@/lib/format";
+import { formatTime, isUuid } from "@/lib/format";
 
+import { MatchTag } from "./alert-columns";
 import { MatchDetail } from "./match-detail";
 import { ReviewActions } from "./review-actions";
 import { useAlert, type Alert } from "./use-alerts";
@@ -25,7 +27,7 @@ function text(value: unknown): string {
 
 function Plain({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <span className="font-mono text-xs break-all" data-testid={id}>
+    <span className="font-mono text-sm break-all" data-testid={id}>
       {children}
     </span>
   );
@@ -48,7 +50,7 @@ function properties(alert: Alert) {
       value: <Plain id="alert-position">{text(alert.bank_position)}</Plain>,
     },
     { label: "Note", value: <Plain id="alert-note">{text(alert.note)}</Plain> },
-    { label: "Received at", value: <Plain id="alert-received">{text(alert.received_at)}</Plain> },
+    { label: "Received", value: <Plain id="alert-received">{text(alert.received_at)}</Plain> },
     {
       label: "Reviewed by",
       value: <Plain id="alert-reviewed-by">{text(alert.reviewed_by)}</Plain>,
@@ -60,6 +62,14 @@ function properties(alert: Alert) {
   ];
 }
 
+const MATCH_WORDS: Readonly<Record<Alert["match_kind"], string>> = {
+  EXACT: "Exact match on this bank's loan",
+  LIKELY: "Likely match on this bank's loan",
+};
+
+const TITLE = "Alert";
+const SUBTITLE = "Review the match and record the bank's position.";
+
 function Detail({ alertId }: { alertId: string }) {
   const loaded = useAlert(alertId);
   const [after, setAfter] = useState<Alert>();
@@ -67,42 +77,50 @@ function Detail({ alertId }: { alertId: string }) {
   if (loaded.status === "error") return <ErrorState error={loaded.error} />;
   const alert = after ?? loaded.data;
   return (
-    <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-      <div className="min-w-0 space-y-6">
-        <StatusBanner
-          status={alert.match_kind}
-          title={
-            <span className="flex flex-wrap items-center gap-2">
-              <StatusPill value={alert.match_kind} size="lg" /> match on this bank&apos;s loan
-            </span>
-          }
-        >
-          <p className="flex flex-wrap items-center gap-2">
-            Alert status <StatusPill value={alert.status} />
-            <span aria-hidden="true">·</span> matched by <Tag value={alert.match_basis} />
-          </p>
-        </StatusBanner>
-        <MatchDetail alert={alert} />
-        <ReviewActions
-          key={`${alert.status}#${alert.bank_position}`}
-          alert={alert}
-          onChange={setAfter}
+    <div className="flex flex-col gap-6">
+      <StatusBanner status={alert.status} title={MATCH_WORDS[alert.match_kind] ?? alert.match_kind}>
+        <Fact label="Match">
+          <MatchTag alert={alert} prefix="" />
+        </Fact>
+        <Fact label="This bank is the">
+          <Tag value={alert.role} />
+        </Fact>
+        <Fact label="Case">
+          <span className="font-mono">{alert.case_status}</span>
+        </Fact>
+        <Fact label="Received">
+          <span className="font-mono">{formatTime(alert.received_at)}</span>
+        </Fact>
+      </StatusBanner>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18.75rem]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <MatchDetail alert={alert} />
+          <ReviewActions
+            key={`${alert.status}#${alert.bank_position}`}
+            alert={alert}
+            onChange={setAfter}
+          />
+        </div>
+        <PropertiesRail
+          title="Properties"
+          items={properties(alert)}
+          footer="The registry never says which member holds the other pledge. This screen has no field for it, by design."
         />
       </div>
-      <PropertiesRail title="Properties" items={properties(alert)} />
     </div>
   );
 }
 
 export function AlertDetailScreen() {
   const { alertId } = useParams<{ alertId: string }>();
+  const crumbs = [{ label: "Alerts", href: "/alerts" }, { label: "Alert" }];
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">Alert</h1>
+      <PageHeader title={TITLE} subtitle={SUBTITLE} crumbs={crumbs} />
       {isUuid(alertId) ? (
         <Detail key={alertId} alertId={alertId} />
       ) : (
-        <p role="alert" className="mt-4 text-sm" data-testid="not-found">
+        <p role="alert" className="text-sm" data-testid="not-found">
           No alert has this id.
         </p>
       )}

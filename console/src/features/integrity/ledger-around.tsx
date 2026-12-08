@@ -1,29 +1,39 @@
 "use client";
 
 // The registry ledger around the entry the bank's verify named (SPEC 7 scene 9; SPEC_DECISIONS 24,
-// 113): hash chain headers only, from this console's route. The row at `first_bad_event_seq` is
-// marked; the console compares no hash itself.
+// 113), as the design's inspectable log: hash chain headers only, from this console's route. The row
+// at `first_bad_event_seq` is marked with a red bar and a pill; the console compares no hash itself.
 import { ErrorState } from "@/components/state/error-state";
 import { LoadingState } from "@/components/state/loading-state";
 import { StatusPill } from "@/components/status/status-pill";
 import { Tag } from "@/components/status/tag";
 import { MonoValue } from "@/components/value/mono-value";
+import { formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { useLedgerHeaders } from "./use-integrity";
 
-const HEADERS = ["Seq", "Event type", "Recorded at", "Payload hash", "Prev hash", "Event hash"];
+const HEADERS = [
+  "Seq",
+  "Event type",
+  "Recorded",
+  "Payload hash",
+  "Prev hash",
+  "Event hash",
+  "Mark",
+];
+const TD = "border-b border-line px-4 whitespace-nowrap";
 
 export function LedgerAround({ seq, marked }: { seq: number; marked: readonly number[] }) {
   const headers = useLedgerHeaders(seq);
   return (
-    <section aria-labelledby="around-heading" className="mt-8">
-      <h2 id="around-heading" className="mb-2 text-lg font-semibold">
-        The registry ledger around seq {seq}
-      </h2>
-      <p className="mb-3 max-w-prose text-sm text-muted-foreground">
-        Hash chain headers as the registry serves them to every member: no payload.
-      </p>
+    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line bg-subtle px-5 py-4">
+        <h2 id="around-heading" className="text-[15px] leading-6 font-semibold">
+          Ledger headers around seq {seq}
+        </h2>
+        <p className="text-sm text-ink-2">Entries on each side, headers only: no payload.</p>
+      </div>
       {headers.status === "loading" ? <LoadingState what="the ledger headers" /> : null}
       {headers.status === "error" ? <ErrorState error={headers.error} /> : null}
       {headers.status === "ready" ? (
@@ -31,21 +41,17 @@ export function LedgerAround({ seq, marked }: { seq: number; marked: readonly nu
           role="region"
           aria-label={`Ledger headers around seq ${seq}`}
           tabIndex={0}
-          className="overflow-x-auto rounded-xl border border-border bg-surface focus-visible:outline-2 focus-visible:outline-ring"
+          className="overflow-x-auto"
         >
           <table
-            className="op-table w-full border-collapse font-mono text-xs"
+            className="op-table w-full border-collapse font-mono text-[13px]"
             data-testid="ledger-around"
           >
             <caption className="sr-only">Ledger headers around seq {seq}</caption>
-            <thead className="bg-muted text-left">
+            <thead className="sr-only">
               <tr>
                 {HEADERS.map((h) => (
-                  <th
-                    key={h}
-                    scope="col"
-                    className="border-b border-border px-3 py-2 font-sans text-xs font-medium whitespace-nowrap text-muted-foreground"
-                  >
+                  <th key={h} scope="col">
                     {h}
                   </th>
                 ))}
@@ -59,44 +65,41 @@ export function LedgerAround({ seq, marked }: { seq: number; marked: readonly nu
                     key={e.seq}
                     aria-current={bad ? "true" : undefined}
                     data-testid={bad ? "bad-event-row" : "header-row"}
-                    className={cn(
-                      "border-t border-border first:border-t-0",
-                      bad && "bg-problem-bg",
-                    )}
+                    className={cn("[&:last-child>td]:border-b-0", bad && "[&>td]:!bg-bad-bg")}
                   >
                     <td
                       className={cn(
-                        "border-l-4 px-3 py-2 whitespace-nowrap tabular-nums",
-                        bad ? "border-l-problem-fg" : "border-l-transparent",
+                        TD,
+                        "w-16 text-right",
+                        bad && "font-semibold text-bad shadow-[inset_3px_0_0_var(--bad)]",
                       )}
                     >
-                      <span className="inline-flex items-center gap-2">
-                        <span data-testid="header-seq" className="font-semibold">
-                          {e.seq}
-                        </span>
-                        {bad ? <StatusPill value="First bad entry" tone="problem" /> : null}
-                      </span>
+                      <span data-testid="header-seq">{e.seq}</span>
                     </td>
-                    <td className="px-3 py-2">
+                    <td className={TD}>
                       <Tag value={e.event_type} />
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">{e.recorded_at}</td>
-                    <td className="px-3 py-2">
+                    <td className={cn(TD, "text-ink-2")}>{formatTime(e.recorded_at)}</td>
+                    <td className={TD}>
                       <MonoValue
                         value={e.payload_hash}
                         label={`payload hash of seq ${e.seq}`}
                         truncate
+                        className={bad ? "text-bad" : undefined}
                       />
                     </td>
-                    <td className="px-3 py-2">
+                    <td className={cn(TD, "text-ink-2")}>
                       <MonoValue value={e.prev_hash} label={`prev hash of seq ${e.seq}`} truncate />
                     </td>
-                    <td className="px-3 py-2">
+                    <td className={TD}>
                       <MonoValue
                         value={e.event_hash}
                         label={`event hash of seq ${e.seq}`}
                         truncate
                       />
+                    </td>
+                    <td className={cn(TD, "text-right")}>
+                      {bad ? <StatusPill value="First bad entry" tone="problem" onTint /> : null}
                     </td>
                   </tr>
                 );
@@ -105,6 +108,6 @@ export function LedgerAround({ seq, marked }: { seq: number; marked: readonly nu
           </table>
         </div>
       ) : null}
-    </section>
+    </div>
   );
 }

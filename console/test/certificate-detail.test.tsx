@@ -48,7 +48,7 @@ describe("certificate detail", () => {
     );
     expect(screen.getByTestId("field-signing_key_id")).toHaveTextContent("registry-test-vector-1");
     expect(screen.getByTestId("certificate-verified")).toHaveTextContent(
-      "Yes, 2026-10-22T14:03:13Z",
+      "VERIFIED, 2026-10-22T14:03:13Z",
     );
     const body = screen.getByTestId("certificate-body");
     expect(JSON.parse(body.textContent!)).toEqual(DETAIL.body);
@@ -62,8 +62,8 @@ describe("certificate detail", () => {
     };
     renderSignedIn(<CertificateDetailPage />, "ANALYST", () => json(bad));
     await settle();
-    expect(screen.getByTestId("certificate-verified")).toHaveTextContent("No");
-    expect(screen.getByTestId("certificate-verified")).toHaveTextContent("BAD_SIGNATURE");
+    expect(screen.getByTestId("certificate-verified")).toHaveTextContent("NOT_VERIFIED");
+    expect(screen.getByTestId("certificate-failure")).toHaveTextContent("BAD_SIGNATURE");
   });
 
   it("shows the contract error and no certificate data on 404", async () => {

@@ -1,5 +1,5 @@
-// A properties rail (docs/layer3/DESIGN_DIRECTION.md 4.4, after Linear): the same fields in the same
-// order on every record, label above value. Values are given by the screen, as returned.
+// A properties rail (design Ledger v4, after Linear): the same fields in the same order on every
+// record, label above value, hairline rows. Values are given by the screen, as returned.
 import type { ReactNode } from "react";
 
 export interface Property {
@@ -7,18 +7,29 @@ export interface Property {
   value: ReactNode;
 }
 
-export function PropertiesRail({ title, items }: { title: string; items: readonly Property[] }) {
+export function PropertiesRail({
+  title,
+  items,
+  footer,
+}: {
+  title: string;
+  items: readonly Property[];
+  footer?: ReactNode;
+}) {
   return (
     <aside aria-label={title} className="op-card self-start">
-      <h2 className="mb-3 text-sm font-medium text-ink-muted">{title}</h2>
-      <dl className="space-y-3 text-sm">
+      <h2 className="pb-4 text-base leading-6 font-semibold">{title}</h2>
+      <dl>
         {items.map((item) => (
-          <div key={item.label}>
-            <dt className="text-ink-muted">{item.label}</dt>
-            <dd className="mt-0.5 min-w-0">{item.value}</dd>
+          <div key={item.label} className="border-t border-line py-3">
+            <dt className="text-[13px] leading-[18px] text-ink-2">{item.label}</dt>
+            <dd className="mt-1.5 min-w-0 text-sm leading-5">{item.value}</dd>
           </div>
         ))}
       </dl>
+      {footer ? (
+        <p className="border-t border-line pt-4 text-[13px] leading-[18px] text-ink-2">{footer}</p>
+      ) : null}
     </aside>
   );
 }

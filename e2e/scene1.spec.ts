@@ -51,7 +51,7 @@ for (const stepId of ["S01", "S02", "S03", "S04", "S05"]) {
     await expect(verified.first()).toBeVisible();
     expect(await verified.count(), "certificates with a verified cell").toBeGreaterThan(0);
     for (let i = 0; i < (await verified.count()); i += 1) {
-      await expect(verified.nth(i)).toHaveText(/^Yes, /);
+      await expect(verified.nth(i)).toHaveText(/^VERIFIED, /);
     }
     await expectNoAxeViolations(page, `progress of ${stepId}`);
     await page.context().close();

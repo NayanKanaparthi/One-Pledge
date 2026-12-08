@@ -20,3 +20,20 @@ export function formatBps(bps: number): string {
   const digits = String(bps).padStart(3, "0");
   return `${digits.slice(0, -2)}.${digits.slice(-2)}%`;
 }
+
+const UTC_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(?:\.\d+)?(?:Z|\+00:00)$/;
+
+/**
+ * A UTC timestamp to the second, for reading on a projector: 2026-12-08T05:05:06.878Z is
+ * "2026-12-08 05:05:06 UTC". Any other text is shown as it is. Display only (SPEC_DECISIONS 150).
+ */
+export function formatTime(value: string): string {
+  const match = UTC_TIME.exec(value);
+  return match ? `${match[1]} ${match[2]} UTC` : value;
+}
+
+/** The time of day of a UTC timestamp, with milliseconds when it has them: "05:05:06.878". */
+export function formatClock(value: string): string {
+  const match = /T(\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?)/.exec(value);
+  return match ? match[1]! : value;
+}
