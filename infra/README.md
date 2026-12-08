@@ -2,6 +2,8 @@
 
 One Compose project, `onepledge-stack`, runs every OnePledge service and the console on one machine. Open the console at `http://localhost:3000`. It uses the real key holders and registry, not the `contracts/fakes` doubles (`docs/layer3/SPEC.md` 4; `docs/layer3/SPEC_DECISIONS.md` decision 2). Every port is published on `127.0.0.1` only.
 
+The demo walk-through, scene by scene, is `docs/DEMO_SCRIPT.md`. What this stack protects against, and what it does not (trust authentication in its PostgreSQL, no TLS), is `docs/THREAT_MODEL.md`.
+
 ## Prerequisites
 
 - Docker Desktop, open, with Compose 2.20 or later (the stack uses Compose's `include` element). On macOS put `$HOME/.docker/bin` on `PATH`.
@@ -86,6 +88,8 @@ infra/scripts/replay-to.sh S07
 ```
 
 This uploads every manifest step up to and including the given one through the banks' APIs, so a fresh stack reaches the start of a later scene (decision 39). It refuses unless the stack is at the start of scene 1, so run `reset.sh` first. Afterwards it checks that each step is exactly one COMPLETED tape at its bank, matched by the file's SHA-256, and that no other tape exists. The replay runs `onepledge-eval replay` in the evaluation image. Inside that container, a small forwarder (`infra/scripts/loopback_replay.py`) points the harness's `127.0.0.1` bank ports at the banks (decision 59).
+
+`docs/DEMO_SCRIPT.md` gives the reset and replay command that jumps to the start of each scene.
 
 Another data set: `SEED=... PROFILE=... infra/scripts/reset.sh`, with the same values for `replay-to.sh` and for `up.sh`. `up.sh` reruns the provisioning job, which seeds the data set of the `SEED` and `PROFILE` it is given (decision 58). The defaults are 20261117 and full.
 

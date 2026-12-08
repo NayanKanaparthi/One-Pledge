@@ -2,6 +2,8 @@
 
 Playwright tests of the demo scenes, driven through the real console at `http://localhost:3000`, the three real bank agents and the real layer 2 (SPEC 9; `docs/layer3/SPEC_DECISIONS.md` decisions 30, 40, 116 to 128).
 
+The same scenes for people, with who clicks what, are `docs/DEMO_SCRIPT.md`. The limits of the demo are `docs/THREAT_MODEL.md`.
+
 ## Before a run
 
 1. Docker Desktop is running, and the stack is up: `infra/scripts/up.sh` from the repository root. It writes `.env` and `infra/.env.stack` and builds the console image.
@@ -64,6 +66,20 @@ Every step's bank, facility, kind, as-of date and file come from the data set's 
 - The demo password and the member ids are read from `.env`, and the operator password from `infra/.env.stack`, by `helpers/env.ts`. They are never printed, and an error names the key, never the value (decision 120).
 - Passwords are entered by `helpers/secret.ts`, never with `fill` or `keyboard.type`, which would put the value in a report step title (decision 120).
 - Every sign-in uses the right password, so a run makes no failed login (decision 8 allows at most 3).
+
+## CI
+
+Job `e2e` in `.github/workflows/ci.yml` starts the stack on the runner with throwaway secrets, runs the type check and format check, then `e2e/run-scenes.sh`, scans the report and uploads it only if the scan passed (decision 128).
+
+## Screenshots
+
+`shots.config.ts` runs `shots/wp16.shots.ts` only. It is not part of the scene run. After `infra/scripts/reset.sh`, `infra/scripts/replay-to.sh S10` and `infra/scripts/tamper-force.sh`, from this folder:
+
+```bash
+SHOT_LABEL=after npx playwright test -c shots.config.ts
+```
+
+Images go to `shots-out/<label>/`, which git ignores. Reset the stack afterwards.
 
 ## Checks
 

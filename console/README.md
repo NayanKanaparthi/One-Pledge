@@ -4,21 +4,25 @@ The web console for every role: bank analyst and credit officer screens, the ope
 
 The console shows what the bank agents and the registry return. It holds no business rule.
 
+The demo walk-through is `docs/DEMO_SCRIPT.md`. What the console protects against, and what it does not, is `docs/THREAT_MODEL.md`.
+
 ## Commands
 
 Run from `console/`, with Node 22.12 or later.
 
-| Command                      | What it does                                                                                 |
-| ---------------------------- | -------------------------------------------------------------------------------------------- |
-| `npm ci`                     | Installs the exact versions of `package-lock.json`                                           |
-| `npm run dev`                | Starts the console at `http://localhost:3000`, the origin the banks allow (decisions 19, 64) |
-| `npm run build`, `npm start` | Production build, then serve it at `http://localhost:3000`                                   |
-| `npm run generate`           | Regenerates `src/generated/` from `contracts/bank_agent.yaml` and `contracts/registry.yaml`  |
-| `npm run generate:check`     | Exits 1 if `src/generated/` differs from what the contracts give (decision 62)               |
-| `npm run lint`               | ESLint, then Prettier check                                                                  |
-| `npm run format`             | Prettier write, then ESLint fix                                                              |
-| `npm run typecheck`          | `tsc --noEmit`                                                                               |
-| `npm test`                   | Vitest unit and component tests                                                              |
+| Command                      | What it does                                                                                     |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ |
+| `npm ci`                     | Installs the exact versions of `package-lock.json`                                               |
+| `npm run dev`                | Starts the console at `http://localhost:3000`, the origin the banks allow (decisions 19, 64)     |
+| `npm run build`, `npm start` | Production build, then serve it at `http://localhost:3000`                                       |
+| `npm run generate`           | Regenerates `src/generated/` from `contracts/bank_agent.yaml` and `contracts/registry.yaml`      |
+| `npm run generate:check`     | Exits 1 if `src/generated/` differs from what the contracts give (decision 62)                   |
+| `npm run lint`               | ESLint, Prettier check, then `check:rules`                                                       |
+| `npm run check:rules`        | Component files stay within 150 lines and no raw loan value can reach a URL (decisions 136, 137) |
+| `npm run check:bundle`       | After a build: no console secret is in `.next/static` (decision 108)                             |
+| `npm run format`             | Prettier write, then ESLint fix                                                                  |
+| `npm run typecheck`          | `tsc --noEmit`                                                                                   |
+| `npm test`                   | Vitest unit and component tests                                                                  |
 
 Work package done-check: `npm ci && npm run generate:check && npm run lint && npm run typecheck && npm test`.
 
@@ -26,29 +30,35 @@ Next telemetry is off in every script.
 
 ## Folders
 
-| Folder                             | Contents                                                                                                                                                                                                                                                                     |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/generated/`                   | Types generated from the contracts. Never edited by hand; change the contract and run `npm run generate`                                                                                                                                                                     |
-| `src/lib/api/`                     | `createBankClient` and `createAuthedBankClient`, openapi-fetch clients typed by the generated `paths`; `registry-server.ts` (server only, the auditor key), and `console-route.ts`, `operator-client.ts` and `headers-client.ts` (same-origin calls to the console's routes) |
-| `src/lib/operator/`                | The operator's password check, session cookie and route answers, server only (decisions 104, 105)                                                                                                                                                                            |
-| `src/features/ledger/`             | The operator screen: sign-in, checkpoint, ledger table and search (decisions 105, 107)                                                                                                                                                                                       |
-| `src/config/`                      | `roles.ts`, the only role map (decisions 10, 76), and `banks.ts`, the bank URLs (decision 71)                                                                                                                                                                                |
-| `src/features/auth/`               | Login, the tab's session, the signed-in frame and `ScreenGate` (decisions 72 to 77)                                                                                                                                                                                          |
-| `src/features/facilities/`         | The Facilities screen and its data hook (decision 78)                                                                                                                                                                                                                        |
-| `src/features/tapes/`              | Upload form, tape list, progress screen and their data hooks (decisions 79 to 84)                                                                                                                                                                                            |
-| `src/features/integrity/`          | The registry sync panel and the Auditor screen: report, Verify, marked ledger headers (decisions 91, 113)                                                                                                                                                                    |
-| `src/features/certificates/`       | The certificate list, used by the Certificates and progress screens (decision 78)                                                                                                                                                                                            |
-| `src/lib/`                         | `usePagedList` (decision 84) and display formatting (decision 85)                                                                                                                                                                                                            |
-| `src/components/layout/`           | `AppShell`, the frame of every page (decision 65)                                                                                                                                                                                                                            |
-| `src/components/table/`            | `ListView`, `DataTable`, `Pager` and the `ListState` type (decision 66)                                                                                                                                                                                                      |
-| `src/components/state/`            | The loading, empty and error views (decision 66)                                                                                                                                                                                                                             |
-| `src/app/healthz/`                 | The health page, `GET /healthz`, open without a login (decision 67)                                                                                                                                                                                                          |
-| `src/app/`                         | `login/`, the signed-in group `(bank)/`, `operator/`, and the server routes under `api/` (decision 105)                                                                                                                                                                      |
-| `scripts/generate-client.mjs`      | The generator and drift check                                                                                                                                                                                                                                                |
-| `scripts/check-bundle-secrets.mjs` | Fails if a console secret is in `.next/static` (decision 108)                                                                                                                                                                                                                |
-| `test/`                            | Unit and component tests. `test/contract-types.typecheck.ts` is checked by `tsc`, not run                                                                                                                                                                                    |
+| Folder                                                     | Contents                                                                                                                                                                                                                                                                     |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/generated/`                                           | Types generated from the contracts. Never edited by hand; change the contract and run `npm run generate`                                                                                                                                                                     |
+| `src/lib/api/`                                             | `createBankClient` and `createAuthedBankClient`, openapi-fetch clients typed by the generated `paths`; `registry-server.ts` (server only, the auditor key), and `console-route.ts`, `operator-client.ts` and `headers-client.ts` (same-origin calls to the console's routes) |
+| `src/lib/operator/`                                        | The operator's password check, session cookie and route answers, server only (decisions 104, 105)                                                                                                                                                                            |
+| `src/features/ledger/`                                     | The operator screen: sign-in, checkpoint, ledger table and search (decisions 105, 107)                                                                                                                                                                                       |
+| `src/config/`                                              | `roles.ts`, the only role map (decisions 10, 76), and `banks.ts`, the bank URLs (decision 71)                                                                                                                                                                                |
+| `src/features/auth/`                                       | Login, the tab's session, the signed-in frame and `ScreenGate` (decisions 72 to 77)                                                                                                                                                                                          |
+| `src/features/facilities/`                                 | The Facilities screen and its data hook (decision 78)                                                                                                                                                                                                                        |
+| `src/features/tapes/`                                      | Upload form, tape list, progress screen and their data hooks (decisions 79 to 84)                                                                                                                                                                                            |
+| `src/features/alerts/`                                     | The alerts list, alert detail, match detail and review actions (decisions 89 to 92)                                                                                                                                                                                          |
+| `src/features/loans/`                                      | The loans list, VIN search, lineage and the release panel (decisions 93 to 100, 135)                                                                                                                                                                                         |
+| `src/features/integrity/`                                  | The registry sync panel and the Auditor screen: report, Verify, marked ledger headers (decisions 91, 113)                                                                                                                                                                    |
+| `src/features/certificates/`                               | The certificate list, used by the Certificates and progress screens (decision 78)                                                                                                                                                                                            |
+| `src/lib/`                                                 | `usePagedList` (decision 84) and display formatting (decision 85)                                                                                                                                                                                                            |
+| `src/components/layout/`                                   | `AppShell`, the frame of every page (decision 65)                                                                                                                                                                                                                            |
+| `src/components/table/`                                    | `ListView`, `DataTable`, `Pager` and the `ListState` type (decision 66)                                                                                                                                                                                                      |
+| `src/components/state/`                                    | The loading, empty and error views (decision 66)                                                                                                                                                                                                                             |
+| `src/components/status/`, `detail/`, `value/`, `ui/`       | Status pills and banners, the properties rail, the monospace value with its copy button, shared control classes (decisions 133, 134)                                                                                                                                         |
+| `src/app/healthz/`                                         | The health page, `GET /healthz`, open without a login (decision 67)                                                                                                                                                                                                          |
+| `src/app/`                                                 | `login/`, the signed-in group `(bank)/`, `operator/`, and the server routes under `api/` (decision 105)                                                                                                                                                                      |
+| `scripts/generate-client.mjs`                              | The generator and drift check                                                                                                                                                                                                                                                |
+| `scripts/check-bundle-secrets.mjs`                         | Fails if a console secret is in `.next/static` (decision 108)                                                                                                                                                                                                                |
+| `scripts/check-component-size.mjs`, `check-raw-routes.mjs` | The two checks of `npm run check:rules`                                                                                                                                                                                                                                      |
+| `test/`                                                    | Unit and component tests. `test/contract-types.typecheck.ts` is checked by `tsc`, not run                                                                                                                                                                                    |
 
-Other feature folders come with the packages that use them.
+## Look
+
+The design follows `docs/layer3/DESIGN_DIRECTION.md`, direction "Paper": theme tokens in `src/app/globals.css`, status always shown as an icon and a word and never by colour alone, machine values in a monospace font with a copy button.
 
 ## The contract is the type
 
@@ -101,6 +111,19 @@ CI job `console` runs `npm ci`, `generate:check`, `lint`, `typecheck`, `test` an
 - `/tapes/<submission id>` reads the tape and its certificates every second and stops at COMPLETED or FAILED (decision 81). The six stages show in FULL's words (Received, Clean, Check, Scramble, Lock, Certificate). A stage is marked only when the bank's `stage_history` holds it (decision 82). The counts and certificates are shown as returned. Retry shows only on a FAILED tape, for a role that `roles.ts` allows (decision 83).
 - `/certificates` lists every certificate, or one submission's with `?submission_id=<uuid>`. An id that is not a UUID is refused before any call.
 
+## Scene 2: bad rows, held loans, certificate counts
+
+- `/tapes/<submission id>/items` shows each row as the bank returned it: disposition, loan, cleaning issues, local check results, registry result and certificate (decision 86).
+- The same screen sums the counts of every certificate of the submission and sets them beside the tape counts. It shows no verdict: the reader compares (decision 87).
+- `/certificates/<certificate id>` shows the signed body, signature and the bank's verification result. The console checks no signature (decision 88).
+
+## Scenes 3 to 5: alerts, review, loan lineage
+
+- `/alerts` and `/alerts/<alert id>` show the bank's own side of a case: role, match, status, explanation and which fields agreed. No other bank, and no registry case id, appears (decisions 89, 92).
+- Start review is offered to an analyst; a position can be submitted by a credit officer only. A credit officer can also pull registry messages now with the sync button (decisions 90, 91).
+- `/loans` filters by state, facility and tape, and searches by VIN or lender loan number in the request body, never in the URL (decisions 93, 94, 100).
+- `/loans/<loan id>` shows the loan, the tapes it appeared on with their check evidence, and its alerts.
+
 ## Scene 6: the operator view
 
 - `/operator` is the operator's own page, outside the bank screens. It is not a bank login and has no role in `roles.ts` (decisions 3, 20).
@@ -109,6 +132,16 @@ CI job `console` runs `npm ci`, `generate:check`, `lint`, `typecheck`, `test` an
 - The screen shows the latest checkpoint and every event as returned: seq, type, time, the three hashes and the codes-only payload, 100 rows a page. The search narrows the fetched events to those whose shown text contains the typed text, ignoring case. A car ID finds nothing because the registry holds only codes (decision 107).
 - The server's settings come from Compose at run time: `REGISTRY_URL`, `REGISTRY_AUDITOR_API_KEY`, `OPERATOR_PASSWORD_HASH`, `CONSOLE_SESSION_SECRET`. The plaintext password is never passed (decision 106). For `npm run dev` outside the stack, set the same four in the shell; without them `/operator` says the login is not configured.
 - After `npm run build` with those values in the environment, `npm run check:bundle` fails if any of them, or `OPERATOR_PASSWORD`, is in `.next/static`. CI runs it with throwaway values (decision 108).
+
+## Scene 7: release
+
+- A credit officer pastes VINs, one per line, searches, and selects the loans found (decisions 97, 98).
+- Release asks for a facility and an as-of date, then for "Confirm release". Only the confirm sends `POST /v1/releases`, and the console opens the new RELEASE submission's progress page (decisions 99, 135).
+
+## Scene 8: two banks at once
+
+- Two tabs, each signed in to one bank, upload at nearly the same time. Each tab calls only its own bank.
+- Each outcome count of a finished tape has a "Show the loans" link to that tape's loans in that state, with their VIN, so a raced VIN can be read in both windows (decision 100). Which bank locked it is the registry's answer.
 
 ## Scene 9: the auditor
 
