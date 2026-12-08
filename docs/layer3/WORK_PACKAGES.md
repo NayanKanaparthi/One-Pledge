@@ -720,3 +720,11 @@ infra/scripts/reset.sh && cd e2e && npx playwright test scene1 scene2 scene3 sce
 **Show it working.** Follow `DEMO_SCRIPT.md` once by hand from a reset. Explain where the backup video is recorded in phase 4.
 
 **Stop.** Layer 3 is ready for rubric review. The implementer does not mark the rubric passed.
+
+**Handoff (2026-12-08).**
+
+1. Built: `docs/DEMO_SCRIPT.md` (cast, nine scenes, restart commands, recovery, backup video), `docs/THREAT_MODEL.md`, the draft `PR_DESCRIPTION.md` (not opened), updates to the `console/`, `infra/` and `e2e/` READMEs, and the layer 3 status row and "Run the whole system" section of the root `README.md`. Separate commit `411cad7`: CI actions at v7.
+2. Done-check: in a fresh clone of `411cad7`, which has the same code as this commit (WP17 changes documents only), `up.sh`, `reset.sh` and `run-scenes.sh` exited 0, 16 of 16 tests passed. Docker's build cache was reused, so it was a fresh clone, not a fresh laptop. No em dash and no secret value in the changed docs.
+3. Shown: NOT COMPLETE. The hand run of `DEMO_SCRIPT.md` was started at scene 1 and stopped on Vedant's instruction; no scene of it is confirmed by hand. The script's password and VIN commands were checked against the files. The backup video is recorded in phase 4 on the demo laptop, saved outside the repository and never committed (script "Backup video").
+4. Decisions added: 141 (CI action versions), 142 (cast and recovery), 143 (backup video), 144 (threat model scope), 145 (root README scope).
+5. Next: layer 3 is ready for rubric review; the rubric is not marked passed. Still to do by a person: walk `DEMO_SCRIPT.md` by hand from a reset, and record the video in phase 4. CI for this push is not verified here.

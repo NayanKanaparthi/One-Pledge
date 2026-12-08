@@ -117,7 +117,7 @@ plan is [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 |---|---|
 | 1: bank side and data | Built and tested: data generator, outside records, bank agent with its HTTP API, test doubles, and the evaluation harness with the demo and the scorecard |
 | 2: key holders, registry, ledger verifier | Starting |
-| 3: console, infra, end to end | Starting |
+| 3: console, infra, end to end | Built and tested: the web console, a Docker stack of every service, and browser tests of the nine demo scenes |
 | Shared contracts | Draft, awaiting Shreyas and Vedant's approval |
 
 Layer 1 today:
@@ -163,6 +163,22 @@ holds and 0 raw values in the doubles' traffic or the service logs.
   `make up` starts three of them on ports 8101 to 8103 with the demo logins below.
 - `docker-compose.layer1.yml` at the root runs layer 1 with Docker (see Getting started). It
   is a stopgap for teammates' laptops; the stack compose files in `infra/` supersede it.
+
+## Run the whole system
+
+With Docker Desktop open, plus `bash` and `curl`, one command starts every service and the console at `http://localhost:3000`:
+
+```bash
+infra/scripts/up.sh
+```
+
+One script then drives the nine demo scenes in a browser (it also needs Node 22.12 or later):
+
+```bash
+e2e/run-scenes.sh
+```
+
+See [infra/README.md](infra/README.md), [e2e/README.md](e2e/README.md), the [demo script](docs/DEMO_SCRIPT.md) and the [threat model](docs/THREAT_MODEL.md).
 
 ## Getting started
 

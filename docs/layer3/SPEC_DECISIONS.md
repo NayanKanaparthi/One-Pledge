@@ -155,6 +155,10 @@ Status words:
 | 139 | Direction A, "Paper" | DECIDED | Vedant chose direction A over B after the step 1 shots: warm canvas `#f4f2f0`, white 12px cards, tinted banners, a dotted stage line, large lead counts; direction B and the screenshot script's direction switch are removed (WP16). |
 | 140 | Screen patterns of the brief | ASSUMED | Lineage as a timeline with check pills and flat evidence as key-value pairs; the certificate as a fixed record; the operator checkpoint card, codes-only note and hashes cut in the middle with copy in a sideways-scrolling table; one shared button style (WP16). |
 | 141 | CI action versions | ASSUMED | `actions/checkout`, `setup-node`, `setup-python` and `upload-artifact` at `v7`, which run on Node 24; the console and e2e jobs still use Node 22 for the project code (CI maintenance after WP16). |
+| 142 | Demo cast and recovery | ASSUMED | Nayan plays Harbor, Shreyas plays Northgate and Calder, Vedant is operator, auditor and terminal; each scene has one reset and replay command to restart there (WP17). |
+| 143 | Backup video | ASSUMED | Recorded in phase 4 on the demo laptop with macOS screen recording after two clean runs, kept outside the repository and never committed (WP17). |
+| 144 | Threat model scope | ASSUMED | The plan's table with a demo column, the protections in place, the layer 3 limitations of these entries, and the lower layers' limitations that affect the demo (WP17). |
+| 145 | Root README scope | ASSUMED | Only the layer 3 status row and a new "Run the whole system" section change; other out of date lines are noted for their owners (WP17). |
 
 ---
 
@@ -1811,6 +1815,38 @@ Direction B ("Instrument": white canvas, denser rows, white banners with a colou
 
 **Affects.** WP1, WP4b, WP15 (`.github/workflows/ci.yml`).
 
+## 142. Demo cast and recovery
+
+**Question.** SPEC 11 asks for who logs in and recovery with `reset.sh`. FULL suggests a cast of three for its own two-bank story; datagen casts the scenes over three banks (decision 11).
+
+**Decision (ASSUMED, WP17).** In `docs/DEMO_SCRIPT.md` Nayan plays Harbor (analyst and credit officer), Shreyas plays Northgate and Calder, and Vedant is the operator, the auditor and runs the terminal. A clean run needs no reset between scenes 1 to 9. To restart at a scene, the script gives `reset.sh` alone for scene 1, and `reset.sh` then `replay-to.sh` S05, S07, S08, S09, S10, S10, S13 and S15 for scenes 2 to 9: the starting states the specs use (decision 122). The cast is a suggestion the team may change without changing this entry's commands.
+
+**Affects.** WP17.
+
+## 143. Backup video
+
+**Question.** FULL's phase 4 gate wants a backup video. Where is it recorded, with what, and where does it go?
+
+**Decision (ASSUMED, WP17).** In phase 4, on the demo laptop, with macOS screen recording (Cmd+Shift+5), after two clean runs from a fresh start. Passwords are pasted into password fields, and neither secrets file nor any terminal output holding a value is on screen. The file is saved outside the repository, for example `~/Movies/onepledge-demo-<date>.mov`, and is never committed. It is checked by playing it back. `docs/DEMO_SCRIPT.md` "Backup video" holds the steps. No video is recorded in WP17.
+
+**Affects.** WP17, phase 4.
+
+## 144. Threat model scope
+
+**Question.** SPEC 11 asks for FULL's table plus four layer 3 rows. Vedant's WP17 request asks for every limitation recorded in these decisions.
+
+**Decision (ASSUMED, WP17).** `docs/THREAT_MODEL.md` keeps FULL's table with its columns unchanged and adds a column saying what is true in this demo, including where the demo is weaker than the table reads (both key halves on one laptop; a high default daily cap; no key rotation script). It then lists the protections in place, the layer 3 limitations with their entry numbers, and the layer 1 and 2 limitations that affect the demo, each with its document. A limitation is an entry that says something is not protected, not checked or not shown live; ordinary design choices are not listed.
+
+**Affects.** WP17.
+
+## 145. Root README scope
+
+**Question.** Decision 27 lets WP17 change the layer 3 lines of "Status" and add a start-up section. Other lines of `README.md` are out of date too.
+
+**Decision (ASSUMED, WP17).** Only the layer 3 status row changes, and a section "Run the whole system" is added before "Getting started", naming `infra/scripts/up.sh` and `e2e/run-scenes.sh`. The layer 2 and contracts status rows, the sentence "The console is planned in Next.js and TypeScript", the "For Vedant (layer 3)" section and "Repository layout" are left for their owners and listed under "Notes for teammates".
+
+**Affects.** WP17.
+
 ---
 
 ## Contract gaps
@@ -1835,3 +1871,4 @@ Note, not a fix: the `PG_ADMIN_URL`, `PG_HOST` and `PG_PORT` overrides in the `p
 | Team | The auditor is a bank ADMIN login | 9 |
 | Team | Vedant's verdicts on contract decisions 3, 6, 7, 9, 10, 11, 12 | 13; recorded in 43 |
 | Nayan | The `PG_ADMIN_URL`, `PG_HOST` and `PG_PORT` overrides in the `provision` service of `docker-compose.layer1.yml` have no effect, because `onepledge-eval` reads only `.env`. Layer 3 works around it | 48 |
+| Nayan, Shreyas | Lines of the root `README.md` that layer 3 may not edit are out of date: the layer 2 and contracts status rows, "The console is planned", the "For Vedant" section, and folders missing from "Repository layout" | 145 |
