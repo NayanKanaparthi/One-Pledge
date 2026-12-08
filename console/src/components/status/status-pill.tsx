@@ -1,16 +1,17 @@
-// The one status pill (docs/layer3/DESIGN_DIRECTION.md section 3, "The status pill"): icon, word
-// and colour together, never colour alone. The word is the value exactly as returned, so a test or
-// a reader without colour reads the same thing (SPEC_DECISIONS 131).
+// The one status pill (design Ledger v4, SPEC_DECISIONS 146): icon, word and colour together, never
+// colour alone. Text on tint, uppercase, 26px tall (34px in banners), fades in. The word is the value
+// exactly as returned, so a test or a reader without colour reads the same thing. At most one per
+// table row; never clickable.
 import { cn } from "@/lib/utils";
 
 import { StatusIcon } from "./status-icon";
 import { toneOf, type Tone } from "./tones";
 
 const PILL: Readonly<Record<Tone, string>> = {
-  good: "bg-good-bg text-good-fg border-good-line/60",
-  problem: "bg-problem-bg text-problem-fg border-problem-line/60",
-  attention: "bg-attention-bg text-attention-fg border-attention-line/60",
-  neutral: "bg-neutral-bg text-neutral-fg border-neutral-line/60",
+  good: "bg-ok-bg text-ok",
+  problem: "bg-bad-bg text-bad",
+  attention: "bg-warn-bg text-warn",
+  neutral: "bg-neu-bg text-neu",
 };
 
 export interface StatusPillProps {
@@ -20,19 +21,29 @@ export interface StatusPillProps {
   tone?: Tone;
   testId?: string;
   size?: "sm" | "lg";
+  /** A white pill, for use on a tinted banner. */
+  onTint?: boolean;
   className?: string;
 }
 
-export function StatusPill({ value, tone, testId, size = "sm", className }: StatusPillProps) {
+export function StatusPill({
+  value,
+  tone,
+  testId,
+  size = "sm",
+  onTint,
+  className,
+}: StatusPillProps) {
   const t = tone ?? toneOf(value);
   return (
     <span
       data-testid={testId}
       data-tone={t}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md border font-sans font-medium whitespace-nowrap",
-        size === "sm" ? "px-2 py-0.5 text-xs" : "px-2.5 py-1 text-sm",
+        "op-pin inline-flex shrink-0 items-center rounded-full font-sans leading-none font-semibold tracking-[.04em] whitespace-nowrap uppercase",
+        size === "sm" ? "h-[26px] gap-1.5 px-3 text-xs" : "h-[34px] gap-2 px-3.5 text-sm",
         PILL[t],
+        onTint && "bg-surface",
         className,
       )}
     >

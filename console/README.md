@@ -58,7 +58,7 @@ Next telemetry is off in every script.
 
 ## Look
 
-The design follows `docs/layer3/DESIGN_DIRECTION.md`, direction "Paper": theme tokens in `src/app/globals.css`, status always shown as an icon and a word and never by colour alone, machine values in a monospace font with a copy button.
+The design is Ledger v4 (`docs/layer3/SPEC_DECISIONS.md` decision 146), within the rules of `docs/layer3/DESIGN_DIRECTION.md`: theme tokens in `src/app/globals.css`, a top bar with the role's screens, the accent blue for actions only, status always shown as an icon and a word and never by colour alone, machine values in a monospace font with a copy button.
 
 ## The contract is the type
 

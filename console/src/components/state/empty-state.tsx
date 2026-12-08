@@ -3,11 +3,11 @@ export interface EmptyStateProps {
   message: string;
 }
 
-/** Shown when the service answered with no rows. */
+/** Shown when the service answered with no rows: one plain sentence. */
 export function EmptyState({ message }: EmptyStateProps) {
   return (
     <div
-      className="rounded-xl border border-dashed border-border bg-surface px-4 py-10 text-center text-sm text-muted-foreground"
+      className="rounded-lg border border-dashed border-line-strong bg-surface p-4 text-center text-sm leading-5 text-neu"
       data-testid="empty-state"
     >
       <p>{message}</p>

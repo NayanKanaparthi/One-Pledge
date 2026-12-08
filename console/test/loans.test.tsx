@@ -321,9 +321,9 @@ describe("loan search", () => {
     for (const vin of vins) expect(summary.textContent).not.toContain(vin);
     expect(screen.queryAllByTestId("search-capped")).toEqual([]);
     const rows = within(screen.getByTestId("search-results")).getAllByTestId("data-table-row");
-    expect(rows.map((r) => within(r).getByTestId("loan-link").textContent)).toEqual([
-      "11111111-1111-4111-8111-111111111111",
-      "33333333-3333-4333-8333-333333333333",
+    expect(rows.map((r) => within(r).getByTestId("loan-link").getAttribute("href"))).toEqual([
+      "/loans/11111111-1111-4111-8111-111111111111",
+      "/loans/33333333-3333-4333-8333-333333333333",
     ]);
   });
 });

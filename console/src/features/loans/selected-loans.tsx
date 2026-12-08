@@ -14,27 +14,26 @@ export function SelectedLoans({
 }) {
   if (loans.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground" data-testid="selected-empty">
-        No loan selected. Tick loans in the table or the search results.
+      <p className="text-[15px] text-ink-2" data-testid="selected-empty">
+        Select loans in the table to release them. Another bank can then lock them with no alert.
       </p>
     );
   }
   const columns: readonly Column<Loan>[] = [
     {
       id: "loan",
-      header: "Loan",
-      cell: (l) => <span className="font-mono text-xs">{l.loan_id}</span>,
+      header: "Lender loan number",
+      cell: (l) => <span className="font-mono">{l.lender_loan_number}</span>,
     },
-    { id: "number", header: "Lender loan number", cell: (l) => l.lender_loan_number },
-    { id: "vin", header: "VIN", cell: (l) => <span className="font-mono text-xs">{l.vin}</span> },
-    { id: "state", header: "State", cell: (l) => l.state },
+    { id: "vin", header: "VIN", cell: (l) => <span className="font-mono">{l.vin}</span> },
+    { id: "state", header: "State", cell: (l) => <span className="font-mono">{l.state}</span> },
     {
       id: "remove",
       header: "Remove",
       cell: (l) => (
         <button
           type="button"
-          className="text-sm underline"
+          className="op-link text-sm font-semibold"
           aria-label={`Remove loan ${l.loan_id}`}
           data-testid="selected-remove"
           onClick={() => onRemove(l.loan_id)}

@@ -3,17 +3,17 @@
 // Search by VINs or lender loan number (SPEC_DECISIONS 94, 98, 102). Each VIN line is one POST, its
 // value in the body only: never in a URL, and never repeated on screen outside the bank's own rows.
 // The bank returns one page of at most 50 matches per search, so the results have no pager.
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
 import type { Column } from "@/components/table/data-table";
 import type { ListState } from "@/components/table/list-state";
 import { ListView } from "@/components/table/list-view";
-import { BUTTON } from "@/components/ui/controls";
+import { BUTTON, FIELD, GHOST_BUTTON, TEXTAREA } from "@/components/ui/controls";
 
 import { useLoanSearch, type Loan, type LoanSearchRequest, type SearchState } from "./use-loans";
+import { cn } from "@/lib/utils";
 
-const FIELD =
-  "mt-1 block rounded-lg border border-input bg-surface px-3 py-2 text-ink font-mono text-sm focus-visible:outline-2 focus-visible:outline-ring";
+const LABEL = "flex items-center gap-2 text-sm text-ink-2";
 
 function asListState(state: SearchState): ListState<Loan> {
   if (state.status === "done") return { status: "ready", page: state.page };
@@ -36,9 +36,11 @@ export interface LoanSearchProps {
   columns: readonly Column<Loan>[];
   /** Present for a role that may release: adds every loan found to the selection. */
   onSelectAll?: (loans: readonly Loan[]) => void;
+  /** The state and facility filters, shown in the same bar before the search fields. */
+  filters?: ReactNode;
 }
 
-export function LoanSearch({ columns, onSelectAll }: LoanSearchProps) {
+export function LoanSearch({ columns, onSelectAll, filters }: LoanSearchProps) {
   const { state, search, clear } = useLoanSearch();
   const [vins, setVins] = useState("");
   const [number, setNumber] = useState("");
@@ -50,47 +52,51 @@ export function LoanSearch({ columns, onSelectAll }: LoanSearchProps) {
   }
 
   return (
-    <section aria-labelledby="search-heading" className="op-card mb-6">
-      <h2 id="search-heading" className="mb-2 text-lg font-semibold">
-        Search
+    <section aria-labelledby="search-heading" className="mb-6">
+      <h2 id="search-heading" className="sr-only">
+        Filter and search
       </h2>
-      <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-4">
-        <label className="text-sm">
-          VINs, one per line
-          <textarea
-            className={FIELD}
-            data-testid="search-vin"
-            rows={3}
-            cols={24}
-            value={vins}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => setVins(e.target.value)}
-          />
-        </label>
-        <label className="text-sm">
-          Lender loan number
-          <input
-            className={FIELD}
-            data-testid="search-number"
-            value={number}
-            autoComplete="off"
-            onChange={(e) => setNumber(e.target.value)}
-          />
-        </label>
-        <button type="submit" className={BUTTON} data-testid="search-submit">
-          {state.status === "searching" ? "Searching" : "Search"}
-        </button>
-        {state.status !== "idle" ? (
-          <button type="button" className={BUTTON} onClick={clear}>
-            Clear search
+      <div className="flex flex-wrap items-center gap-4 rounded-xl border border-line bg-surface p-2 pl-4">
+        {filters}
+        <form onSubmit={onSubmit} className="flex flex-1 flex-wrap items-center gap-3">
+          <label className={cn(LABEL, "min-w-60 flex-1")}>
+            <span className="sr-only">VINs, one per line</span>
+            <textarea
+              className={cn(TEXTAREA, "min-h-10 resize-y py-[7px] font-mono")}
+              data-testid="search-vin"
+              rows={1}
+              placeholder="VINs, one per line"
+              value={vins}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setVins(e.target.value)}
+            />
+          </label>
+          <label className={LABEL}>
+            <span className="sr-only">Lender loan number</span>
+            <input
+              className={cn(FIELD, "w-48 font-mono")}
+              placeholder="Lender loan number"
+              data-testid="search-number"
+              value={number}
+              autoComplete="off"
+              onChange={(e) => setNumber(e.target.value)}
+            />
+          </label>
+          <button type="submit" className={BUTTON} data-testid="search-submit">
+            {state.status === "searching" ? "Searching" : "Search"}
           </button>
-        ) : null}
-      </form>
+          {state.status !== "idle" ? (
+            <button type="button" className={GHOST_BUTTON} onClick={clear}>
+              Clear search
+            </button>
+          ) : null}
+        </form>
+      </div>
       {state.status !== "idle" ? (
         <div className="mt-4" data-testid="search-results">
           {state.status === "done" ? (
-            <div className="mb-2 flex flex-wrap items-center gap-4 text-sm">
+            <div className="mb-3 flex flex-wrap items-center gap-4 text-sm">
               <p data-testid="search-summary">
                 {state.page.total} loans found, {state.missed} searches found no loan.
               </p>

@@ -54,7 +54,7 @@ for (const stepId of ["S06", "S07"]) {
 
     await rows.getByTestId("item-certificate").first().click();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(page.getByTestId("certificate-verified")).toContainText("Yes");
+    await expect(page.getByTestId("certificate-verified")).toHaveText(/^VERIFIED, /);
     await expect(page.getByTestId("certificate-signature")).not.toBeEmpty();
     await expect(page.getByTestId("certificate-body")).not.toBeEmpty();
     await expectNoAxeViolations(page, `certificate of ${stepId}`);

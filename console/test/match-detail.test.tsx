@@ -169,7 +169,7 @@ describe("alerts list basis column", () => {
       json({ items: [LIKELY_ASSET, LIKELY_FIELDS], total: 2, limit: 50, offset: 0 }),
     );
     await settle();
-    expect(screen.getByRole("columnheader", { name: "Basis" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Match" })).toBeInTheDocument();
     const rows = screen.getAllByTestId("data-table-row");
     expect(rows.map((r) => within(r).getByTestId("alert-match-kind").textContent)).toEqual([
       "LIKELY",

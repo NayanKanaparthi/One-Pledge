@@ -10,8 +10,10 @@ import { ErrorState } from "@/components/state/error-state";
 import { LoadingState } from "@/components/state/loading-state";
 import { navFor, ROLE_LABELS } from "@/config/roles";
 
-import { SessionProvider, useSessionState } from "./session-provider";
 import { BUTTON } from "@/components/ui/controls";
+
+import { SessionProvider, useSessionState } from "./session-provider";
+import { cn } from "@/lib/utils";
 
 export function BankArea({ children }: { children: ReactNode }) {
   const state = useSessionState();
@@ -35,9 +37,14 @@ export function BankArea({ children }: { children: ReactNode }) {
       <AppShell
         nav={navFor(session.role)}
         currentHref={pathname}
-        context={`${session.bank.bank_name}, ${ROLE_LABELS[session.role]}, ${session.user.email}`}
+        context={`${session.bank.bank_name} · ${ROLE_LABELS[session.role]} · ${session.user.email}`}
         headerAction={
-          <button type="button" onClick={session.signOut} data-testid="sign-out" className={BUTTON}>
+          <button
+            type="button"
+            onClick={session.signOut}
+            data-testid="sign-out"
+            className={cn(BUTTON, "h-9 px-3")}
+          >
             Sign out
           </button>
         }

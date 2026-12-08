@@ -6,12 +6,10 @@
 import { useState, type FormEvent } from "react";
 
 import { ErrorState } from "@/components/state/error-state";
-import { BUTTON } from "@/components/ui/controls";
+import { BUTTON, FIELD, LABEL, PRIMARY_BUTTON } from "@/components/ui/controls";
 
 import { useOperatorSignIn } from "./use-ledger";
-
-const FIELD =
-  "mt-1 block w-full rounded-lg border border-input bg-surface px-3 py-2 text-ink text-sm focus-visible:outline-2 focus-visible:outline-ring";
+import { cn } from "@/lib/utils";
 
 export function OperatorLogin() {
   const { state, signIn } = useOperatorSignIn();
@@ -25,8 +23,8 @@ export function OperatorLogin() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">Operator sign in</h1>
-      <p className="mt-2 max-w-prose text-muted-foreground">
+      <h1 className="text-[32px] leading-10 font-semibold tracking-[-0.02em]">Operator sign in</h1>
+      <p className="mt-2 max-w-prose text-xl leading-7 text-ink-2">
         The OnePledge operator signs in to this console only. It is not a bank login.
       </p>
       <form
@@ -34,13 +32,13 @@ export function OperatorLogin() {
         className="op-card mt-6 max-w-sm space-y-4"
         data-testid="operator-login"
       >
-        <label className="block text-sm font-medium">
+        <label className={LABEL}>
           Operator password
           <input
             type="password"
             required
             autoComplete="current-password"
-            className={FIELD}
+            className={cn(FIELD, "mt-1.5")}
             data-testid="operator-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
@@ -48,7 +46,7 @@ export function OperatorLogin() {
         </label>
         <button
           type="submit"
-          className={BUTTON}
+          className={PRIMARY_BUTTON}
           data-testid="operator-sign-in"
           disabled={state.status === "submitting"}
         >
@@ -63,7 +61,12 @@ export function OperatorLogin() {
 export function OperatorSignOut() {
   const { signOut } = useOperatorSignIn();
   return (
-    <button type="button" className={BUTTON} data-testid="operator-sign-out" onClick={signOut}>
+    <button
+      type="button"
+      className={cn(BUTTON, "h-9 px-3")}
+      data-testid="operator-sign-out"
+      onClick={signOut}
+    >
       Sign out
     </button>
   );

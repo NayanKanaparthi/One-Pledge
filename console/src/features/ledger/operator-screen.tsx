@@ -8,14 +8,13 @@ import { useState } from "react";
 import { ErrorState } from "@/components/state/error-state";
 import { LoadingState } from "@/components/state/loading-state";
 import { StatusIcon } from "@/components/status/status-icon";
+import { FIELD } from "@/components/ui/controls";
 
 import { CheckpointView } from "./checkpoint-view";
 import { matchEvents } from "./ledger-search";
 import { LedgerTable } from "./ledger-table";
 import { useLedger, type LedgerEventPage } from "./use-ledger";
-
-const FIELD =
-  "mt-1 block w-full max-w-md rounded-lg border border-input bg-surface px-3 py-2 font-mono text-sm text-ink focus-visible:outline-2 focus-visible:outline-ring";
+import { cn } from "@/lib/utils";
 
 function Ledger({ page }: { page: LedgerEventPage }) {
   const [text, setText] = useState("");
@@ -23,25 +22,31 @@ function Ledger({ page }: { page: LedgerEventPage }) {
   const shown = matchEvents(page.events, text);
   return (
     <>
-      <p className="mb-4 text-sm" data-testid="ledger-count">
-        {page.events.length} events fetched, up to head seq {page.head_seq}.
-      </p>
-      <form role="search" className="mb-4" onSubmit={(e) => e.preventDefault()}>
-        <label className="block text-sm font-medium">
-          Search the fetched events
-          <input
-            type="search"
-            className={FIELD}
-            data-testid="ledger-search"
-            value={text}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => setText(e.target.value)}
-          />
-        </label>
-      </form>
+      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h2 id="events-heading" className="text-xl leading-7 font-semibold">
+          Ledger events
+        </h2>
+        <p className="text-sm text-ink-2" data-testid="ledger-count">
+          {page.events.length} events fetched, up to head seq {page.head_seq}.
+        </p>
+        <form role="search" className="ml-auto w-full sm:w-96" onSubmit={(e) => e.preventDefault()}>
+          <label className="flex items-center gap-2.5 text-[13px] text-ink-2">
+            Search
+            <input
+              type="search"
+              className={cn(FIELD, "font-mono")}
+              data-testid="ledger-search"
+              placeholder="Event type, hash or code"
+              value={text}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setText(e.target.value)}
+            />
+          </label>
+        </form>
+      </div>
       {searching ? (
-        <p className="mb-2 text-sm font-medium" role="status" data-testid="ledger-hits">
+        <p className="mb-3 text-[13px] text-neu" role="status" data-testid="ledger-hits">
           {shown.length} of {page.events.length} events contain the typed text.
         </p>
       ) : null}
@@ -57,25 +62,31 @@ function Ledger({ page }: { page: LedgerEventPage }) {
 export function OperatorScreen() {
   const ledger = useLedger();
   return (
-    <>
-      <h1 className="text-2xl font-semibold tracking-tight">What OnePledge sees</h1>
-      <p className="mt-2 max-w-prose text-muted-foreground">
-        The registry&apos;s ledger as it stores it: codes and registry ids only, no loan value.
-      </p>
-      <p
-        className="mt-4 mb-6 flex max-w-prose items-start gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-muted-foreground"
-        data-testid="codes-only-note"
-      >
-        <StatusIcon tone="neutral" className="mt-1 shrink-0" />
-        By design, this view shows scrambled codes, hashes and registry ids. OnePledge cannot turn a
-        code back into a car, a borrower or an amount.
-      </p>
-      <h2 className="mb-2 text-lg font-semibold">Latest checkpoint</h2>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <h1 className="text-[32px] leading-10 font-semibold tracking-[-0.02em]">
+          What OnePledge sees
+        </h1>
+        <p
+          className="flex items-center gap-2.5 self-start rounded-lg bg-subtle px-3.5 py-2.5 text-sm text-neu"
+          data-testid="codes-only-note"
+        >
+          <StatusIcon tone="neutral" className="shrink-0" />
+          Codes, hashes and registry ids only, by design. OnePledge cannot turn a code back into a
+          car, a borrower or an amount.
+        </p>
+      </div>
       <CheckpointView />
-      <h2 className="mt-8 mb-2 text-lg font-semibold">Ledger events</h2>
-      {ledger.status === "loading" ? <LoadingState what="the ledger" /> : null}
-      {ledger.status === "error" ? <ErrorState error={ledger.error} /> : null}
-      {ledger.status === "ready" ? <Ledger page={ledger.data} /> : null}
-    </>
+      <section aria-labelledby="events-heading">
+        {ledger.status === "loading" ? <LoadingState what="the ledger" /> : null}
+        {ledger.status === "error" ? <ErrorState error={ledger.error} /> : null}
+        {ledger.status === "ready" ? <Ledger page={ledger.data} /> : null}
+        {ledger.status !== "ready" ? (
+          <h2 id="events-heading" className="sr-only">
+            Ledger events
+          </h2>
+        ) : null}
+      </section>
+    </div>
   );
 }

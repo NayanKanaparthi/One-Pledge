@@ -6,10 +6,11 @@ import type { ReactNode } from "react";
 import { StatusPill } from "@/components/status/status-pill";
 import { Tag } from "@/components/status/tag";
 import type { Column } from "@/components/table/data-table";
+import { MonoValue } from "@/components/value/mono-value";
 
 import type { TapeItem } from "./use-tapes";
 
-const NONE = <span className="text-muted-foreground">none</span>;
+const NONE = <span className="text-ink-2">none</span>;
 
 function list<Entry>(
   entries: readonly Entry[],
@@ -18,7 +19,7 @@ function list<Entry>(
 ): ReactNode {
   if (entries.length === 0) return NONE;
   return (
-    <ul className="space-y-0.5 font-mono text-xs whitespace-nowrap" data-testid={testId}>
+    <ul className="space-y-0.5 py-2 font-mono text-[13px] leading-[18px]" data-testid={testId}>
       {entries.map((entry, index) => (
         <li key={index}>{show(entry)}</li>
       ))}
@@ -37,7 +38,11 @@ export const ITEM_COLUMNS: readonly Column<TapeItem>[] = [
     id: "loan",
     header: "Loan",
     cell: (i) =>
-      i.loan_id ? <span className="font-mono text-xs whitespace-nowrap">{i.loan_id}</span> : NONE,
+      i.loan_id ? (
+        <MonoValue value={i.loan_id} label={`loan id of row ${i.row_number}`} truncate />
+      ) : (
+        NONE
+      ),
   },
   {
     id: "state",
@@ -69,11 +74,11 @@ export const ITEM_COLUMNS: readonly Column<TapeItem>[] = [
       >
         {i.registry ? (
           <>
-            {i.registry.result ? <StatusPill value={i.registry.result} /> : "no answer yet"}
+            {i.registry.result ? <Tag value={i.registry.result} /> : "no answer yet"}
             {i.registry.match_kind ? (
               <>
                 <span className="sr-only">, </span>
-                <StatusPill value={i.registry.match_kind} />
+                <Tag value={i.registry.match_kind} />
               </>
             ) : null}
           </>
@@ -90,10 +95,12 @@ export const ITEM_COLUMNS: readonly Column<TapeItem>[] = [
       i.registry?.certificate_id ? (
         <Link
           href={`/certificates/${i.registry.certificate_id}`}
-          className="font-mono text-xs whitespace-nowrap underline"
+          className="op-link font-mono"
           data-testid="item-certificate"
+          title={i.registry.certificate_id}
         >
-          {i.registry.certificate_id}
+          {i.registry.certificate_id.slice(0, 8)}…{i.registry.certificate_id.slice(-9)}
+          <span className="sr-only">, certificate {i.registry.certificate_id}</span>
         </Link>
       ) : (
         NONE

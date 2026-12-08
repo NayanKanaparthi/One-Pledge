@@ -7,11 +7,13 @@ import { useState, type FormEvent } from "react";
 
 import { BANKS, type BankCode } from "@/config/banks";
 
-import { useLogin } from "./use-login";
-import { PRIMARY_BUTTON } from "@/components/ui/controls";
+import { FIELD, LABEL, PRIMARY_BUTTON } from "@/components/ui/controls";
+import { cn } from "@/lib/utils";
 
-const FIELD =
-  "mt-1 block w-full rounded-lg border border-input bg-surface px-3 py-2 text-ink text-sm focus-visible:outline-2 focus-visible:outline-ring";
+import { useLogin } from "./use-login";
+
+const BANK_CARD =
+  "flex h-10 flex-1 cursor-pointer items-center gap-2 rounded-lg border border-line-strong bg-surface px-3 text-sm font-semibold transition-[border-color,box-shadow,background-color] duration-150 hover:bg-row-hover focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent";
 
 export function LoginForm() {
   const router = useRouter();
@@ -32,12 +34,22 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="op-card mt-6 max-w-sm space-y-4" data-testid="login-form">
-      <fieldset>
-        <legend className="text-sm font-medium">Bank</legend>
-        <div className="mt-1 flex gap-4">
+    <form
+      onSubmit={onSubmit}
+      className="flex flex-col gap-5 rounded-xl border border-line bg-surface p-6"
+      data-testid="login-form"
+    >
+      <fieldset className="min-w-0">
+        <legend className={cn(LABEL, "mb-2")}>Bank</legend>
+        <div className="flex gap-2">
           {BANKS.map((bank) => (
-            <label key={bank.code} className="flex items-center gap-2 text-sm">
+            <label
+              key={bank.code}
+              className={cn(
+                BANK_CARD,
+                bankCode === bank.code && "border-ink shadow-[inset_0_0_0_1px_var(--ink)]",
+              )}
+            >
               <input
                 type="radio"
                 name="bank"
@@ -45,13 +57,14 @@ export function LoginForm() {
                 checked={bankCode === bank.code}
                 onChange={() => setBankCode(bank.code)}
                 data-testid={`login-bank-${bank.code}`}
+                className="size-4 accent-accent"
               />
               {bank.label}
             </label>
           ))}
         </div>
       </fieldset>
-      <label className="block text-sm font-medium">
+      <label className={cn(LABEL, "flex flex-col gap-2")}>
         Email
         <input
           type="email"
@@ -63,7 +76,7 @@ export function LoginForm() {
           data-testid="login-email"
         />
       </label>
-      <label className="block text-sm font-medium">
+      <label className={cn(LABEL, "flex flex-col gap-2")}>
         Password
         <input
           type="password"
@@ -78,10 +91,13 @@ export function LoginForm() {
       {state.status === "error" ? (
         <div
           role="alert"
-          className="op-tone-problem rounded-xl border border-[var(--tone-line)] bg-[var(--tone-bg)] px-4 py-3 text-sm"
+          className="flex flex-col gap-1 rounded-lg border border-[#f4cbc6] bg-bad-bg px-3.5 py-3 text-sm"
         >
           {state.code ? (
-            <p className="font-mono font-medium" data-testid="login-error-code">
+            <p
+              className="font-mono text-[13px] font-semibold text-bad"
+              data-testid="login-error-code"
+            >
               {state.code}
             </p>
           ) : null}

@@ -3,7 +3,7 @@ import type { Key } from "react";
 import { EmptyState } from "@/components/state/empty-state";
 import { ErrorState } from "@/components/state/error-state";
 import { LoadingState } from "@/components/state/loading-state";
-import { type Column, DataTable } from "@/components/table/data-table";
+import { type Column, DataTable, type RowLook } from "@/components/table/data-table";
 import type { ListState } from "@/components/table/list-state";
 import { Pager } from "@/components/table/pager";
 
@@ -17,6 +17,7 @@ export interface ListViewProps<Row> {
   emptyMessage: string;
   /** Reports the offset of the page asked for. Without it the list has no pager (one page only). */
   onOffsetChange?: (offset: number) => void;
+  rowLook?: (row: Row) => RowLook;
 }
 
 /**
@@ -30,6 +31,7 @@ export function ListView<Row>({
   rowKey,
   emptyMessage,
   onOffsetChange,
+  rowLook,
 }: ListViewProps<Row>) {
   if (state.status === "loading") {
     return <LoadingState what={caption.toLowerCase()} />;
@@ -55,7 +57,13 @@ export function ListView<Row>({
   }
   return (
     <div>
-      <DataTable caption={caption} columns={columns} rows={page.items} rowKey={rowKey} />
+      <DataTable
+        caption={caption}
+        columns={columns}
+        rows={page.items}
+        rowKey={rowKey}
+        rowLook={rowLook}
+      />
       {onOffsetChange ? (
         <Pager
           limit={page.limit}

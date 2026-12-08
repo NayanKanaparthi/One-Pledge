@@ -19,6 +19,14 @@ function me(role: string) {
   return { ...body, user: { ...body.user, role } };
 }
 
+/** The bank as the home sees it: who is signed in, and empty lists for the home's cards. */
+function home(role: string) {
+  return (request: Request) =>
+    new URL(request.url).pathname === "/v1/auth/me"
+      ? json(me(role))
+      : json({ items: [], total: 0, limit: 50, offset: 0 });
+}
+
 function useBank(handler: (request: Request) => Response) {
   const fake = fakeFetch(handler);
   vi.stubGlobal("fetch", fake.fetchImpl);
@@ -37,7 +45,7 @@ describe("signed-in area", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("sends a tab with no session to /login without calling a bank", async () => {
-    const requests = useBank(() => json(me("ANALYST")));
+    const requests = useBank(home("ANALYST"));
     renderPage();
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
     expect(requests).toEqual([]);
@@ -45,28 +53,33 @@ describe("signed-in area", () => {
 
   it("sends a tab with a malformed session to /login", async () => {
     window.sessionStorage.setItem(SESSION_KEY, '{"bank":"ACME","token":"t"}');
-    useBank(() => json(me("ANALYST")));
+    useBank(home("ANALYST"));
     renderPage();
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
   });
 
   it("asks the session bank, with its token, and shows bank, role and email", async () => {
     writeSession({ bank: "NORTHGATE", token: "t-northgate" });
-    const requests = useBank(() => json(me("ANALYST")));
+    const requests = useBank(home("ANALYST"));
     renderPage();
 
     expect(await screen.findByTestId("shell-context")).toHaveTextContent(
-      "Northgate Bank, Analyst, analyst@northgate.example",
+      "Northgate Bank · Analyst · analyst@northgate.example",
     );
     expect(screen.getByTestId("home-signed-in")).toHaveTextContent(
       "Signed in to Northgate Bank as Nora Analyst (Analyst).",
     );
-    expect(requests).toEqual([
+    expect(requests[0]).toEqual(
       expect.objectContaining({
         url: "http://127.0.0.1:8102/v1/auth/me",
         authorization: "Bearer t-northgate",
       }),
-    ]);
+    );
+    // The home's cards ask the same bank, with the same token, for what it already returns.
+    for (const request of requests) {
+      expect(request.url.startsWith("http://127.0.0.1:8102/v1/")).toBe(true);
+      expect(request.authorization).toBe("Bearer t-northgate");
+    }
     // Only built screens are linked (SPEC_DECISIONS 76): WP10 built Loans, after Facilities, Tapes, Alerts, Certificates.
     const links = within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link");
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
@@ -81,7 +94,7 @@ describe("signed-in area", () => {
 
   it("gives ADMIN, the auditor, no bank data screen in its navigation", async () => {
     writeSession({ bank: "HARBOR", token: "t" });
-    useBank(() => json(me("ADMIN")));
+    useBank(home("ADMIN"));
     renderPage();
     await screen.findByTestId("shell-context");
     // WP13 built the Auditor screen: it is ADMIN's only entry (decision 9).
@@ -99,9 +112,9 @@ describe("signed-in area", () => {
     ["ADMIN", "Auditor"],
   ])("names the role %s from /v1/auth/me", async (role, label) => {
     writeSession({ bank: "NORTHGATE", token: "t" });
-    useBank(() => json(me(role)));
+    useBank(home(role));
     renderPage();
-    expect(await screen.findByTestId("shell-context")).toHaveTextContent(`, ${label}, `);
+    expect(await screen.findByTestId("shell-context")).toHaveTextContent(` · ${label} · `);
   });
 
   it("returns an expired token to /login and clears the session", async () => {
@@ -125,7 +138,7 @@ describe("signed-in area", () => {
 
   it("signs out this tab", async () => {
     writeSession({ bank: "HARBOR", token: "t" });
-    useBank(() => json(me("ANALYST")));
+    useBank(home("ANALYST"));
     renderPage();
     fireEvent.click(await screen.findByTestId("sign-out"));
     expect(readSession()).toBeNull();
@@ -140,7 +153,7 @@ describe("signed-in area", () => {
     ["CREDIT_OFFICER", "alerts", true],
   ])("lets %s see the %s screen: %s", async (role, id, shown) => {
     writeSession({ bank: "HARBOR", token: "t" });
-    useBank(() => json(me(role)));
+    useBank(home(role));
     renderPage(
       <ScreenGate screen={id}>
         <p data-testid="screen-content">data</p>

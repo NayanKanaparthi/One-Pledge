@@ -13,20 +13,16 @@ export function ErrorState({ error }: ErrorStateProps) {
   return (
     <div
       role="alert"
-      className="op-tone-problem rounded-xl border border-[var(--tone-line)] bg-[var(--tone-bg)] px-4 py-3 text-sm"
+      className="flex flex-col gap-1 rounded-lg border border-[#f4cbc6] bg-bad-bg px-3.5 py-3 text-sm leading-5"
       data-testid="error-state"
     >
       {error ? (
         <>
-          <p className="font-medium text-problem-fg">
-            <span className="font-mono" data-testid="error-code">
-              {error.code}
-            </span>
+          <p className="font-mono font-semibold text-bad" data-testid="error-code">
+            {error.code}
           </p>
-          <p className="mt-1" data-testid="error-message">
-            {error.message}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p data-testid="error-message">{error.message}</p>
+          <p className="text-[13px] text-neu">
             Request id <span className="font-mono">{error.request_id}</span>
           </p>
         </>

@@ -2,31 +2,22 @@
 
 // One certificate with its signed body (SPEC 7 scene 2; SPEC_DECISIONS 88). The bank checked the
 // signature and the body hash; the page shows its answer and the values as text. The console
-// recomputes and verifies nothing. A fixed record (DESIGN_DIRECTION 4.3): the bank's verified answer
-// first, then ids and hashes in mono with copy, in the same order on every certificate.
+// recomputes and verifies nothing. Laid out as the design's Certificate screen: the bank's verified
+// answer first, then the fixed record, then the signature and the signed body.
 import { useParams } from "next/navigation";
 
+import { PageHeader, SectionHead } from "@/components/layout/page-header";
 import { ErrorState } from "@/components/state/error-state";
 import { LoadingState } from "@/components/state/loading-state";
-import { StatusBanner } from "@/components/status/status-banner";
-import { StatusPill } from "@/components/status/status-pill";
-import { MonoValue } from "@/components/value/mono-value";
+import { Fact, StatusBanner } from "@/components/status/status-banner";
 import { isUuid } from "@/lib/format";
 
-import { useCertificateDetail, type Certificate } from "./use-certificates";
+import { CertificateRecord } from "./certificate-record";
+import { useCertificateDetail } from "./use-certificates";
+import { verifiedWord } from "./verified-pill";
 
-const FIELDS: readonly { key: keyof Certificate; label: string }[] = [
-  { key: "certificate_id", label: "Certificate" },
-  { key: "submission_id", label: "Tape submission" },
-  { key: "registry_submission_id", label: "Registry submission" },
-  { key: "request_id", label: "Registry request" },
-  { key: "kind", label: "Kind" },
-  { key: "as_of_seq", label: "As of seq" },
-  { key: "issued_at", label: "Issued at" },
-  { key: "received_at", label: "Received at" },
-  { key: "signing_key_id", label: "Signing key" },
-  { key: "body_hash", label: "Body hash" },
-];
+const TITLE = "Certificate";
+const SUBTITLE = "What the registry signed for this tape.";
 
 function Detail({ certificateId }: { certificateId: string }) {
   const loaded = useCertificateDetail(certificateId);
@@ -34,68 +25,54 @@ function Detail({ certificateId }: { certificateId: string }) {
   if (loaded.status === "error") return <ErrorState error={loaded.error} />;
   const { certificate, body, signature } = loaded.data;
   return (
-    <>
-      <div className="mt-6">
-        <StatusBanner
-          status={certificate.verified ? "Yes" : "No"}
-          tone={certificate.verified ? "good" : "problem"}
-          title="Verified by the bank"
-        >
-          <p data-testid="certificate-verified" className="flex flex-wrap items-center gap-2">
-            <StatusPill
-              value={certificate.verified ? "Yes" : "No"}
-              tone={certificate.verified ? "good" : "problem"}
-            />
-            <span className="sr-only">, </span>
-            <span className="font-mono text-xs">{certificate.verified_at}</span>
-            {certificate.failure_reason ? (
-              <>
-                <span className="sr-only">, </span>
-                <span className="font-mono text-xs">{certificate.failure_reason}</span>
-              </>
-            ) : null}
-          </p>
-        </StatusBanner>
-      </div>
-      <dl
-        className="op-card mt-6 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2"
-        data-testid="certificate-fields"
+    <div className="flex flex-col gap-5">
+      <StatusBanner
+        status={verifiedWord(certificate)}
+        tone={certificate.verified ? "good" : "problem"}
+        title={
+          certificate.verified
+            ? "Signed by the registry and verified by this bank"
+            : "This bank could not verify the registry's signature"
+        }
       >
-        {FIELDS.map(({ key, label }) => (
-          <div key={key} className="min-w-0">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="mt-0.5">
-              <MonoValue value={String(certificate[key])} label={label} testId={`field-${key}`} />
-            </dd>
-          </div>
-        ))}
-      </dl>
-      <section aria-labelledby="signature-heading" className="op-card mt-6">
-        <h2 id="signature-heading" className="mb-2 text-lg font-semibold">
-          Signature
-        </h2>
-        <p className="mb-2 text-sm text-muted-foreground">
-          The bank checked this signature against the registry key it was configured with. The
-          console shows it and checks nothing.
+        <Fact label="Verified">
+          <span data-testid="certificate-verified" className="font-mono">
+            <span className="sr-only">{verifiedWord(certificate)}, </span>
+            {certificate.verified_at}
+          </span>
+        </Fact>
+        <Fact label="Failure reason">
+          <span className="font-mono" data-testid="certificate-failure">
+            {certificate.failure_reason ?? "none"}
+          </span>
+        </Fact>
+        <Fact label="Signing key">
+          <span className="font-mono">{certificate.signing_key_id}</span>
+        </Fact>
+      </StatusBanner>
+      <CertificateRecord certificate={certificate} />
+      <section aria-labelledby="body-heading" className="op-card">
+        <SectionHead
+          id="body-heading"
+          title="Signed body"
+          note="This bank's own codes and member id, as the registry signed them."
+        />
+        <p className="mb-4 text-sm text-ink-2">
+          Signature{" "}
+          <span className="font-mono break-all text-ink" data-testid="certificate-signature">
+            {signature}
+          </span>
         </p>
-        <p className="font-mono text-xs break-all" data-testid="certificate-signature">
-          {signature}
-        </p>
-      </section>
-      <section aria-labelledby="body-heading" className="op-card mt-6">
-        <h2 id="body-heading" className="mb-2 text-lg font-semibold">
-          Signed body
-        </h2>
         <pre
           tabIndex={0}
           aria-label="Signed certificate body"
-          className="max-h-96 overflow-auto rounded-lg bg-muted p-3 text-xs"
+          className="max-h-96 overflow-auto rounded-[10px] border border-line bg-subtle p-4 font-mono text-[13px] leading-5"
           data-testid="certificate-body"
         >
           {JSON.stringify(body, null, 2)}
         </pre>
       </section>
-    </>
+    </div>
   );
 }
 
@@ -103,11 +80,15 @@ export function CertificateDetailScreen() {
   const { certificateId } = useParams<{ certificateId: string }>();
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">Certificate</h1>
+      <PageHeader
+        title={TITLE}
+        subtitle={SUBTITLE}
+        crumbs={[{ label: "Certificates", href: "/certificates" }, { label: "Certificate" }]}
+      />
       {isUuid(certificateId) ? (
         <Detail certificateId={certificateId} />
       ) : (
-        <p role="alert" className="mt-4 text-sm" data-testid="not-found">
+        <p role="alert" className="text-sm" data-testid="not-found">
           No certificate has this id.
         </p>
       )}

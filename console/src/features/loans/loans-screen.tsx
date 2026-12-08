@@ -7,7 +7,9 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { PageHeader } from "@/components/layout/page-header";
 import { ListView } from "@/components/table/list-view";
+import { GHOST_BUTTON } from "@/components/ui/controls";
 import { canDo } from "@/config/roles";
 import { useBankSession } from "@/features/auth/session-provider";
 
@@ -16,6 +18,7 @@ import { LoanFilters } from "./loan-filters";
 import { LoanSearch } from "./loan-search";
 import { ReleasePanel } from "./release-panel";
 import { parseLoanFilter, useLoans, type Loan, type LoanFilter } from "./use-loans";
+import { cn } from "@/lib/utils";
 
 /** The selection in the order loans were ticked; it survives paging, filters and searches. */
 function useSelection() {
@@ -66,32 +69,22 @@ export function LoansScreen() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">Loans</h1>
-      <p className="mt-2 mb-4 max-w-prose text-muted-foreground">
-        This bank&apos;s loans as the bank holds them.
-      </p>
-      {mayRelease ? (
-        <ReleasePanel
-          selected={selection.loans}
-          onRemove={selection.remove}
-          onClear={selection.clear}
-        />
-      ) : null}
-      <LoanSearch columns={columns} onSelectAll={mayRelease ? selection.addAll : undefined} />
-      <LoanFilters filter={filter} onChange={change} />
+      <PageHeader title="Loans" subtitle="Every loan this bank holds, by state." />
+      <LoanSearch
+        columns={columns}
+        onSelectAll={mayRelease ? selection.addAll : undefined}
+        filters={<LoanFilters filter={filter} onChange={change} />}
+      />
       {filter.submissionId ? (
-        <p className="mb-4 text-sm" data-testid="filter-submission">
+        <p className="mb-4 text-sm text-ink-2" data-testid="filter-submission">
           Only loans that appeared on tape{" "}
-          <Link
-            href={`/tapes/${filter.submissionId}/items`}
-            className="font-mono text-xs underline"
-          >
+          <Link href={`/tapes/${filter.submissionId}/items`} className="op-link font-mono">
             {filter.submissionId}
           </Link>
           .{" "}
           <button
             type="button"
-            className="underline"
+            className="op-link font-semibold"
             onClick={() => change({ ...filter, submissionId: undefined })}
           >
             Show loans of every tape
@@ -101,7 +94,7 @@ export function LoansScreen() {
       {mayRelease && state.status === "ready" && state.page.items.length > 0 ? (
         <button
           type="button"
-          className="mb-2 rounded-md border border-border px-3 py-2 text-sm"
+          className={cn(GHOST_BUTTON, "mb-2 -ml-4")}
           data-testid="select-shown"
           onClick={() => selection.addAll(state.page.items)}
         >
@@ -113,9 +106,17 @@ export function LoansScreen() {
         caption="Loans"
         columns={columns}
         rowKey={(l) => l.loan_id}
+        rowLook={(l) => ({ selected: selection.has(l.loan_id) })}
         emptyMessage="This bank has no loan in this state."
         onOffsetChange={setOffset}
       />
+      {mayRelease ? (
+        <ReleasePanel
+          selected={selection.loans}
+          onRemove={selection.remove}
+          onClear={selection.clear}
+        />
+      ) : null}
     </>
   );
 }

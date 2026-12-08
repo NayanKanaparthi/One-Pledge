@@ -3,15 +3,18 @@ export interface LoadingStateProps {
   what: string;
 }
 
-/** Shown while a request is in flight. Screen readers hear it through the status role. */
+/** Shown while a request is in flight: a slow shimmer. Screen readers hear it through the status role. */
 export function LoadingState({ what }: LoadingStateProps) {
   return (
-    <p
+    <div
       role="status"
-      className="flex items-center gap-2 py-6 text-sm text-muted-foreground"
+      className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4"
       data-testid="loading-state"
     >
-      Loading {what}
-    </p>
+      <span className="sr-only">Loading {what}</span>
+      <span className="op-skel h-3 w-[70%]" aria-hidden="true" />
+      <span className="op-skel h-3 w-1/2" aria-hidden="true" />
+      <span className="op-skel h-3 w-[60%]" aria-hidden="true" />
+    </div>
   );
 }
