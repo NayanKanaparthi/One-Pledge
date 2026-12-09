@@ -1,0 +1,11 @@
+# Build context of console/Dockerfile: sources and the lock file only.
+node_modules
+.next
+out
+coverage
+test
+*.tsbuildinfo
+next-env.d.ts
+.env*
+Dockerfile
+.dockerignore

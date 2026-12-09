@@ -1,0 +1,20 @@
+# The OnePledge layer 3 stack (SPEC 4.1; SPEC_DECISIONS 2). It supersedes docker-compose.layer1.yml:
+# the real key holders and registry run in place of the contracts/fakes doubles.
+#
+#   infra/scripts/secrets.sh                                  writes .env (if missing) and infra/.env.stack
+#   docker compose -f infra/compose.yaml run --rm provision   layer 1 databases, data set, seed
+#
+# Compose would interpolate from infra/.env, which does not exist; the include below names the two
+# files the stack reads instead (SPEC_DECISIONS 47): the root .env of `make env` (layer 1 values) and
+# infra/.env.stack (layer 2 secrets, auditor key, operator password hash, console session secret).
+# Both are git-ignored and mode 0600; Compose reads them on the host as their owner and passes each
+# service only its own values. The services are in compose.services.yaml, whose paths are relative to
+# the repository root.
+name: onepledge-stack
+
+include:
+  - path: compose.services.yaml
+    project_directory: ..
+    env_file:
+      - ../.env
+      - .env.stack

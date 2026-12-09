@@ -1,0 +1,386 @@
+# Services of the layer 3 stack, included by infra/compose.yaml; run every command against that file.
+# Paths are relative to the repository root. No secret is written here: every value is interpolated
+# from .env and infra/.env.stack (SPEC_DECISIONS 47), and a missing one stops Compose with the name of
+# the step that writes it. Every port is published on 127.0.0.1 only. Inside the network each service
+# listens on its own port and PostgreSQL is postgres:5432 (SPEC_DECISIONS 46).
+
+x-pg-admin-url: &pg-admin-url postgresql://postgres@postgres:5432/postgres
+
+x-one-shot: &one-shot
+  restart: "no"
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+x-bank-dependencies: &bank-dependencies
+  provision:
+    condition: service_completed_successfully
+  kh1:
+    condition: service_healthy
+  kh2:
+    condition: service_healthy
+  registry:
+    condition: service_healthy
+  outside-records:
+    condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:${STACK_PG_PORT:?run infra/scripts/secrets.sh}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # Layer 1: the four databases and their roles, the data set into ./var/data on the host, outside
+  # records data, reference data and demo users (docker-compose.layer1.yml provision; SPEC_DECISIONS
+  # 33). onepledge-eval reads only the .env of its working directory, so the job copies the read-only
+  # root .env into a tmpfs with PG_ADMIN_URL, PG_HOST and PG_PORT pointed at this server, as the
+  # caller's uid and gid (SPEC_DECISIONS 48).
+  provision:
+    <<: *one-shot
+    image: onepledge-stack/evaluation:local
+    build:
+      context: .
+      dockerfile: evaluation/Dockerfile
+    user: "${STACK_UID:?run infra/scripts/secrets.sh}:${STACK_GID:?run infra/scripts/secrets.sh}"
+    environment:
+      SEED: ${SEED:-20261117}
+      PROFILE: ${PROFILE:-full}
+      HOME: /tmp
+    tmpfs:
+      - /tmp
+    volumes:
+      - type: bind
+        source: ./.env
+        target: /run/onepledge/root.env
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./var
+        target: /work/var
+        bind:
+          create_host_path: false
+    entrypoint: ["sh", "-eu", "-c"]
+    command:
+      - |
+        work=$$(mktemp -d)
+        (umask 077
+         sed -e 's|^PG_ADMIN_URL=.*|PG_ADMIN_URL=postgresql://postgres@postgres:5432/postgres|' \
+             -e 's|^PG_HOST=.*|PG_HOST=postgres|' \
+             -e 's|^PG_PORT=.*|PG_PORT=5432|' /run/onepledge/root.env > "$$work/.env")
+        for line in PG_ADMIN_URL=postgresql://postgres@postgres:5432/postgres PG_HOST=postgres PG_PORT=5432; do
+          grep -qx "$$line" "$$work/.env" || { echo "provision: .env has no $${line%%=*} line; run make env FORCE=1" >&2; exit 1; }
+        done
+        cd "$$work"
+        data=/work/var/data/$$PROFILE-$$SEED
+        onepledge-eval db up
+        onepledge-eval db migrate
+        if onepledge-datagen verify --data-dir "$$data" > /dev/null 2>&1; then
+          echo "provision: $$data already holds a data set whose checksums verify; kept"
+        else
+          onepledge-datagen generate --seed "$$SEED" --profile "$$PROFILE" --out "$$data" --force
+        fi
+        onepledge-eval seed --data-dir "$$data"
+
+  # Layer 2: one job per database, `db provision` then `db migrate` (SPEC_DECISIONS 49), with the
+  # variables of key_holder/README.md and registry/README.md "Configuration".
+  provision-kh1:
+    <<: *one-shot
+    image: onepledge-stack/key-holder:local
+    build: key_holder
+    healthcheck:
+      disable: true
+    entrypoint: ["sh", "-eu", "-c", "onepledge-keyholder db provision && onepledge-keyholder db migrate"]
+    environment:
+      PG_ADMIN_URL: *pg-admin-url
+      MIGRATION_DATABASE_URL: postgresql://${ONEPLEDGE_DB_PREFIX:?run make env}_kh1_owner:${KH1_DB_OWNER_PASSWORD:?run infra/scripts/secrets.sh}@postgres:5432/${ONEPLEDGE_DB_PREFIX}_kh1
+      DATABASE_URL: postgresql://${ONEPLEDGE_DB_PREFIX}_kh1_app:${KH1_DB_APP_PASSWORD:?run infra/scripts/secrets.sh}@postgres:5432/${ONEPLEDGE_DB_PREFIX}_kh1
+      ACTIVE_KEY_VERSION: ${KH_ACTIVE_KEY_VERSION:?run infra/scripts/secrets.sh}
+      MEMBER_KEY_HASHES: ${KH1_MEMBER_KEY_HASHES:?run infra/scripts/secrets.sh}
+
+  provision-kh2:
+    <<: *one-shot
+    image: onepledge-stack/key-holder:local
+    build: key_holder
+    healthcheck:
+      disable: true
+    entrypoint: ["sh", "-eu", "-c", "onepledge-keyholder db provision && onepledge-keyholder db migrate"]
+    environment:
+      PG_ADMIN_URL: *pg-admin-url
+      MIGRATION_DATABASE_URL: postgresql://${ONEPLEDGE_DB_PREFIX}_kh2_owner:${KH2_DB_OWNER_PASSWORD:?run infra/scripts/secrets.sh}@postgres:5432/${ONEPLEDGE_DB_PREFIX}_kh2
+      DATABASE_URL: postgresql://${ONEPLEDGE_DB_PREFIX}_kh2_app:${KH2_DB_APP_PASSWORD:?run infra/scripts/secrets.sh}@postgres:5432/${ONEPLEDGE_DB_PREFIX}_kh2
+      ACTIVE_KEY_VERSION: ${KH_ACTIVE_KEY_VERSION}
+      MEMBER_KEY_HASHES: ${KH2_MEMBER_KEY_HASHES:?run infra/scripts/secrets.sh}
+
+  provision-registry:
+    <<: *one-shot
+    image: onepledge-stack/registry:local
+    build: registry
+    healthcheck:
+      disable: true
+    entrypoint: ["sh", "-eu", "-c", "onepledge-registry db provision && onepledge-registry db migrate"]
+    environment:
+      PG_ADMIN_URL: *pg-admin-url
+      MIGRATION_DATABASE_URL: postgresql://${ONEPLEDGE_DB_PREFIX}_registry_owner:${REGISTRY_DB_OWNER_PASSWORD:?run infra/scripts/secrets.sh}@postgres:5432/${ONEPLEDGE_DB_PREFIX}_registry
+      DATABASE_URL: postgresql://${ONEPLEDGE_DB_PREFIX}_registry_app:${REGISTRY_DB_APP_PASSWORD:?run infra/scripts/secrets.sh}@postgres:5432/${ONEPLEDGE_DB_PREFIX}_registry
+      REGISTRY_MEMBERS: ${REGISTRY_MEMBERS:?run infra/scripts/secrets.sh}
+      REGISTRY_AUDITOR_KEY_SHA256: ${STACK_AUDITOR_API_KEY_SHA256:?run infra/scripts/secrets.sh}
+      REGISTRY_SIGNING_SEED_B64: ${STACK_REGISTRY_SIGNING_SEED_B64:?run infra/scripts/secrets.sh}
+      REGISTRY_SIGNING_KEY_ID: ${REGISTRY_SIGNING_KEY_ID:?run make env}
+
+  outside-records:
+    image: onepledge-stack/outside-records:local
+    build: outside_records
+    environment:
+      BIND_HOST: 0.0.0.0
+      PORT: "8200"
+      DATABASE_URL: postgresql://${ONEPLEDGE_DB_PREFIX}_outside_app:${OUTSIDE_DB_APP_PASSWORD:?run make env}@postgres:5432/${ONEPLEDGE_DB_PREFIX}_outside
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      - "127.0.0.1:8200:8200"
+    depends_on:
+      provision:
+        condition: service_completed_successfully
+
+  # The real key holders (SPEC 4.1): one image, HOLDER_ID kh1 and kh2, each with its own scalar and
+  # database (key_holder/README.md "Configuration").
+  kh1:
+    image: onepledge-stack/key-holder:local
+    build: key_holder
+    environment:
+      HOLDER_ID: kh1
+      ACTIVE_KEY_VERSION: ${KH_ACTIVE_KEY_VERSION}
+      OPRF_SCALAR_B64: ${KH1_OPRF_SCALAR_B64:?run infra/scripts/secrets.sh}
+      DATABASE_URL: postgresql://${ONEPLEDGE_DB_PREFIX}_kh1_app:${KH1_DB_APP_PASSWORD}@postgres:5432/${ONEPLEDGE_DB_PREFIX}_kh1
+      BIND_HOST: 0.0.0.0
+      PORT: "8301"
+    ports:
+      - "127.0.0.1:8301:8301"
+    depends_on:
+      provision-kh1:
+        condition: service_completed_successfully
+
+  kh2:
+    image: onepledge-stack/key-holder:local
+    build: key_holder
+    environment:
+      HOLDER_ID: kh2
+      ACTIVE_KEY_VERSION: ${KH_ACTIVE_KEY_VERSION}
+      OPRF_SCALAR_B64: ${KH2_OPRF_SCALAR_B64:?run infra/scripts/secrets.sh}
+      DATABASE_URL: postgresql://${ONEPLEDGE_DB_PREFIX}_kh2_app:${KH2_DB_APP_PASSWORD}@postgres:5432/${ONEPLEDGE_DB_PREFIX}_kh2
+      BIND_HOST: 0.0.0.0
+      PORT: "8302"
+    ports:
+      - "127.0.0.1:8302:8302"
+    depends_on:
+      provision-kh2:
+        condition: service_completed_successfully
+
+  # The real registry (registry/README.md "Configuration"). Key versions are the holders' pair.
+  registry:
+    image: onepledge-stack/registry:local
+    build: registry
+    environment:
+      DATABASE_URL: postgresql://${ONEPLEDGE_DB_PREFIX}_registry_app:${REGISTRY_DB_APP_PASSWORD}@postgres:5432/${ONEPLEDGE_DB_PREFIX}_registry
+      REGISTRY_SIGNING_SEED_B64: ${STACK_REGISTRY_SIGNING_SEED_B64}
+      REGISTRY_SIGNING_KEY_ID: ${REGISTRY_SIGNING_KEY_ID}
+      ACTIVE_KEY_VERSION: ${REGISTRY_ACTIVE_KEY_VERSION:?run infra/scripts/secrets.sh}
+      BIND_HOST: 0.0.0.0
+      PORT: "8400"
+    ports:
+      - "127.0.0.1:8400:8400"
+    depends_on:
+      provision-registry:
+        condition: service_completed_successfully
+
+  # The three banks, unchanged, pointed at the real layer 2 (registry/README.md "Pointing the bank at
+  # layer 2"; SPEC 4.1). REGISTRY_PUBLIC_KEYS holds the real registry's public key under the key id of
+  # .env; the doubles' key in .env is never used. CORS lets the console at port 3000 call each bank
+  # from the browser (SPEC_DECISIONS 8, 19).
+  bank-harbor:
+    image: onepledge-stack/bank-agent:local
+    build: bank_agent
+    environment:
+      BANK_CODE: HARBOR
+      BANK_NAME: Harbor Bank
+      BIND_HOST: 0.0.0.0
+      PORT: "8101"
+      DATABASE_URL: postgresql://${ONEPLEDGE_DB_PREFIX}_bank_harbor_app:${BANK_HARBOR_DB_APP_PASSWORD:?run make env}@postgres:5432/${ONEPLEDGE_DB_PREFIX}_bank_harbor
+      JWT_SECRET: ${BANK_HARBOR_JWT_SECRET:?run make env}
+      REGISTRY_URL: http://registry:8400
+      REGISTRY_API_KEY: ${BANK_HARBOR_REGISTRY_API_KEY:?run make env}
+      REGISTRY_MEMBER_ID: ${BANK_HARBOR_MEMBER_ID:?run make env}
+      REGISTRY_PUBLIC_KEYS: '{"${REGISTRY_SIGNING_KEY_ID}": "${STACK_REGISTRY_PUBLIC_KEY_B64:?run infra/scripts/secrets.sh}"}'
+      KEY_HOLDER_1_URL: http://kh1:8301
+      KEY_HOLDER_1_API_KEY: ${BANK_HARBOR_KH1_API_KEY:?run make env}
+      KEY_HOLDER_2_URL: http://kh2:8302
+      KEY_HOLDER_2_API_KEY: ${BANK_HARBOR_KH2_API_KEY:?run make env}
+      OUTSIDE_RECORDS_URL: http://outside-records:8200
+      OUTSIDE_RECORDS_API_KEY: ${BANK_HARBOR_OUTSIDE_API_KEY:?run make env}
+      CORS_ALLOWED_ORIGINS: http://localhost:3000
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      - "127.0.0.1:8101:8101"
+    depends_on: *bank-dependencies
+
+  bank-northgate:
+    image: onepledge-stack/bank-agent:local
+    build: bank_agent
+    environment:
+      BANK_CODE: NORTHGATE
+      BANK_NAME: Northgate Bank
+      BIND_HOST: 0.0.0.0
+      PORT: "8102"
+      DATABASE_URL: postgresql://${ONEPLEDGE_DB_PREFIX}_bank_northgate_app:${BANK_NORTHGATE_DB_APP_PASSWORD:?run make env}@postgres:5432/${ONEPLEDGE_DB_PREFIX}_bank_northgate
+      JWT_SECRET: ${BANK_NORTHGATE_JWT_SECRET:?run make env}
+      REGISTRY_URL: http://registry:8400
+      REGISTRY_API_KEY: ${BANK_NORTHGATE_REGISTRY_API_KEY:?run make env}
+      REGISTRY_MEMBER_ID: ${BANK_NORTHGATE_MEMBER_ID:?run make env}
+      REGISTRY_PUBLIC_KEYS: '{"${REGISTRY_SIGNING_KEY_ID}": "${STACK_REGISTRY_PUBLIC_KEY_B64}"}'
+      KEY_HOLDER_1_URL: http://kh1:8301
+      KEY_HOLDER_1_API_KEY: ${BANK_NORTHGATE_KH1_API_KEY:?run make env}
+      KEY_HOLDER_2_URL: http://kh2:8302
+      KEY_HOLDER_2_API_KEY: ${BANK_NORTHGATE_KH2_API_KEY:?run make env}
+      OUTSIDE_RECORDS_URL: http://outside-records:8200
+      OUTSIDE_RECORDS_API_KEY: ${BANK_NORTHGATE_OUTSIDE_API_KEY:?run make env}
+      CORS_ALLOWED_ORIGINS: http://localhost:3000
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      - "127.0.0.1:8102:8102"
+    depends_on: *bank-dependencies
+
+  bank-calder:
+    image: onepledge-stack/bank-agent:local
+    build: bank_agent
+    environment:
+      BANK_CODE: CALDER
+      BANK_NAME: Calder Credit Fund
+      BIND_HOST: 0.0.0.0
+      PORT: "8103"
+      DATABASE_URL: postgresql://${ONEPLEDGE_DB_PREFIX}_bank_calder_app:${BANK_CALDER_DB_APP_PASSWORD:?run make env}@postgres:5432/${ONEPLEDGE_DB_PREFIX}_bank_calder
+      JWT_SECRET: ${BANK_CALDER_JWT_SECRET:?run make env}
+      REGISTRY_URL: http://registry:8400
+      REGISTRY_API_KEY: ${BANK_CALDER_REGISTRY_API_KEY:?run make env}
+      REGISTRY_MEMBER_ID: ${BANK_CALDER_MEMBER_ID:?run make env}
+      REGISTRY_PUBLIC_KEYS: '{"${REGISTRY_SIGNING_KEY_ID}": "${STACK_REGISTRY_PUBLIC_KEY_B64}"}'
+      KEY_HOLDER_1_URL: http://kh1:8301
+      KEY_HOLDER_1_API_KEY: ${BANK_CALDER_KH1_API_KEY:?run make env}
+      KEY_HOLDER_2_URL: http://kh2:8302
+      KEY_HOLDER_2_API_KEY: ${BANK_CALDER_KH2_API_KEY:?run make env}
+      OUTSIDE_RECORDS_URL: http://outside-records:8200
+      OUTSIDE_RECORDS_API_KEY: ${BANK_CALDER_OUTSIDE_API_KEY:?run make env}
+      CORS_ALLOWED_ORIGINS: http://localhost:3000
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      - "127.0.0.1:8103:8103"
+    depends_on: *bank-dependencies
+
+  # The console (SPEC 4.1; SPEC_DECISIONS 68) at http://localhost:3000, the origin the banks allow
+  # (SPEC_DECISIONS 19). The browser calls the banks itself (SPEC_DECISIONS 8), so the console's
+  # server needs no other service to start and has no depends_on: reset.sh stops the banks and never
+  # touches it. The build arguments are the public bank URLs the browser calls, each the port that
+  # bank publishes above; they are inlined at build time (SPEC_DECISIONS 71). The run-time environment
+  # is read only by the console's server routes (SPEC_DECISIONS 20, 21, 106): the registry URL on the
+  # Compose network, the auditor key, the operator password's hash and the session secret. The
+  # plaintext operator password is never passed (SPEC_DECISIONS 28). The registry is called per
+  # request, so the console still needs no depends_on.
+  console:
+    image: onepledge-stack/console:local
+    build:
+      context: console
+      args:
+        NEXT_PUBLIC_BANK_HARBOR_URL: http://127.0.0.1:8101
+        NEXT_PUBLIC_BANK_NORTHGATE_URL: http://127.0.0.1:8102
+        NEXT_PUBLIC_BANK_CALDER_URL: http://127.0.0.1:8103
+    environment:
+      REGISTRY_URL: http://registry:8400
+      REGISTRY_AUDITOR_API_KEY: ${STACK_AUDITOR_API_KEY:?run infra/scripts/secrets.sh}
+      OPERATOR_PASSWORD_HASH: ${OPERATOR_PASSWORD_HASH:?run infra/scripts/secrets.sh}
+      CONSOLE_SESSION_SECRET: ${CONSOLE_SESSION_SECRET:?run infra/scripts/secrets.sh}
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  # Tools, never started by `up` (profile tools); run with `docker compose run --rm --no-deps`.
+  # stack-check reads the stack's state through the contract endpoints (SPEC_DECISIONS 60). It gets
+  # only the demo password and the auditor key, and reads var/data read-only.
+  stack-check:
+    profiles: [tools]
+    image: onepledge-stack/evaluation:local
+    build:
+      context: .
+      dockerfile: evaluation/Dockerfile
+    user: "${STACK_UID}:${STACK_GID}"
+    environment:
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?run make env}
+      STACK_AUDITOR_API_KEY: ${STACK_AUDITOR_API_KEY:?run infra/scripts/secrets.sh}
+      SEED: ${SEED:-20261117}
+      PROFILE: ${PROFILE:-full}
+    volumes:
+      - type: bind
+        source: ./infra/scripts/stack_state.py
+        target: /opt/infra/stack_state.py
+        read_only: true
+      - type: bind
+        source: ./var/data
+        target: /work/var/data
+        read_only: true
+        bind:
+          create_host_path: false
+    entrypoint: ["python", "/opt/infra/stack_state.py"]
+
+  # replay runs `onepledge-eval replay --until-step` against the banks. The harness always calls
+  # 127.0.0.1, so loopback_replay.py forwards this container's loopback ports to the banks
+  # (SPEC_DECISIONS 59). Like provision, it reads a tmpfs copy of the read-only root .env.
+  replay:
+    profiles: [tools]
+    image: onepledge-stack/evaluation:local
+    build:
+      context: .
+      dockerfile: evaluation/Dockerfile
+    user: "${STACK_UID}:${STACK_GID}"
+    environment:
+      SEED: ${SEED:-20261117}
+      PROFILE: ${PROFILE:-full}
+      HOME: /tmp
+    tmpfs:
+      - /tmp
+    volumes:
+      - type: bind
+        source: ./.env
+        target: /run/onepledge/root.env
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./infra/scripts/loopback_replay.py
+        target: /opt/infra/loopback_replay.py
+        read_only: true
+      - type: bind
+        source: ./var/data
+        target: /work/var/data
+        read_only: true
+        bind:
+          create_host_path: false
+    # The step given to `docker compose run replay SXX` arrives as $1.
+    entrypoint:
+      - sh
+      - -eu
+      - -c
+      - |
+        work=$$(mktemp -d)
+        (umask 077; cp /run/onepledge/root.env "$$work/.env")
+        cd "$$work"
+        exec python /opt/infra/loopback_replay.py "$$@"
+      - replay
+
+volumes:
+  pgdata:

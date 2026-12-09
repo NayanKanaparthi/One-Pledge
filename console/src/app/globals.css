@@ -1,0 +1,565 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/*
+ * OnePledge console tokens, design Ledger v4 (SPEC_DECISIONS 146). Light only. The accent is for
+ * action only (primary buttons, the active tab, links, focus rings, the logo mark, the stage line
+ * fill, the preview's moving path, selected rows); it never marks a status. Status colour is text
+ * on tint with an icon and the word. Every status pair meets WCAG AA for small text.
+ */
+:root {
+  --canvas: #f7f6f3;
+  --surface: #ffffff;
+  --subtle: #f1efea;
+  --row-hover: #faf9f7;
+  --ink: #0b0d12;
+  --ink-2: #5f6370;
+  --line: #e3e0d9;
+  --line-strong: #cfcbc2;
+
+  --accent: #2f5bea;
+  --accent-hover: #2449c9;
+  --accent-press: #1d3ba6;
+  --accent-tint: #eef2fe;
+
+  --ok: #147a39;
+  --ok-bg: #e7f4ec;
+  --bad: #b42318;
+  --bad-bg: #fdecea;
+  --warn: #9a5b00;
+  --warn-bg: #fff4db;
+  --neu: #4b5160;
+  --neu-bg: #efefec;
+
+  --radius-pill: 999px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --space: 4px;
+  --row: 52px;
+  --control: 40px;
+  --shadow-pop: 0 8px 24px rgba(11, 13, 18, 0.08);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-fast: 150ms;
+  --dur: 200ms;
+  --dur-slow: 300ms;
+}
+
+@theme inline {
+  --color-background: var(--canvas);
+  --color-card: var(--surface);
+  --color-popover: var(--surface);
+  --color-muted: var(--subtle);
+  --color-foreground: var(--ink);
+  --color-card-foreground: var(--ink);
+  --color-muted-foreground: var(--ink-2);
+  --color-border: var(--line);
+  --color-input: var(--line-strong);
+  --color-primary: var(--accent);
+  --color-primary-foreground: #ffffff;
+  --color-ring: var(--accent);
+  --color-destructive: var(--bad);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-bad: var(--bad);
+  --color-bad-bg: var(--bad-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-neu: var(--neu);
+  --color-neu-bg: var(--neu-bg);
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-row-hover: var(--row-hover);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-press: var(--accent-press);
+  --color-accent-tint: var(--accent-tint);
+
+  --radius: var(--radius-control);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, Menlo, monospace;
+  --shadow-pop: var(--shadow-pop);
+  --ease-out-soft: var(--ease);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    background: var(--canvas);
+  }
+  body {
+    @apply bg-background font-sans text-foreground;
+    font-size: 15px;
+    line-height: 24px;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "cv11";
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .font-mono,
+  code,
+  pre {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  /* A card: white surface, one hairline, no shadow. */
+  .op-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    padding: 24px;
+  }
+
+  /* An in-text link in the accent. */
+  .op-link {
+    color: var(--accent);
+    transition: color var(--dur-fast);
+  }
+  .op-link:hover {
+    color: var(--accent-hover);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .op-link:active {
+    color: var(--accent-press);
+  }
+
+  /* Grid background: 80px lines, the top 300px of a page, fading out. */
+  .op-grid {
+    position: relative;
+  }
+  .op-grid::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 300px;
+    pointer-events: none;
+    background-image:
+      linear-gradient(#e9e6df 1px, transparent 1px),
+      linear-gradient(90deg, #e9e6df 1px, transparent 1px);
+    background-size: 80px 80px;
+    background-position: -1px -1px;
+    mask-image: linear-gradient(#000 30%, transparent);
+  }
+  .op-grid > * {
+    position: relative;
+  }
+  .op-grid-full::before {
+    height: 100%;
+    mask-image: none;
+  }
+
+  /* Status banner: a tinted card in the tone, with a white pill. */
+  .op-banner {
+    border: 1px solid var(--tone-line);
+    background: var(--tone-bg);
+    border-radius: var(--radius-card);
+    padding: 24px;
+    animation: op-rise var(--dur) var(--ease) both;
+  }
+  .op-tone-good {
+    --tone-bg: var(--ok-bg);
+    --tone-fg: var(--ok);
+    --tone-line: #c6e4d0;
+  }
+  .op-tone-problem {
+    --tone-bg: var(--bad-bg);
+    --tone-fg: var(--bad);
+    --tone-line: #f4cbc6;
+  }
+  .op-tone-attention {
+    --tone-bg: var(--warn-bg);
+    --tone-fg: var(--warn);
+    --tone-line: #f1dda8;
+  }
+  .op-tone-neutral {
+    --tone-bg: var(--neu-bg);
+    --tone-fg: var(--neu);
+    --tone-line: #deddd7;
+  }
+
+  /* Stage line: marks on a rule that fills in the accent as the bank reports each stage. */
+  .op-stages {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .op-stage {
+    position: relative;
+    padding: 34px 12px 0 0;
+  }
+  .op-stage-rule {
+    position: absolute;
+    top: 12px;
+    left: 22px;
+    right: 0;
+    height: 2px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .op-stage-rule > i {
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    transform-origin: left;
+    transform: scaleX(0);
+  }
+  .op-stage[data-filled="yes"] .op-stage-rule > i {
+    transform: scaleX(1);
+    transition: transform var(--dur-slow) var(--ease) var(--stagger, 0ms);
+  }
+  .op-stage:last-child .op-stage-rule {
+    display: none;
+  }
+  .op-stage-mark {
+    position: absolute;
+    top: 2px;
+    left: 0;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    border: 2px solid var(--line-strong);
+    background: var(--surface);
+    color: #ffffff;
+  }
+  .op-stage[data-mark="done"] .op-stage-mark {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+  .op-stage[data-mark="current"] .op-stage-mark {
+    border-color: var(--accent);
+    color: var(--accent);
+    animation: op-ring 1.6s ease-out infinite;
+  }
+  .op-stage[data-mark="failed"] .op-stage-mark {
+    border-color: var(--bad);
+    background: var(--bad);
+  }
+
+  /* A count card; a linked one darkens its hairline on hover. */
+  .op-count {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    padding: 20px 24px;
+    transition:
+      border-color var(--dur-fast),
+      background-color var(--dur-fast);
+  }
+  .op-count:has(a:hover) {
+    border-color: var(--line-strong);
+    background: var(--row-hover);
+  }
+
+  /* Table rows: 52px, hover tint, a selected row carries an accent bar, a new row a warm fade. */
+  .op-table td {
+    height: var(--row);
+    transition: background-color var(--dur-fast);
+  }
+  .op-table tbody tr:hover td {
+    background: var(--row-hover);
+  }
+  .op-table tr[data-selected="yes"] td:first-child {
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .op-table tr[data-fresh="yes"] td {
+    animation: op-warm 1.8s ease-out;
+  }
+
+  /* A mono value truncated in the middle: the head shrinks with an ellipsis, the tail stays. */
+  .op-mid {
+    display: inline-flex;
+    max-width: 100%;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .op-mid-head {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 6ch;
+    max-width: 9ch;
+  }
+  .op-mid-tail {
+    flex-shrink: 0;
+  }
+
+  /* The copy button of a mono value shows on hover or focus of its value. */
+  .op-copy {
+    opacity: 0;
+    transition:
+      opacity var(--dur-fast),
+      background-color var(--dur-fast),
+      color var(--dur-fast);
+  }
+  :is(tr, dd, li, [data-mv]):hover .op-copy,
+  .op-copy:focus-visible {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .op-copy {
+      opacity: 1;
+    }
+  }
+
+  .op-skel {
+    display: block;
+    background: linear-gradient(90deg, var(--subtle) 25%, #f9f8f5 50%, var(--subtle) 75%);
+    background-size: 200% 100%;
+    border-radius: 6px;
+    animation: op-shim 1.6s linear infinite;
+  }
+
+  .op-pin {
+    animation: op-pin var(--dur) var(--ease) both;
+  }
+  .op-rise {
+    animation: op-rise var(--dur) var(--ease) both;
+  }
+  .op-slide {
+    animation: op-slide var(--dur) var(--ease) both;
+  }
+}
+
+@keyframes op-pin {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes op-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes op-slide {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes op-shim {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes op-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(47, 91, 234, 0.35);
+  }
+  100% {
+    box-shadow: 0 0 0 7px rgba(47, 91, 234, 0);
+  }
+}
+@keyframes op-warm {
+  0% {
+    background: var(--warn-bg);
+  }
+  25% {
+    background: var(--warn-bg);
+  }
+  100% {
+    background: var(--surface);
+  }
+}
+
+/* The sign-in product preview (design Preview; SPEC_DECISIONS 153). */
+.pv-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(#f3f1ec 1px, transparent 1px),
+    linear-gradient(90deg, #f3f1ec 1px, transparent 1px);
+  background-size: 40px 40px;
+  background-position: -1px -1px;
+  mask-image: linear-gradient(#000, rgba(0, 0, 0, 0.2));
+}
+.pv-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background: var(--row-hover);
+  transition:
+    opacity 300ms ease-out,
+    border-color 300ms ease-out,
+    box-shadow 300ms ease-out;
+}
+.pv-box[data-reach="yes"] {
+  border-style: solid;
+  border-color: var(--line);
+  background: var(--surface);
+}
+.pv-box[data-cur="yes"] {
+  border-style: solid;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
+.pv-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font:
+    600 10px/1 "Inter Variable",
+    "Inter",
+    ui-sans-serif,
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.pv-conn {
+  position: relative;
+  flex-shrink: 0;
+  width: 28px;
+  height: 2px;
+  margin-top: 64px;
+  background: var(--line);
+}
+.pv-conn > i,
+.pv-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.pv-conn > b {
+  position: absolute;
+  top: -3px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+}
+[data-fill="full"] > i,
+.pv-fill[data-fill="full"] {
+  transform: none;
+}
+[data-fill="go"] > i,
+.pv-fill[data-fill="go"] {
+  animation: pvgo 700ms ease-out both;
+}
+[data-fill="go"] > b {
+  animation: pvball 1400ms ease-in-out 700ms infinite;
+}
+.pv-dot > span > i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.pv-dot[data-fill="full"] > span > i {
+  transform: none;
+}
+.pv-dot[data-fill="go"] > span > i {
+  animation: pvgo 3200ms linear both;
+}
+.pv-vfill {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform: scaleY(0);
+  transform-origin: top;
+}
+.pv-vfill[data-fill="full"] {
+  transform: none;
+}
+.pv-vfill[data-fill="go"] {
+  animation: pvgov 500ms ease-out both;
+}
+.pv-row {
+  animation: pvin 300ms ease-out both;
+}
+@keyframes pvgov {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes pvgo {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes pvball {
+  0% {
+    left: -4px;
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    left: 24px;
+    opacity: 0;
+  }
+}
+@keyframes pvin {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,41 @@
+// A local check's evidence as the bank returned it (SPEC_DECISIONS 95), shown as tidy key-value
+// pairs when it is a flat object (DESIGN_DIRECTION 4.5). Each value is printed as JSON text,
+// unchanged; anything nested falls back to the whole object as JSON. The console reads nothing in it.
+
+function isFlat(evidence: unknown): evidence is Record<string, unknown> {
+  return (
+    typeof evidence === "object" &&
+    evidence !== null &&
+    !Array.isArray(evidence) &&
+    Object.values(evidence).every((v) => v === null || typeof v !== "object")
+  );
+}
+
+export function CheckEvidence({ evidence, label }: { evidence: unknown; label: string }) {
+  if (isFlat(evidence) && Object.keys(evidence).length > 0) {
+    return (
+      <dl
+        aria-label={label}
+        className="mt-4 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 font-mono text-[13px] leading-[18px]"
+        data-testid="check-evidence"
+      >
+        {Object.entries(evidence).map(([key, value]) => (
+          <div key={key} className="contents">
+            <dt className="text-ink-2">{key}</dt>
+            <dd className="break-all">{JSON.stringify(value)}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
+  return (
+    <pre
+      tabIndex={0}
+      aria-label={label}
+      className="mt-4 max-h-48 overflow-auto rounded-lg bg-subtle p-3 font-mono text-[13px]"
+      data-testid="check-evidence"
+    >
+      {JSON.stringify(evidence, null, 2)}
+    </pre>
+  );
+}
