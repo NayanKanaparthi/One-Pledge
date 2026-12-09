@@ -96,7 +96,7 @@ its own PostgreSQL database, as do outside records, the registry and each key ho
 
 Technology: Python 3.12+, FastAPI and Pydantic, PostgreSQL 16 with SQLAlchemy 2 and
 Alembic, the `oprf` package (ristretto255), Ed25519 and SHA-256, pytest and Hypothesis,
-ruff and mypy strict. The console is planned in Next.js and TypeScript. The full team
+ruff and mypy strict. The console is built with Next.js and TypeScript. The full team
 plan is [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 
 ## Repository layout
@@ -111,8 +111,11 @@ plan is [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 | `key_holder/` | `onepledge-keyholder`: one OPRF key holder; two processes of it run as holder 1 and holder 2 (layer 2) |
 | `registry/` | `onepledge-registry`: the shared registry of pledge locks, its insert-only ledger, and the script that joins the bank to layer 2 (layer 2) |
 | `ledger_verifier/` | `onepledge-ledger-verifier`: an independent check of the registry's ledger, checkpoints and certificates (layer 2) |
+| `console/` | The web console for every role: bank analyst, credit officer, admin and auditor, and the OnePledge operator (layer 3) |
+| `infra/` | The Docker stack of every service and the console, with scripts to start, check, reset and replay it (layer 3) |
+| `e2e/` | Browser tests that drive the nine demo scenes through the console (layer 3) |
 | `tools/` | Shared test tooling: scratch databases, unit isolation, repository rules |
-| `docs/` | The team build plan and the layer 1 and layer 2 specifications |
+| `docs/` | The team build plan, the demo script, the threat model and each layer's specification |
 
 ## Status
 
@@ -121,7 +124,7 @@ plan is [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 | 1: bank side and data | Built and tested: data generator, outside records, bank agent with its HTTP API, test doubles, and the evaluation harness with the demo and the scorecard |
 | 2: key holders, registry, ledger verifier | Built and tested: both key holders, the registry with every path of `registry.yaml`, the ledger verifier, and the join of the unchanged bank to them (work packages 1 to 9) |
 | 3: console, infra, end to end | Built and tested: the web console, a Docker stack of every service, and browser tests of the nine demo scenes |
-| Shared contracts | Draft, awaiting Shreyas and Vedant's approval |
+| Shared contracts | Draft 1.0.0-draft.1, implemented as written by all three layers; the freeze at 1.0.0 is pending |
 
 Layer 1 today:
 
@@ -223,16 +226,15 @@ Last full run, on `main` at `ecd0803` on Shreyas's Mac:
   traffic, no key rotation, one database per service with no standby, and an `oprf` package and
   two-holder design that no cryptographer has reviewed.
 
-## For Vedant (layer 3)
+## Layer 3: the console and the stack
 
-- The console talks to the bank agent through `contracts/bank_agent.yaml` and to the
-  registry read endpoints in `contracts/registry.yaml`. The bank agent's HTTP API is built;
-  `make up` starts three of them on ports 8101 to 8103 with the demo logins below. The real
-  registry's read endpoints are built in `registry/` (port 8400). `registry/README.md`
-  ("Submission read, cases, the ledger, and the operator view") lists each route, and which key
-  (member or auditor) each one takes.
-- `docker-compose.layer1.yml` at the root runs layer 1 with Docker (see Getting started). It
-  is a stopgap for teammates' laptops; the stack compose files in `infra/` supersede it.
+- `console/` is the web console. It calls each bank agent through `contracts/bank_agent.yaml` and
+  reads the registry through the read endpoints of `contracts/registry.yaml`. Its API client is
+  generated from those two files, and a check fails when they differ.
+- `infra/` runs every service and the console with Docker, using the real key holders and
+  registry. It supersedes `docker-compose.layer1.yml` at the root, which runs layer 1 alone.
+- `e2e/` drives the nine demo scenes in a browser against that stack.
+- The layer 3 specification, decisions and work packages are in `docs/layer3/`.
 
 ## Run the whole system
 
