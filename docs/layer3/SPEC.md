@@ -262,7 +262,7 @@ Display rules that carry the outcome:
 ## 12. Known limitations
 
 - The demo has no TLS [FULL "Security and privacy"].
-- On one laptop all browser windows share one address, so 20 failed logins lock every bank login for the window [D8; `docs/layer1/KNOWN_LIMITATIONS.md` row 1].
+- On one laptop all browser windows share one address, and each bank counts its own failures, so 20 failed logins at one bank lock every login at that bank for the window [D8; `docs/layer1/KNOWN_LIMITATIONS.md` row 1].
 - The bank token is readable by script in its tab. The demo has no third-party script.
 - Scene 9 edits the demo registry, not a copy; the demo must reset afterwards [D7].
 - The search in scene 6 matches only the fetched events, which is the whole ledger at demo size [D3; D29].

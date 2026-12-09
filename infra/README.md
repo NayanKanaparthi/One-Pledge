@@ -133,6 +133,12 @@ Databases on the stack's server, with the default prefix `onepledge` (decision 4
 - `onepledge_kh1`, `onepledge_kh2`
 - `onepledge_registry`
 
+The scan reaches the server through `PG_ADMIN_URL`. `infra/.env.stack` stores `STACK_PG_PORT` in single quotes (decision 50), so unquote it first. From the repository root, with the Python environment of `make setup` active, while the stack is up:
+
+```bash
+PG_ADMIN_URL="postgresql://postgres@127.0.0.1:$(sed -n 's/^STACK_PG_PORT=//p' infra/.env.stack | tr -d "'\"\n")/postgres" python3 registry/scripts/scan_raw_values.py --data-dir var/data/full-20261117 onepledge_registry onepledge_kh1 onepledge_kh2
+```
+
 ## Secrets
 
 `infra/.env.stack` is written once by `infra/scripts/secrets.sh`. It is mode 0600 and git-ignored. It holds the layer 2 secrets, the auditor key, the console session secret, and the operator's password, under `OPERATOR_PASSWORD`. Read the password from that file. No script prints it, and it is never written anywhere else (decision 20).

@@ -1,6 +1,6 @@
 # OnePledge layer 3: release rubric (FIXED)
 
-Version 1.2, 2026-12-06. Version 1.1 holds the changes Vedant approved in the plan review (`SPEC_DECISIONS.md` decisions 31 and 38). Version 1.2 holds the re-check changes he approved: release procedure step 1, RC-11 and SC-04 (`SPEC_DECISIONS.md` decision 42). This rubric is fixed. It is not edited to make a build pass. A change needs Vedant's written approval and a new version number, recorded in `SPEC_DECISIONS.md`.
+Version 1.3, 2026-12-08. Version 1.1 holds the changes Vedant approved in the plan review (`SPEC_DECISIONS.md` decisions 31 and 38). Version 1.2 holds the re-check changes he approved: release procedure step 1, RC-11 and SC-04 (`SPEC_DECISIONS.md` decision 42). Version 1.3 says how RC-07 is run and gives the commands for RC-07 and RC-09 (`SPEC_DECISIONS.md` decision 157). This rubric is fixed. It is not edited to make a build pass. A change needs Vedant's written approval and a new version number, recorded in `SPEC_DECISIONS.md`.
 
 The specification is `docs/layer3/SPEC.md` together with `docs/layer3/SPEC_DECISIONS.md` (D1 to D42). Contract files win on the wire. Release checklist lines are quoted from `docs/layer3/BUILD_PLAN_FULL.md` "Release checklist"; scene outcomes from its "The role-play" table.
 
@@ -39,6 +39,42 @@ The reviewer runs the lines in this order, on one commit (D32):
 6. `infra/scripts/down.sh`. Then RC-03 and RC-12 with `make scorecard`, recorded as "layer 1 scorecard on the doubles". Never run it while the stack is up. If layer 1's PostgreSQL is not running, start it with `make db-up DOCKER=1` first.
 7. RC-13, DL-01 and the keyboard part of DL-02, at any point.
 
+### Commands
+
+Run both from the repository root, with the Python environment of `make setup` active.
+
+RC-09 (step 3). `infra/.env.stack` stores every value in single quotes (D50), so `STACK_PG_PORT` has to be unquoted before it goes into the URL:
+
+```bash
+PG_ADMIN_URL="postgresql://postgres@127.0.0.1:$(sed -n 's/^STACK_PG_PORT=//p' infra/.env.stack | tr -d "'\"\n")/postgres" python3 registry/scripts/scan_raw_values.py --data-dir var/data/full-20261117 onepledge_registry onepledge_kh1 onepledge_kh2
+```
+
+RC-07 (step 5). The layer 2 race test starts its own registry on a scratch database, so it cannot be pointed at the stack's registry. This command runs the test's race code (`registry/tests/test_concurrent_pledges.py`) against the stack's registry on port 8400, with the three banks' registry keys from `.env`. It prints no key.
+
+```bash
+PYTHONPATH=registry/tests python3 - <<'EOF'
+from pathlib import Path
+
+import test_concurrent_pledges as test
+
+env = dict(line.split("=", 1) for line in Path(".env").read_text().splitlines() if "=" in line)
+keys = [env[f"BANK_{code}_REGISTRY_API_KEY"].strip("'\"") for code in ("HARBOR", "NORTHGATE", "CALDER")]
+expected = [("CONFLICT", "EXACT", "ASSET"), ("LOCKED", None, None)]
+good = 0
+for number in range(test.ROUNDS):
+    first, second = test.PAIRS[number % len(test.PAIRS)]
+    answers = test.race(8400, (keys[first], keys[second]), test.new_item())
+    results = sorted(
+        (r["result"], r.get("match_kind"), r.get("match_basis"))
+        for _, body in answers
+        for r in body.get("results", [])
+    )
+    good += [status for status, _ in answers] == [201, 201] and results == expected
+print(f"{good} of {test.ROUNDS} rounds: one LOCKED and one CONFLICT")
+raise SystemExit(0 if good == test.ROUNDS else 1)
+EOF
+```
+
 ---
 
 ## 1. Release checklist
@@ -51,9 +87,9 @@ The reviewer runs the lines in this order, on one commit (D32):
 | RC-04 | An invented loan with no title is stopped inside the bank and nothing is sent. | SC-05. | Held loans show a failed title check, an empty token list and no registry request in lineage; tape `items_submitted` excludes `loans_held_local`. |
 | RC-05 | After a release, another bank locks that loan with no alert. | SC-07. | Released loans are `RELEASED` at Harbor; the same cars are `LOCKED` at Northgate (S12) or Harbor (S13); alert totals at all three banks are unchanged from before the release. |
 | RC-06 | The same request sent twice produces one set of locks and the same certificate. | Layer 2 procedure, run at release check (release procedure step 5): `docs/layer2/RUBRIC.md` REG-01 against the layer 3 stack's registry, with Harbor's registry key from `.env`. Then `infra/scripts/reset.sh`. | REG-01's pass condition holds: 201, then 200 with `Idempotent-Replay: true` and a byte-identical body, then 409; the ledger event count does not grow on the second call. |
-| RC-07 | Two banks submitting the same loan at the same instant, 100 times over, get exactly one lock every time. | Layer 2 procedure, run at release check (release procedure step 5): the layer 2 race test (`docs/layer2/RUBRIC.md` REG-04) against the layer 3 stack's registry. Then `infra/scripts/reset.sh`. SC-08 is graded in step 2. | REG-04 reports 100 of 100 rounds with one `LOCKED` and one `CONFLICT`. SC-08 passes. |
+| RC-07 | Two banks submitting the same loan at the same instant, 100 times over, get exactly one lock every time. | Layer 2 procedure, run at release check (release procedure step 5): the race code of the layer 2 race test (`docs/layer2/RUBRIC.md` REG-04) against the layer 3 stack's registry, with the RC-07 command under "Commands". Then `infra/scripts/reset.sh`. The test itself, on its own scratch registry, runs inside `make ci` (RC-13). SC-08 is graded in step 2. | The command reports 100 of 100 rounds with one `LOCKED` and one `CONFLICT` and exits 0. The test passed in `make ci`. SC-08 passes. |
 | RC-08 | The database refuses an update or delete on the ledger. A change forced by an administrator makes verification fail, and the auditor screen shows where. | SC-09. | `tamper-try.sh` prints four refusals. After `tamper-force.sh`, the Auditor screen's verify shows status BROKEN and marks the seq the script printed. |
-| RC-09 | An automated scan finds no car ID, name, amount or date in the registry or key holder databases. | Release procedure step 3, after SC-08 and before any reset: `PG_ADMIN_URL=<the stack's PostgreSQL superuser URL> python3 registry/scripts/scan_raw_values.py --data-dir var/data/full-20261117 <registry> <kh1> <kh2>`, with the three layer 2 database names from `infra/README.md` (D32). | The script exits 0 and reports no hit in any of the three databases. |
+| RC-09 | An automated scan finds no car ID, name, amount or date in the registry or key holder databases. | Release procedure step 3, after SC-08 and before any reset: the RC-09 command under "Commands", which runs `registry/scripts/scan_raw_values.py` on the three layer 2 databases named in `infra/README.md` (D32). | The script exits 0 and reports no hit in any of the three databases. |
 | RC-10 | A Bank B login cannot read Bank A's loans or alerts. The operator login sees codes only. | `npx playwright test cross-bank operator-scan` in `e2e/` after scenes 1 to 6. | Both pass: the Northgate login on a Harbor loan URL shows not found and no loan field; the Northgate login on a Harbor alert URL shows not found and no alert field; the operator page and its `/api/registry/` responses contain no VIN pattern and no S08 amount. |
 | RC-11 | On a fresh laptop, one command starts everything and one script runs all nine scenes. | Release procedure step 1. With no stack running and no volumes from a previous run (`infra/scripts/down.sh --volumes`), and without `make setup`, unless `infra/README.md` states it as a prerequisite (D34): `infra/scripts/up.sh`, then `e2e/run-scenes.sh`. | Both exit 0; `infra/scripts/health.sh` exits 0; the Playwright report lists nine scene specs passed. |
 | RC-12 | The scorecard reports, as measured numbers, how many planted cases were caught and how many false alarms were raised. Every planted exact copy is caught. | The same run as RC-03: release procedure step 6, with the stack stopped, recorded as "layer 1 scorecard on the doubles" (D32). | The output has caught and false-alarm counts, and exact copies caught equals exact copies planted. |

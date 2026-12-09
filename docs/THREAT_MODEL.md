@@ -43,7 +43,7 @@ From the same section of the plan:
 **Bank login and roles**
 
 - Passwords are stored with Argon2id. A bank token lasts 900 seconds.
-- 5 failed logins for one email, or 20 from one address, stop further logins for up to 15 minutes.
+- Each bank counts its own failed logins. 5 for one email stop that email, and 20 from one address stop every login from that address, at that bank, for up to 15 minutes.
 - Roles are checked by the bank on every call. An admin (the auditor) cannot read loan data.
 
 **Console (layer 3)**
@@ -72,7 +72,7 @@ These are accepted for the demo. None of them is hidden by the console.
 | PostgreSQL uses trust authentication inside the stack | Anyone who reaches `127.0.0.1:55433` or the stack's network connects as any role, superuser included, with no password. Role grants and triggers still bind the application roles; a password is not a barrier | Decision 57 |
 | `GET /api/registry/headers` is open | Anyone who reaches the console reads, with no session, at most 11 ledger header rows per request (seq, event type, hashes, time, schema version), never a payload, fetched under the auditor key | Decisions 24, 112 |
 | Operator cookie has no `Secure` flag and no server-side revocation | The demo runs on plain HTTP. A stolen cookie works until it expires, two hours after sign-in. The operator sign-in has no lockout; each attempt costs one scrypt run, taken one at a time | Decision 104 |
-| One address for every login | On one laptop all browser windows share one address, so 20 failed logins stop every bank login for up to 15 minutes | Decision 8; `docs/layer1/KNOWN_LIMITATIONS.md` row 1 |
+| One address for every login | On one laptop all browser windows share one address, so 20 failed logins at one bank stop every login at that bank for up to 15 minutes. The other banks count their own | Decision 8; `docs/layer1/KNOWN_LIMITATIONS.md` row 1 |
 | Bank token readable by script in its tab | It is kept in `sessionStorage`. The console loads no third-party script | Decision 16 |
 | Sign out does not revoke the token | A copy taken before sign out works until it expires, at most 15 minutes | Decision 77 |
 | Operator password in plaintext on disk | It is in `infra/.env.stack` (mode 0600), where the operator reads it | Decision 20 |

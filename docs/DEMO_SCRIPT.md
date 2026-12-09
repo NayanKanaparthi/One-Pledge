@@ -170,7 +170,7 @@ Browser rules:
 - Open the console at `http://localhost:3000`, never `127.0.0.1:3000`: the banks accept only the first.
 - One empty tab (Cmd+T) per login. Do not duplicate a tab: a login belongs to its tab.
 - A bank sign-in lasts 15 minutes. Sign in just before you need it. A tab that returns to the sign-in page has simply expired.
-- Every wrong password counts toward a limit of 20 that all logins on this laptop share. Paste, do not retype.
+- Each bank counts its own wrong passwords. 5 for one email stop that email, and 20 at one bank stop every login at that bank only, for up to 15 minutes. Paste, do not retype.
 - In the file chooser, press Cmd+Shift+G and paste the folder.
 
 Passwords are never written here or shown on screen. Copy the one you need to the clipboard.
