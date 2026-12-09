@@ -1956,6 +1956,18 @@ ADMIN sees a card linking to the Auditor and asks for no loan data. The page tit
 
 **Affects.** WP16b.
 
+## 157. Release-check doc fixes
+
+**Decision (DECIDED, Vedant's instruction of 2026-12-08).** Three statements in the layer 3 docs are corrected. No code changes.
+
+- **Failed-login limit.** Each bank agent counts in its own database (`login_max_failures_per_address`, 20; 5 per email), so 20 wrong passwords from the laptop's one address at one bank stop that bank's logins only. Corrected in `docs/DEMO_SCRIPT.md`, `docs/THREAT_MODEL.md` and `SPEC.md`. This also corrects the last sentence of decision 8's e2e line: the limit counts all failures together per bank, not across banks.
+- **RC-07.** The layer 2 race test starts its own registry on a scratch database, so it cannot target the stack's registry. RC-07 is now its race code run against the stack's registry by the command in `RUBRIC.md`, with the test itself covered by `make ci`. `RUBRIC.md` becomes version 1.3.
+- **Raw value scan.** `infra/.env.stack` quotes every value (decision 50), so `RUBRIC.md` and `infra/README.md` give the exact command that unquotes `STACK_PG_PORT` while building `PG_ADMIN_URL`.
+
+**Observed, not changed.** The data set holds one loan originated 2026-12-09 (S12) and one 2026-12-10 (S13). The scan matches whole values, so a stack whose rows are timestamped on either UTC date reports `DATE` hits that are the services' own timestamps: on 2026-12-09 it did so on a stack whose ledger held only genesis. On those two days RC-09 exits 1 for this reason; the data set and the scan script are not changed here.
+
+**Affects.** `RUBRIC.md` RC-07 and RC-09, `SPEC.md`, `infra/README.md`, `docs/DEMO_SCRIPT.md`, `docs/THREAT_MODEL.md`.
+
 ---
 
 ## Contract gaps
