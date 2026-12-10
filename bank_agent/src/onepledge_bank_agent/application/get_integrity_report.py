@@ -38,6 +38,7 @@ from onepledge_bank_agent.application.integrity_sections import (
 from onepledge_bank_agent.application.ports import UnitOfWork, UnitOfWorkFactory
 from onepledge_bank_agent.application.runtime import Runtime
 from onepledge_bank_agent.application.section_reads import SectionReads
+from onepledge_bank_agent.domain.errors import InvalidValueError
 from onepledge_bank_agent.domain.integrity import (
     AuditChainSection,
     CertificateSection,
@@ -138,5 +139,5 @@ def latest_run(unit: UnitOfWork) -> tuple[IntegrityRun, StoredFindings] | None:
         return None
     try:
         return run, stored_findings(run.report)
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError, InvalidValueError):
         raise StoreUnreadableError("integrity_runs", (str(run.run_id),)) from None

@@ -405,6 +405,28 @@ def test_a_checkpoint_whose_headers_cannot_be_fetched_is_retried_not_stored(bank
         assert bank.one("SELECT count(*), bool_and(verified) FROM checkpoints_seen") == (received + 1, True)
 
 
+def test_an_edit_under_verified_checkpoints_halts_submissions_once_deep_verification_finds_it(
+    bank: Bank,
+) -> None:
+    """SPEC_DECISIONS 163: an event edited in place below checkpoints that already verified fails no
+    new checkpoint, so only deep verification sees it; from then on the bank sends nothing."""
+    with bank.agent() as agent:
+        bank.upload(agent)
+        agent.run_worker()
+        _seq, last, _head = latest_verified(bank)
+        bank.doubles.tamper(mode="EDIT_IN_PLACE", seq=last - 1)
+        agent.sync()
+        assert failures(bank) == [], "every checkpoint the bank received still verifies"
+        deep = agent.verify()
+        assert deep.registry_chain.status is SectionStatus.BROKEN
+        assert {f.failure_reason for f in deep.registry_chain.failures} == {CheckpointFailure.CHAIN_BREAK}
+        submissions = bank.doubles.member_stats("HARBOR")["submissions"]
+        halted = bank.upload(agent, SECOND)
+        agent.run_worker()
+        assert bank.tape(halted) == ("FAILED", "REGISTRY_INTEGRITY_BROKEN")
+        assert bank.doubles.member_stats("HARBOR")["submissions"] == submissions, "nothing was sent"
+
+
 def test_the_halt_rule_stops_submissions_until_an_audited_operator_turns_it_off(bank: Bank) -> None:
     with bank.agent() as agent:
         bank.upload(agent)

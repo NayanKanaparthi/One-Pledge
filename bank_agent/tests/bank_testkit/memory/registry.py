@@ -133,6 +133,7 @@ class ScriptedRegistry:
     _certificates: dict[uuid.UUID, SignedCertificate] = field(default_factory=dict)
     _originals: dict[uuid.UUID, SignedCertificate] = field(default_factory=dict)
     _events: list[EventHeader] = field(default_factory=list)
+    _rewritten: dict[int, EventHeader] = field(default_factory=dict)
     _outbox: list[OutboxElement] = field(default_factory=list)
     _checkpoint_seq: int = 0
     _ids: int = 0
@@ -324,8 +325,13 @@ class ScriptedRegistry:
     def rewrite_event(self, seq: int) -> None:
         """A history rewrite: event `seq` gets another payload, its hash recomputed, the chain not."""
         event = self._events[seq - 1]
+        self._rewritten.setdefault(seq, event)
         changed = replace(event, payload_hash="d" * 64)
         self._events[seq - 1] = replace(changed, event_hash=event_header_hash(changed))
+
+    def restore_event(self, seq: int) -> None:
+        """Put a rewritten event back as it was first appended."""
+        self._events[seq - 1] = self._rewritten.pop(seq)
 
     def event_headers(self, after_seq: int, limit: int) -> EventPage:
         """Headers after a seq, up to `limit`, with the head seq."""

@@ -147,9 +147,11 @@ What a reviewer can check, and where:
   read in UTC whatever the server's time zone (SPEC_DECISIONS 137). The halt rule
   (`HALT_ON_REGISTRY_INTEGRITY_FAILURE`, SPEC_DECISIONS 56) stops every submission,
   resubmission and case position while a checkpoint failed, a request has a failed
-  certificate and no verified one, a CHECKPOINT message is quarantined, or the bank is
+  certificate and no verified one, a CHECKPOINT message is quarantined, the last deep
+  verification found a problem in the registry chain (SPEC_DECISIONS 163; it clears when a
+  later deep verification finds the chain intact), or the bank is
   blind: its last complete outbox sync is missing or older than `OUTBOX_BLIND_HALT_SECONDS`
-  (SPEC_DECISIONS 101; the only condition that clears by itself, and before refusing for it
+  (SPEC_DECISIONS 101; it clears by itself, and before refusing for it
   the rule runs one sync to catch up); turning the rule off is audited at every start. Deep
   verification recomputes the audit chain, every raw row and file hash, every certificate
   and checkpoint signature and the registry's whole hash chain from seq 1, so it finds an
@@ -580,7 +582,7 @@ in upload order. Failures (SPEC 13.7, SPEC_DECISIONS 26):
 | The key version pair changed within a submission, or the registry answered 409 `KEY_VERSION_MISMATCH` | FAILED at once, not retryable | `KEY_VERSION_MISMATCH` |
 | The registry unreachable, 429 or 5xx | Stage retried; answered batches keep their results, the rest are sent again with the same key | `REGISTRY_UNAVAILABLE` after `PIPELINE_MAX_ATTEMPTS` |
 | A registry refusal or an answer that does not match what was sent | FAILED at once | `REGISTRY_REJECTED_REQUEST` |
-| The halt rule is on and active (a failed checkpoint, a request with only a failed certificate, a quarantined CHECKPOINT message, or a blind bank after one catch-up sync) | FAILED before anything is sent | `REGISTRY_INTEGRITY_BROKEN` |
+| The halt rule is on and active (a failed checkpoint, a request with only a failed certificate, a quarantined CHECKPOINT message, a registry chain problem found by the last deep verification, or a blind bank after one catch-up sync) | FAILED before anything is sent | `REGISTRY_INTEGRITY_BROKEN` |
 | A certificate failed verification | FAILED; retryable once the registry serves a valid one | `CERTIFICATE_INVALID` |
 | Any other error | FAILED at once | `INTERNAL_ERROR` |
 

@@ -34,6 +34,7 @@ from onepledge_bank_agent.domain.errors import (
     ValidationFailedError,
 )
 from onepledge_bank_agent.domain.integrity import CertificateFinding, DatabaseControl, SectionStatus
+from onepledge_bank_agent.domain.store_errors import StoreUnreadableError
 from onepledge_bank_agent.domain.values import Sha256Hex
 
 pytestmark = pytest.mark.unit
@@ -129,6 +130,55 @@ def test_a_history_rewritten_before_the_latest_checkpoint_is_found_by_deep_verif
     assert (finding.failure_reason, finding.first_bad_event_seq) == (CheckpointFailure.CHAIN_BREAK, 2), (
         "event 1 hashes as rewritten; event 2 no longer links to it"
     )
+
+
+def test_a_chain_break_found_by_deep_verification_halts_the_bank_until_a_later_one_finds_none(
+    bank: MemoryBank,
+) -> None:
+    """SPEC_DECISIONS 163: the bank stops pledging to a registry its own deep check found rewritten."""
+    bank.registry.rewrite_event(1)
+    assert not bank.halt_rule().active(), "every stored checkpoint verified; nothing has re-read history yet"
+    assert bank.verify().registry_chain.status is SectionStatus.BROKEN
+    assert bank.halt_rule().active()
+    assert not MemoryBank(bank.world, halt=False).halt_rule().active(), "the switch still turns the rule off"
+
+    sent, decisions = bank.registry.calls["submit"], bank.registry.decisions
+    tape = bank.upload(vins(1, start=50))
+    run = bank.run(tape)[-1]
+    assert run.failure is not None
+    assert (run.failure["failure_code"], run.failure["reason"]) == (
+        "REGISTRY_INTEGRITY_BROKEN",
+        "INTEGRITY_HALT",
+    )
+    assert (bank.registry.calls["submit"], bank.registry.decisions) == (sent, decisions), "nothing was sent"
+
+    bank.registry.restore_event(1)
+    bank.world.clock.advance(60)
+    assert bank.verify().registry_chain.status is SectionStatus.OK
+    assert not bank.halt_rule().active(), "the latest deep verification found the chain intact"
+    bank.retry(tape)
+    assert bank.run(tape)[-1].status is TapeStatus.COMPLETED
+
+
+def test_a_deep_verification_that_found_only_a_bank_side_problem_does_not_halt(bank: MemoryBank) -> None:
+    """The rule is about the registry: an edited row of the bank's own evidence is reported, not halted on."""
+    certificates = bank.world.store.state.certificates
+    first = certificates[1]
+    certificates[1] = replace(
+        first, signature="A" + first.signature[1:] if first.signature[0] != "A" else "B"
+    )
+    report = bank.verify()
+    assert report.status is IntegrityRunStatus.BROKEN
+    assert report.registry_chain.status is SectionStatus.OK
+    assert not bank.halt_rule().active()
+
+
+def test_the_halt_rule_does_not_pass_on_a_deep_verification_it_cannot_read(bank: MemoryBank) -> None:
+    bank.verify()
+    runs = bank.world.store.state.integrity_runs
+    runs[-1] = replace(runs[-1], report={"registry_chain": "not a section"})
+    with pytest.raises(StoreUnreadableError):
+        bank.halt_rule().check()
 
 
 def test_deep_verification_without_the_registry_stores_nothing(bank: MemoryBank) -> None:

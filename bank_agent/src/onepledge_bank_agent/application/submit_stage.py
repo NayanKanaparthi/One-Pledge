@@ -7,10 +7,15 @@ sent and the submission fails with REGISTRY_INTEGRITY_BROKEN:
 1. a received checkpoint failed verification (`checkpoints_seen.verified` false);
 2. a registry request has a failed certificate row and no verified one (decision 61);
 3. a registry message of type CHECKPOINT is quarantined (decision 57);
-4. the bank is blind: its last complete outbox sync is missing or older than
+4. the bank's last deep verification found a problem in the registry chain (decision 163): an
+   event rewritten in place under checkpoints that verified when they arrived is seen only when
+   the bank re-reads the history. It clears when a later deep verification finds the chain
+   intact. A stored report that cannot be read is not passed over: the check raises
+   `StoreUnreadableError`;
+5. the bank is blind: its last complete outbox sync is missing or older than
    `OUTBOX_BLIND_HALT_SECONDS` (decision 101). Before refusing for this reason alone, `check`
    runs one outbox sync to catch up, so a bank reads the outbox to its end before its first
-   submission. It is the only condition that clears by itself.
+   submission. It clears by itself.
 
 The same rule stops a resubmission and a case position (`HaltRule.check`); a release is
 accepted and its tape fails here like any other. Otherwise BACK_BOOK and PLEDGE go to
@@ -25,7 +30,8 @@ from types import MappingProxyType
 from typing import Protocol
 
 from onepledge_bank_agent.application.events import LogEvent
-from onepledge_bank_agent.application.ports import OperationalLog, UnitOfWorkFactory
+from onepledge_bank_agent.application.get_integrity_report import latest_run
+from onepledge_bank_agent.application.ports import OperationalLog, UnitOfWork, UnitOfWorkFactory
 from onepledge_bank_agent.domain.dependency_errors import RegistryIntegrityBrokenError
 from onepledge_bank_agent.domain.enums import TapeKind, TapeStatus
 
@@ -62,7 +68,7 @@ class HaltRule:
         self._outbox = outbox
 
     def active(self) -> bool:
-        """True when the rule is on and one of its four conditions holds."""
+        """True when the rule is on and one of its five conditions holds."""
         return self._enabled and (self._broken() or self._outbox.blind())
 
     def check(self, submission_id: uuid.UUID | None = None) -> None:
@@ -75,13 +81,20 @@ class HaltRule:
             raise RegistryIntegrityBrokenError
 
     def _broken(self) -> bool:
-        """One of the three conditions that hold for good."""
+        """One of the four conditions that the bank's own evidence shows (all but blindness)."""
         with self._units() as unit:
             return (
                 unit.evidence.checkpoints.any_failed()
                 or unit.evidence.certificates.any_unproven()
                 or unit.evidence.quarantine.any_checkpoint()
+                or self._deep_chain_problem(unit)
             )
+
+    @staticmethod
+    def _deep_chain_problem(unit: UnitOfWork) -> bool:
+        """The last deep verification listed at least one registry chain failure (decision 163)."""
+        latest = latest_run(unit)
+        return latest is not None and bool(latest[1].checkpoints)
 
 
 class SubmitStage:
